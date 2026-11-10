@@ -1,0 +1,26 @@
+Lena Schneider
+lena.schneider@example.de · +49 151 2345678 · Lindenstraße 12, 80331 München · https://github.com/lenaschneider-
+example
+Profil
+Softwareentwicklerin mit 5 Jahren Erfahrung in Backend-Entwicklung für Logistiksysteme.
+Berufserfahrung
+Softwareentwicklerin 03/2021 – heute
+Rheinwerk Logistik GmbH, München
+Entwicklung von REST-Schnittstellen mit Python und FastAPI für die Sendungsverfolgung.
+Reduzierung der Antwortzeit einer Kernabfrage von 1,8 s auf 0,4 s durch Indexierung in PostgreSQL.
+Einführung automatisierter Tests mit pytest und GitLab CI.
+Werkstudentin 10/2018 – 02/2021
+Alpenbyte Software, Augsburg
+Pflege eines internen Verwaltungswerkzeugs in Java.
+Ausbildung
+B.Sc. Informatik 10/2015 – 09/2018
+Universität Augsburg
+Note: 1,9
+Kenntnisse
+Python, FastAPI, PostgreSQL, Docker, Git, pytest, Java
+Zertifikate
+AWS Certified Cloud Practitioner 2022
+Sprachen
+Deutsch (Muttersprache), Englisch (C1)
+Interessen
+Klettern, Fotografie

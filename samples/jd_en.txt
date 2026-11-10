@@ -1,0 +1,29 @@
+Senior Data Analyst - Retail Insights
+Company: Northwind Analytics Ltd
+Location: London, United Kingdom (hybrid, 2 days in the office)
+Reference: NA-2026-0417
+
+About the role
+Northwind Analytics helps retailers understand what their customers buy and why. We are looking for a Senior Data Analyst to own reporting for our grocery clients and to coach two junior analysts.
+
+What you will do
+- Build and maintain dashboards in Power BI for store and regional managers.
+- Write SQL against our cloud data warehouse and automate recurring reports with Python.
+- Work with client teams to turn business questions into clear analyses.
+- Review the work of junior analysts and share good practice.
+
+What we are looking for
+Must have:
+- At least 3 years of experience in a data analyst role
+- Strong SQL and Python (pandas)
+- Experience with Power BI or a similar BI tool
+- Clear written and spoken English
+
+Nice to have:
+- Experience with dbt
+- Retail or FMCG background
+- A Microsoft PL-300 certification
+- German at B1 or higher
+
+How to apply
+Please send your application to Priya Nair, Talent Partner (careers@northwind-analytics.example). Right to work in the UK is required.

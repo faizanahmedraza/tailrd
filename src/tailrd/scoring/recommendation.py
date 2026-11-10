@@ -1,0 +1,109 @@
+"""Apply recommendation: Strong Yes, Yes, Maybe or No, with reasons and hard blockers."""
+
+from __future__ import annotations
+
+import re
+from typing import Literal
+
+from tailrd.lang.names import LANG_ALIASES
+from tailrd.models.jd import JobDescription
+from tailrd.models.profile import Profile
+from tailrd.scoring import constants as c
+from tailrd.scoring.ats import AtsDetail
+
+Recommendation = Literal["Strong Yes", "Yes", "Maybe", "No"]
+_CEFR = {"A1": 1, "A2": 2, "B1": 3, "B2": 4, "C1": 5, "C2": 6, "native": 7}
+_NATIVE = {"native", "muttersprache", "muttersprachlich", "mother tongue"}
+_CERT_CODE = re.compile(r"\b[A-Za-z]{1,4}-?\d{2,4}\b")
+
+
+def _rank(level: str) -> int | None:
+    low = level.strip().lower()
+    if low in _NATIVE:
+        return _CEFR["native"]
+    m = re.search(r"\b([abc][12])\b", low)
+    return _CEFR.get(m.group(1).upper()) if m else None
+
+
+def find_blockers(profile: Profile, jd: JobDescription, answers: dict[str, str]) -> list[str]:
+    """Must-have requirements the candidate cannot meet as far as the profile and answers show."""
+    out: list[str] = []
+    for req in jd.must_have:
+        if req.kind == "permit":
+            has = (profile.extras.work_authorization or "").strip() or any(
+                k.startswith("permit:") for k in answers
+            )
+            if not has:
+                out.append(f"Work authorization: {req.text}")
+        elif req.kind == "language" and req.level:
+            need = _rank(req.level)
+            for key, aliases in LANG_ALIASES.items():
+                if not any(a in req.text.lower() for a in aliases):
+                    continue
+                mine = next((x for x in profile.languages if x.language.lower() in aliases), None)
+                answered = answers.get(f"language:{key}")
+                level = mine.level if mine else ""
+                ranks = [r for r in (_rank(level), _rank(answered) if answered else None) if r]
+                have = max(ranks) if ranks else None
+                if need and (have is None or have < need):
+                    shown = level or answered or "no level"
+                    out.append(
+                        f"{key.capitalize()} {req.level} required; your profile shows {shown}"
+                    )
+        elif req.kind == "cert":
+            codes = _CERT_CODE.findall(req.text)
+            held = (
+                " ".join(x.name for x in profile.certifications).lower()
+                + " "
+                + " ".join(answers.values()).lower()
+            )
+            if codes and not any(code.lower() in held for code in codes):
+                out.append(f"Certification: {req.text}")
+    return out
+
+
+def recommend(
+    detail: AtsDetail, blockers: list[str], jd: JobDescription
+) -> tuple[Recommendation, list[str]]:
+    score, coverage = detail.report.score, detail.coverage
+    if blockers and (len(blockers) >= 2 or score < c.YES_SCORE):
+        label: Recommendation = "No"
+    elif blockers:
+        label = "Maybe"
+    elif score >= c.STRONG_YES_SCORE and coverage >= c.STRONG_YES_COVERAGE:
+        label = "Strong Yes"
+    elif score >= c.YES_SCORE and coverage >= c.YES_COVERAGE:
+        label = "Yes"
+    elif score >= c.MAYBE_SCORE:
+        label = "Maybe"
+    else:
+        label = "No"
+    return label, _reasons(detail, blockers, jd)
+
+
+def _reasons(detail: AtsDetail, blockers: list[str], jd: JobDescription) -> list[str]:
+    r = detail.report
+    reasons: list[str] = []
+    total = len(detail.terms)
+    if total:
+        reasons.append(
+            f"{len(r.matched)} of {total} requested skills and keywords appear in your CV"
+            + (f" (for example {', '.join(r.matched[:4])})." if r.matched else ".")
+        )
+    must_missing = [t.label for t in detail.terms if t.weight == 2 and t.label in r.missing]
+    if must_missing:
+        reasons.append(f"Required but not shown in your CV: {', '.join(must_missing[:5])}.")
+    elif total:
+        reasons.append("Every must-have skill the job lists is covered by your CV.")
+    for b in blockers[:2]:
+        reasons.append(f"Possible blocker: {b}.")
+    fit = r.breakdown["experience_fit"]
+    reasons.append(
+        f"Experience and seniority fit is {fit} of 20 for a {jd.seniority} role."
+        if jd.seniority != "unknown"
+        else f"Experience fit is {fit} of 20."
+    )
+    reasons.extend(n for n in detail.notes[:1])
+    while len(reasons) < 3:
+        reasons.append(f"Overall ATS score is {r.score} of 100.")
+    return reasons[:5]

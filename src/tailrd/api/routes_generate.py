@@ -1,0 +1,174 @@
+"""Generate the documents for a job and show the report."""
+
+from __future__ import annotations
+
+from datetime import date
+
+from fastapi import APIRouter, Form, Request
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
+
+from tailrd.api.routes_jobs import job_error, job_sessions, llm_for, render_job_page
+from tailrd.apply import build_preview, collect_answers, make_options
+from tailrd.errors import ProfileValidationError, TailrdError
+from tailrd.models.analysis import Analysis
+from tailrd.pipeline import assets_for, run_application
+from tailrd.profile.answers import AnswersLog
+from tailrd.profile.store import ProfileStore
+from tailrd.render.engine import TemplateRegistry
+
+router = APIRouter()
+MEDIA_TYPES = {
+    ".pdf": "application/pdf",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+}
+PERSONAL_LABELS: dict[str, str] = {
+    "birth_date": "Date of birth",
+    "birth_place": "Place of birth",
+    "nationality": "Nationality",
+    "marital_status": "Marital status",
+}
+
+
+def _registry(request: Request) -> TemplateRegistry:
+    registry: TemplateRegistry = request.app.state.registry
+    return registry
+
+
+def _parse_date(text: str, fallback: date) -> date:
+    try:
+        return date.fromisoformat(text.strip()) if text.strip() else fallback
+    except ValueError as exc:
+        raise ProfileValidationError("The date must look like 2026-11-07.") from exc
+
+
+def _options_context(
+    request: Request, sid: str, error: str | None = None
+) -> dict[str, object] | None:
+    session = job_sessions(request).get(sid)
+    settings = request.app.state.settings
+    store = ProfileStore(settings.profile_dir)
+    profile = store.load()
+    if session is None or session.jd is None or profile is None:
+        return None
+    registry = _registry(request)
+    assets = assets_for(profile, store)
+    options = make_options(profile, session.jd, registry, assets, date.today())
+    inputs = collect_answers(AnswersLog(store.answers_path), session.answers)
+    shown, _ = build_preview(profile, session.jd, options, inputs.answers)
+    layouts = registry.list("cv")
+    return {
+        "sid": sid,
+        "jd": session.jd,
+        "options": options,
+        "layouts": layouts,
+        "has_photo": assets.photo is not None,
+        "has_signature": assets.signature is not None,
+        "personal": [
+            (f, PERSONAL_LABELS[f]) for f in PERSONAL_LABELS if getattr(profile.personal, f)
+        ],
+        "preview": shown,
+        "provider": settings.llm_provider,
+        "is_local": settings.is_local_provider,
+        "ai_ready": llm_for(request) is not None,
+        "error": error,
+    }
+
+
+@router.get("/jobs/{sid}/options", response_class=HTMLResponse)
+async def options_page(request: Request, sid: str) -> Response:
+    ctx = _options_context(request, sid)
+    if ctx is None:
+        return RedirectResponse(f"/jobs/{sid}", status_code=303)
+    return render_job_page(request, "jobs_options.html", ctx)
+
+
+@router.post("/jobs/{sid}/generate")
+def generate(
+    request: Request,
+    sid: str,
+    language: str = Form("auto"),
+    layout: str = Form(""),
+    photo: str = Form(""),
+    signature: str = Form(""),
+    place: str = Form(""),
+    on_date: str = Form("", alias="date"),
+    interests: str = Form(""),
+    docx: str = Form(""),
+    attachments: str = Form(""),
+    start_date: str = Form(""),
+    use_ai: str = Form(""),
+    personal: list[str] = Form([]),
+) -> Response:
+    session = job_sessions(request).get(sid)
+    settings = request.app.state.settings
+    store = ProfileStore(settings.profile_dir)
+    profile = store.load()
+    if session is None or session.jd is None or profile is None:
+        return RedirectResponse("/jobs/new", status_code=303)
+    registry = _registry(request)
+    try:
+        if language not in ("auto", "de", "en", "both"):
+            raise ProfileValidationError("Choose German, English or both.")
+        today = date.today()
+        assets = assets_for(profile, store)
+        options = make_options(
+            profile, session.jd, registry, assets, today,
+            language=language,  # type: ignore[arg-type]
+            layout=layout or None,
+            photo=bool(photo), signature=bool(signature), place=place,
+            on_date=_parse_date(on_date, today),
+            personal={p for p in personal if p in PERSONAL_LABELS},  # type: ignore[misc]
+            interests=bool(interests), docx=bool(docx),
+            attachments=attachments.split(","), start_date=start_date,
+        )  # fmt: skip
+        inputs = collect_answers(AnswersLog(store.answers_path), session.answers)
+        result = run_application(
+            settings, profile, session.jd, options, llm_for(request) if use_ai else None,
+            answers=inputs.answers, answer_keys=inputs.answer_keys, known_gaps=inputs.known_gaps,
+            registry=registry,
+        )  # fmt: skip
+    except TailrdError as exc:
+        return job_error(request, exc, f"/jobs/{sid}/options")
+    session.run = result
+    return RedirectResponse(f"/jobs/{sid}/report", status_code=303)
+
+
+@router.get("/jobs/{sid}/report", response_class=HTMLResponse)
+async def report(request: Request, sid: str) -> Response:
+    session = job_sessions(request).get(sid)
+    if session is None or session.run is None or session.jd is None:
+        return RedirectResponse(f"/jobs/{sid}", status_code=303)
+    run = session.run
+    items: list[tuple[str, Analysis]] = list(run.analyses.items())
+    # Identical reports (same scores and steps) are shown once, labelled for both languages.
+    if len(items) > 1 and all(a == items[0][1] for _, a in items):
+        items = [(" and ".join(lang.upper() for lang, _ in items), items[0][1])]
+    else:
+        items = [(lang.upper(), a) for lang, a in items]
+    files = [(i, p.name) for i, p in enumerate(run.files.archive) if p.suffix in MEDIA_TYPES]
+    ctx = {
+        "sid": sid,
+        "jd": session.jd,
+        "run": run,
+        "analyses": items,
+        "files": files,
+        "archive_dir": str(run.files.archive_dir),
+        "upload_ready": [p.name for p in run.files.upload_ready],
+        "output_dir": str(request.app.state.settings.output_dir.resolve()),
+    }
+    return render_job_page(request, "jobs_report.html", ctx)
+
+
+@router.get("/jobs/{sid}/files/{index}")
+async def pdf_file(request: Request, sid: str, index: int) -> Response:
+    session = job_sessions(request).get(sid)
+    if session is None or session.run is None:
+        return Response(status_code=404)
+    paths = session.run.files.archive
+    if not 0 <= index < len(paths) or paths[index].suffix not in MEDIA_TYPES:
+        return Response(status_code=404)
+    return FileResponse(
+        paths[index],
+        media_type=MEDIA_TYPES[paths[index].suffix],
+        headers={"Cache-Control": "no-store"},
+    )

@@ -1,0 +1,16 @@
+body { font-family: 'Source Sans 3', Arial, sans-serif; color: #111111; line-height: 1.3; margin: 0; }
+h1 { font-size: 22pt; font-weight: 600; color: #0F4C4C; margin: 0 0 1.5mm; line-height: 1.1; }
+h2 { font-size: 11pt; font-weight: 600; color: #0F4C4C; margin: 5mm 0 2mm; padding-bottom: 0.8mm; border-bottom: 0.5pt solid #0F4C4C; break-after: avoid; text-transform: none; }
+p { margin: 0 0 1.5mm; }
+.head { display: flex; justify-content: space-between; align-items: flex-start; }
+.head .id { flex: 1; }
+.contact { font-size: 9.5pt; color: #222222; }
+.photo { width: 30mm; height: 40mm; object-fit: cover; margin-left: 8mm; flex: none; }
+.entry { margin: 0 0 2.5mm; break-inside: avoid; }
+.line { display: flex; justify-content: space-between; gap: 6mm; }
+.t { font-weight: 600; }
+.when { color: #444444; white-space: nowrap; }
+.s { color: #222222; }
+ul { margin: 0.8mm 0 0; padding-left: 4mm; }
+li { margin: 0 0 0.6mm; }
+.skills { margin: 0 0 1mm; }

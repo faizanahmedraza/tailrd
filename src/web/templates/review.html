@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Review import - Tailrd{% endblock %}
+{% block content %}
+<h1>Review before saving</h1>
+<p>
+  Read with {% if pending.source == "llm" %}the AI model{% else %}simple rules{% endif %}.
+  {% if existing %}Your profile already exists. These are the changes that would be made.{% else %}This is what was found in your CV.{% endif %}
+  Nothing is saved until you confirm. You can edit every field afterwards.
+</p>
+
+{% if pending.warnings %}
+<div class="notice" role="status">
+  <strong>Please check:</strong>
+  <ul>{% for w in pending.warnings %}<li>{{ w }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+
+{% if not existing %}
+  {% for section in sections %}{% if section.cards %}
+  <h2>{{ section.title }}</h2>
+  {% for card in section.cards %}
+  <div class="card">
+    <h3>{{ card.title }}</h3>
+    <dl>
+      {% for row in card.rows %}{% if row.value != "-" %}
+      <div class="row" style="grid-template-columns: 200px 1fr"><dt>{{ row.label }}</dt><dd>{{ row.value }}</dd></div>
+      {% endif %}{% endfor %}
+    </dl>
+  </div>
+  {% endfor %}
+  {% endif %}{% endfor %}
+{% elif changes %}
+<table>
+  <caption class="muted">{{ changes | length }} changes</caption>
+  <thead><tr><th scope="col">Change</th><th scope="col">Field</th><th scope="col">Value</th></tr></thead>
+  <tbody>
+  {% for c in changes %}
+    <tr>
+      <td>{% if c.kind == "added" %}+ Added{% elif c.kind == "removed" %}&minus; Removed{% else %}~ Changed{% endif %}</td>
+      <td>{{ c.path }}</td>
+      <td>
+        {% if c.kind == "changed" %}{{ c.old }} &rarr; {{ c.new }}{% elif c.kind == "added" %}{{ c.new }}{% else %}{{ c.old }}{% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="notice">No differences from your saved profile.</p>
+{% endif %}
+
+<form method="post" action="/profile/review/{{ pid }}">
+  <div class="actions">
+    <button type="submit" name="action" value="confirm" class="primary">{% if existing %}Overwrite my profile{% else %}Save profile{% endif %}</button>
+    <button type="submit" name="action" value="cancel">Cancel</button>
+  </div>
+</form>
+{% endblock %}

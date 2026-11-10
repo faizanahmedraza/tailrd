@@ -1,0 +1,16 @@
+{
+  "id": "ats_safe",
+  "kind": "cv",
+  "name": "ATS-Safe",
+  "languages": ["de", "en"],
+  "page": {"size": "A4", "margin_mm": {"top": 20, "right": 20, "bottom": 20, "left": 20}},
+  "font": {"family": "Source Sans 3", "size_pt": 10.5, "min_size_pt": 9.5},
+  "photo": {"supported": false, "default": false, "size_mm": [35, 45], "position": ""},
+  "signature": {"supported": false, "default": false, "size_mm": [45, 15], "position": ""},
+  "images_allowed": [],
+  "ats_safe": true,
+  "sections": ["summary", "experience", "education", "skills", "languages", "projects", "certifications"],
+  "personal_fields_allowed": [],
+  "experience_order": "chronological",
+  "max_pages": 2
+}

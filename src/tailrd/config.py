@@ -1,0 +1,102 @@
+"""Typed settings from environment and .env."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic import AliasChoices, Field, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from tailrd.errors import ConfigError
+from tailrd.llm.ollama import is_loopback
+
+Provider = Literal["gemini", "openai", "anthropic", "ollama", "fake"]
+
+DEFAULT_WRITE_MODELS: dict[str, str] = {
+    "gemini": "gemini-3.5-flash",
+    "openai": "gpt-4.1",
+    "anthropic": "claude-sonnet-4-5",
+    "ollama": "qwen3:14b",
+    "fake": "fake",
+}
+DEFAULT_EXTRACT_MODELS: dict[str, str] = {
+    "gemini": "gemini-3.1-flash-lite",
+    "openai": "gpt-4.1-mini",
+    "anthropic": "claude-haiku-4-5",
+    "ollama": "qwen3:14b",
+    "fake": "fake",
+}
+LOCAL_PROVIDERS: frozenset[str] = frozenset({"ollama", "fake"})
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env", env_file_encoding="utf-8", extra="ignore", populate_by_name=True
+    )
+
+    llm_provider: Provider = Field("gemini", validation_alias="TAILRD_LLM_PROVIDER")
+    llm_write_model: str = Field("", validation_alias="TAILRD_LLM_WRITE_MODEL")
+    llm_extract_model: str = Field("", validation_alias="TAILRD_LLM_EXTRACT_MODEL")
+    llm_base_url: str = Field("", validation_alias="TAILRD_LLM_BASE_URL")
+    llm_timeout_s: float = Field(120.0, validation_alias="TAILRD_LLM_TIMEOUT_S")
+    llm_max_attempts: int = Field(4, validation_alias="TAILRD_LLM_MAX_ATTEMPTS")
+    http_proxy: str = Field(
+        "", validation_alias=AliasChoices("TAILRD_HTTP_PROXY", "HTTPS_PROXY", "https_proxy")
+    )
+
+    gemini_api_key: SecretStr = Field(
+        SecretStr(""), validation_alias=AliasChoices("GEMINI_API_KEY", "GOOGLE_API_KEY")
+    )
+    openai_api_key: SecretStr = Field(SecretStr(""), validation_alias="OPENAI_API_KEY")
+    anthropic_api_key: SecretStr = Field(SecretStr(""), validation_alias="ANTHROPIC_API_KEY")
+
+    data_dir: Path = Field(Path("data"), validation_alias="TAILRD_DATA_DIR")
+    output_dir: Path = Field(Path("output"), validation_alias="TAILRD_OUTPUT_DIR")
+    log_level: str = Field("INFO", validation_alias="TAILRD_LOG_LEVEL")
+
+    max_cv_upload_bytes: int = 10 * 1024 * 1024
+    max_photo_upload_bytes: int = 5 * 1024 * 1024
+    max_signature_upload_bytes: int = 2 * 1024 * 1024
+
+    @property
+    def write_model(self) -> str:
+        return self.llm_write_model or DEFAULT_WRITE_MODELS[self.llm_provider]
+
+    @property
+    def extract_model(self) -> str:
+        return self.llm_extract_model or DEFAULT_EXTRACT_MODELS[self.llm_provider]
+
+    @property
+    def is_local_provider(self) -> bool:
+        if self.llm_provider == "ollama":
+            return is_loopback(self.llm_base_url)
+        return self.llm_provider in LOCAL_PROVIDERS
+
+    @property
+    def profile_dir(self) -> Path:
+        return self.data_dir / "profile"
+
+    def api_key(self) -> str:
+        """Return the key for the active provider; raise only when an LLM call needs it."""
+        keys = {
+            "gemini": ("GEMINI_API_KEY", self.gemini_api_key),
+            "openai": ("OPENAI_API_KEY", self.openai_api_key),
+            "anthropic": ("ANTHROPIC_API_KEY", self.anthropic_api_key),
+        }
+        if self.llm_provider not in keys:
+            return ""
+        name, secret = keys[self.llm_provider]
+        value = secret.get_secret_value()
+        if not value:
+            raise ConfigError(
+                f"No API key for provider '{self.llm_provider}'. "
+                f"Set {name} in your .env file, or choose another provider."
+            )
+        return value
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

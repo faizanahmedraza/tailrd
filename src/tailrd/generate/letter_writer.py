@@ -1,0 +1,254 @@
+"""Cover letter: the model writes the body, code adds subject, salutation and closing, and the same
+fact check and style scan as the CV apply."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from typing import Literal
+
+from pydantic import Field
+
+from tailrd.errors import (
+    ConfigError,
+    LlmSchemaError,
+    LlmUnavailableError,
+    VerificationError,
+)
+from tailrd.generate.humanizer import (
+    MAX_WORDS,
+    MIN_WORDS,
+    Flag,
+    fix_dashes,
+    rewrite_flagged_sentences,
+    scan,
+    words,
+)
+from tailrd.generate.verifier import Issue, verify_claim
+from tailrd.lang.closings import CLOSING, salutation, subject_line
+from tailrd.llm.base import LlmClient, LlmRequest
+from tailrd.llm.payload import Ledger, build_ledger
+from tailrd.llm.prompt_loader import load_prompt
+from tailrd.logging_setup import get_logger
+from tailrd.models.base import TailrdModel
+from tailrd.models.documents import Lang, LetterContent
+from tailrd.models.jd import JobDescription
+from tailrd.models.profile import Profile
+from tailrd.skills import mentions
+from tailrd.textutil import norm
+
+log = get_logger("generate.letter")
+MAX_JD_CHARS = 8000
+_LEGAL = re.compile(r"\b(?:gmbh|ag|se|kg|ug|ltd|limited|inc|llc|corp|plc|co)\b\.?", re.IGNORECASE)
+
+
+class LetterParagraph(TailrdModel):
+    text: str
+    source_ids: list[str] = Field(default_factory=list)
+
+
+class LetterDraft(TailrdModel):
+    paragraphs: list[LetterParagraph] = Field(default_factory=list)
+
+
+@dataclass
+class LetterResult:
+    letter: LetterContent
+    ledger: Ledger
+    source: Literal["llm", "template"]
+    warnings: list[str] = field(default_factory=list)
+    flags: list[Flag] = field(default_factory=list)  # style problems that remain
+    changes: list[tuple[str, str]] = field(default_factory=list)  # sentences the humanizer rewrote
+    repaired: int = 0
+
+
+def _short_company(company: str) -> str:
+    return " ".join(_LEGAL.sub("", company).split()).strip(" ,.")
+
+
+def _names(text: str, phrase: str, share: float = 0.6) -> bool:
+    parts = [w for w in norm(phrase).split() if len(w) >= 3]
+    haystack = norm(text)
+    return bool(parts) and sum(p in haystack for p in parts) / len(parts) >= share
+
+
+def check_constraints(paragraphs: list[str], jd: JobDescription) -> list[str]:
+    text = " ".join(paragraphs)
+    problems = []
+    if norm(_short_company(jd.company)) not in norm(text):
+        problems.append(f"name the company ({jd.company}) in the letter")
+    if not _names(text, re.sub(r"\(.*?\)", "", jd.role_title)):
+        problems.append(f"name the role ({jd.role_title}) in the letter")
+    return problems
+
+
+def letter_request(
+    jd: JobDescription, ledger: Ledger, lang: Lang, problems: list[str] | None
+) -> LlmRequest:
+    language = "German" if lang == "de" else "English"
+    parts = [
+        f"Write the letter body in {language}.",
+        f"Company: {jd.company}\nRole: {jd.role_title}",
+        f"<job_posting>\n{jd.raw_text[:MAX_JD_CHARS]}\n</job_posting>",
+        f"Candidate facts:\n{ledger.render()}",
+    ]
+    if problems:
+        parts.append(
+            "Your previous letter had these problems. Fix all of them:\n"
+            + "\n".join(f"- {p}" for p in problems)
+        )
+    return LlmRequest(
+        system=load_prompt("letter_write").text,
+        user="\n\n".join(parts),
+        task="write",
+        temperature=0.6,
+    )
+
+
+def _issues(
+    draft: LetterDraft, paragraphs: list[str], jd: JobDescription, ledger: Ledger, lang: Lang
+) -> list[Issue]:
+    job_facts = f"{jd.company} {jd.role_title} {jd.location or ''}"
+    everything = ledger.text()
+    out: list[Issue] = []
+    for i, text in enumerate(paragraphs):
+        sources = draft.paragraphs[i].source_ids if i < len(draft.paragraphs) else []
+        out += verify_claim(
+            text, sources, ledger, lang, f"paragraph {i + 1}",
+            whole_ledger=not sources, extra_evidence=job_facts, name_evidence=jd.raw_text,
+        )  # fmt: skip
+    # Prose may mention a skill the candidate really has in any paragraph. Numbers, degrees and
+    # names must still match the cited facts, and skills the profile lacks are still flagged.
+    return [
+        i
+        for i in out
+        if not (
+            i.kind == "term" and (mentions(everything, i.text) or norm(i.text) in norm(everything))
+        )
+    ]
+
+
+def template_letter(profile: Profile, jd: JobDescription, lang: Lang, ledger: Ledger) -> list[str]:
+    """Plain letter from the candidate's own facts, used when no AI model is available."""
+    asked = [k for k in jd.keywords if mentions(ledger.text(), k)][:3]
+    jobs = sorted(profile.experience, key=lambda e: e.start.sort_key(), reverse=True)
+    facts = [(e.title, e.company, b.text) for e in jobs for b in e.bullets[:1]][:2]
+    role = re.sub(r"\(.*?\)", "", jd.role_title).strip()
+    if lang == "de":
+        first = f"Ihre Ausschreibung für die Position {role} bei {jd.company}"
+        first += (
+            f" nennt unter anderem {', '.join(asked)}."
+            if asked
+            else " passt zu meinem bisherigen Werdegang."
+        )
+        body = [f"Aus meiner Arbeit als {t} bei {c}: {b}" for t, c, b in facts]
+        close = (
+            "Ich erläutere Ihnen gern in einem Gespräch, wie diese Erfahrung zu Ihrem Team passt."
+        )
+    else:
+        first = f"Your posting for the {role} role at {jd.company}"
+        first += f" asks for {', '.join(asked)}." if asked else " matches my background."
+        body = [f"From my work as {t} at {c}: {b}" for t, c, b in facts]
+        close = "I would be glad to talk through how this experience fits your team."
+    return [first, *body, close]
+
+
+def _draft(llm: LlmClient, req: LlmRequest, warnings: list[str]) -> LetterDraft | None:
+    try:
+        return llm.complete_json(req, LetterDraft)
+    except (LlmUnavailableError, LlmSchemaError, ConfigError) as exc:
+        log.warning("Letter draft failed: %s", exc.detail or exc.user_message)
+        warnings.append(
+            f"{exc.user_message} A plain template letter was used instead; please edit it."
+        )
+        return None
+
+
+def write_letter(
+    profile: Profile,
+    jd: JobDescription,
+    llm: LlmClient | None,
+    lang: Lang,
+    *,
+    answers: list[tuple[str, str]] | None = None,
+    start_date: str | None = None,
+    include_ref: bool = False,
+    max_repairs: int = 2,
+) -> LetterResult:
+    ledger = build_ledger(profile, answers)
+    if start_date:
+        ledger.add("extra.start_date", f"Available from: {start_date}")
+    warnings: list[str] = []
+    changes: list[tuple[str, str]] = []
+
+    def wrap(
+        paragraphs: list[str], source: Literal["llm", "template"], flags: list[Flag], repaired: int
+    ) -> LetterResult:
+        letter = LetterContent(
+            language=lang,
+            subject=subject_line(
+                jd.role_title,
+                jd.job_id,
+                lang,
+                job_id_generated=jd.job_id_generated,
+                include_ref=include_ref,
+            ),
+            salutation=salutation(jd.contact_person, lang),
+            paragraphs=paragraphs,
+            closing=CLOSING[lang],
+        )
+        return LetterResult(letter, ledger, source, warnings, flags, changes, repaired)
+
+    draft = (
+        _draft(llm, letter_request(jd, ledger, lang, None), warnings) if llm is not None else None
+    )
+    if llm is None or draft is None or not draft.paragraphs:
+        if llm is None:
+            warnings.append(
+                "No AI model used: the letter is a plain template. Edit it before sending."
+            )
+        paragraphs = template_letter(profile, jd, lang, ledger)
+        flags = [f for f in scan(paragraphs, lang) if f.rule != "length"]
+        if words(paragraphs) < MIN_WORDS:
+            warnings.append(
+                f"The template letter has {words(paragraphs)} words; a full letter has {MIN_WORDS} to {MAX_WORDS}."
+            )
+        return wrap(paragraphs, "template", flags, 0)
+
+    paragraphs = fix_dashes([p.text.strip() for p in draft.paragraphs if p.text.strip()])
+    repaired = 0
+
+    def problems_for(d: LetterDraft, paras: list[str]) -> tuple[list[Issue], list[str], list[Flag]]:
+        return _issues(d, paras, jd, ledger, lang), check_constraints(paras, jd), scan(paras, lang)
+
+    issues, constraints, flags = problems_for(draft, paragraphs)
+    while (issues or constraints or flags) and repaired < max_repairs:
+        repaired += 1
+        notes = [i.describe() for i in issues] + constraints + [f.describe() for f in flags]
+        retry = _draft(llm, letter_request(jd, ledger, lang, notes), warnings)
+        if retry is None or not retry.paragraphs:
+            break
+        draft = retry
+        paragraphs = fix_dashes([p.text.strip() for p in retry.paragraphs if p.text.strip()])
+        issues, constraints, flags = problems_for(draft, paragraphs)
+
+    if any(f.rule == "phrase" for f in flags):
+        result = rewrite_flagged_sentences(paragraphs, lang, llm, ledger)
+        if result.changes:
+            paragraphs = fix_dashes(result.paragraphs)
+            changes.extend(result.changes)
+            issues, constraints, flags = problems_for(draft, paragraphs)
+
+    if issues:
+        raise VerificationError(
+            "Some sentences in the letter could not be backed by your facts: "
+            + "; ".join(i.describe() for i in issues[:5]),
+            detail="\n".join(i.describe() for i in issues),
+        )
+    for c in constraints:
+        warnings.append(f"The letter should still: {c}.")
+    if flags:
+        warnings.append(
+            f"{len(flags)} style points could not be fixed automatically; see the report."
+        )
+    return wrap(paragraphs, "llm", flags, repaired)

@@ -1,0 +1,138 @@
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from tailrd.api.main import create_app
+from tailrd.config import Settings
+from tailrd.llm.fake import FakeLlmClient
+
+FIX = Path(__file__).parent.parent / "fixtures"
+
+
+@pytest.fixture
+def client(tmp_path: Path) -> Iterator[TestClient]:
+    settings = Settings(_env_file=None, TAILRD_LLM_PROVIDER="fake", TAILRD_DATA_DIR=str(tmp_path))  # type: ignore[call-arg]
+    with TestClient(create_app(settings), follow_redirects=True) as c:
+        c.headers["x-tailrd-token"] = c.app.state.token  # type: ignore[attr-defined]
+        yield c
+
+
+def import_en(client: TestClient) -> None:
+    text = (FIX / "cv_en.txt").read_text(encoding="utf-8")
+    r = client.post("/profile/import", data={"text": text})
+    assert r.status_code == 200 and "Review before saving" in r.text
+    pid = str(r.url).rsplit("/", 1)[-1]
+    r = client.post(f"/profile/review/{pid}", data={"action": "confirm"})
+    assert "Profile saved" in r.text
+
+
+def test_empty_state_offers_import(client: TestClient) -> None:
+    r = client.get("/profile")
+    assert "No profile yet" in r.text and 'name="file"' in r.text
+
+
+def test_import_review_confirm_flow(client: TestClient, tmp_path: Path) -> None:
+    import_en(client)
+    page = client.get("/profile").text
+    assert "Alex Morgan" in page and "BrightMart Ltd" in page and "Danger zone" in page
+    assert (tmp_path / "profile" / "profile.json").is_file()
+
+
+def test_review_first_import_shows_cards_and_reimport_shows_diff(client: TestClient) -> None:
+    text = (FIX / "cv_en.txt").read_text(encoding="utf-8")
+    r = client.post("/profile/import", data={"text": text})
+    assert "BrightMart Ltd" in r.text and "+ Added" not in r.text
+    import_en(client)
+    r = client.post(
+        "/profile/import", data={"text": (FIX / "cv_de.txt").read_text(encoding="utf-8")}
+    )
+    assert "~ Changed" in r.text and "contact.full_name" in r.text
+    assert ".id" not in r.text and "Overwrite my profile" in r.text
+
+
+def test_cancel_changes_nothing(client: TestClient, tmp_path: Path) -> None:
+    text = (FIX / "cv_en.txt").read_text(encoding="utf-8")
+    r = client.post("/profile/import", data={"text": text})
+    pid = str(r.url).rsplit("/", 1)[-1]
+    r = client.post(f"/profile/review/{pid}", data={"action": "cancel"})
+    assert "Nothing was changed" in r.text
+    assert not (tmp_path / "profile" / "profile.json").exists()
+
+
+def test_file_upload_and_errors(client: TestClient) -> None:
+    r = client.post("/profile/import", files={"file": ("cv.exe", b"x" * 100)})
+    assert r.status_code == 400 and "PDF, DOCX, or TXT" in r.text
+    r = client.post("/profile/import", data={"text": ""})
+    assert r.status_code == 400 and "Choose a CV file" in r.text
+    r = client.post("/profile/import", files={"file": ("cv.txt", (FIX / "cv_de.txt").read_bytes())})
+    assert "Review before saving" in r.text and "Lena Schneider" in r.text
+
+
+def test_edit_field_and_validation_error(client: TestClient) -> None:
+    import_en(client)
+    r = client.get("/profile/edit", params={"path": "contact.email"})
+    assert 'value="alex.morgan@example.com"' in r.text
+    r = client.post("/profile/edit", data={"path": "contact.email", "value": "new@example.com"})
+    assert "Saved contact.email" in r.text and "new@example.com" in r.text
+    r = client.post("/profile/edit", data={"path": "personal.birth_date", "value": "not a date"})
+    assert r.status_code == 422 and 'aria-invalid="true"' in r.text and 'role="alert"' in r.text
+
+
+def test_edit_dates(client: TestClient) -> None:
+    import_en(client)
+    path = "experience[exp-1].end"
+    r = client.post("/profile/edit", data={"path": path, "year": "2024", "month": "5"})
+    assert "05/2024" in r.text
+    r = client.post("/profile/edit", data={"path": path, "year": "", "month": ""})
+    assert "present" in r.text
+    r = client.post("/profile/edit", data={"path": path, "year": "1800", "month": ""})
+    assert r.status_code == 422
+
+
+def test_add_and_delete_items(client: TestClient) -> None:
+    import_en(client)
+    r = client.post("/profile/add/skills", data={"name": "Rust", "category": "", "level": ""})
+    assert "Rust" in r.text
+    r = client.post(
+        "/profile/add/experience", data={"company": "", "title": "T", "start.year": "2020"}
+    )
+    assert r.status_code == 422 and "Company" in r.text
+    r = client.post(
+        "/profile/add/experience",
+        data={
+            "company": "NewCo",
+            "title": "Lead",
+            "start.year": "2024",
+            "bullets": "Did a thing\nDid another",
+        },
+    )
+    assert "Lead, NewCo" in r.text and "Did another" in r.text
+    r = client.post("/profile/delete", data={"path": "experience[exp-3]"})
+    assert "NewCo" not in r.text
+    assert client.get("/profile/add/nonsense").status_code == 400
+
+
+def test_wipe_requires_typed_confirmation(client: TestClient, tmp_path: Path) -> None:
+    import_en(client)
+    r = client.post("/profile/wipe", data={"confirm": "no"})
+    assert r.status_code == 400 and (tmp_path / "profile" / "profile.json").exists()
+    r = client.post("/profile/wipe", data={"confirm": "DELETE"})
+    assert "No profile yet" in r.text and not (tmp_path / "profile" / "profile.json").exists()
+
+
+def test_post_without_token_forbidden(client: TestClient) -> None:
+    r = client.post("/profile/wipe", data={"confirm": "DELETE"}, headers={"x-tailrd-token": "bad"})
+    assert r.status_code == 403
+
+
+def test_use_ai_uses_injected_client(tmp_path: Path) -> None:
+    llm = FakeLlmClient(lambda _r: '{"full_name": "Alex Morgan", "skills": [{"name": "Python"}]}')
+    settings = Settings(_env_file=None, TAILRD_LLM_PROVIDER="fake", TAILRD_DATA_DIR=str(tmp_path))  # type: ignore[call-arg]
+    with TestClient(create_app(settings, llm=llm), follow_redirects=True) as c:
+        c.headers["x-tailrd-token"] = c.app.state.token  # type: ignore[attr-defined]
+        text = (FIX / "cv_en.txt").read_text(encoding="utf-8")
+        r = c.post("/profile/import", data={"text": text, "use_ai": "1"})
+    assert "the AI model" in r.text and len(llm.requests) == 1
+    assert "alex.morgan@example.com" not in llm.requests[0].user

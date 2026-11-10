@@ -1,0 +1,295 @@
+import json
+from collections.abc import Iterator
+from datetime import date
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from tailrd.api.main import create_app
+from tailrd.apply import build_preview, collect_answers, make_options, personal_available
+from tailrd.config import Settings
+from tailrd.jd.extractor import extract_jd
+from tailrd.llm.base import LlmRequest
+from tailrd.llm.fake import FakeLlmClient
+from tailrd.models.profile import AnswerRecord
+from tailrd.pipeline import assets_for
+from tailrd.profile.answers import AnswersLog
+from tailrd.profile.edit import set_value
+from tailrd.profile.rules import parse_with_rules
+from tailrd.profile.store import ProfileStore
+from tailrd.render.context import Assets
+from tailrd.render.engine import TemplateRegistry
+
+ROOT = Path(__file__).parent.parent.parent
+REG = TemplateRegistry()
+TODAY = date(2026, 11, 10)
+DE_JD = extract_jd((ROOT / "samples/jd_de.txt").read_text(encoding="utf-8"), None).jd
+EN_JD = extract_jd((ROOT / "samples/jd_en.txt").read_text(encoding="utf-8"), None).jd
+DE_PROFILE = set_value(
+    set_value(parse_with_rules((ROOT / "tests/fixtures/cv_de.txt").read_text(encoding="utf-8")), "personal.birth_date", "1990-01-31"),
+    "personal.nationality", "deutsch",
+)  # fmt: skip
+ASSETS = Assets(Path("photo.jpg"), Path("sig.png"))
+
+
+def test_defaults_per_language_layout_and_job() -> None:
+    de = make_options(DE_PROFILE, DE_JD, REG, ASSETS, TODAY)
+    assert (de.language, de.layout, de.include_photo, de.include_signature) == (
+        "de",
+        "lebenslauf_de",
+        False,
+        True,
+    )
+    assert de.place == "München" and de.date == TODAY and de.include_personal == set()
+    en = make_options(DE_PROFILE, EN_JD, REG, ASSETS, TODAY)
+    assert (en.language, en.layout, en.include_photo, en.include_signature) == (
+        "en",
+        "international_en",
+        False,
+        False,
+    )
+
+
+def test_overrides_and_personal_opt_in() -> None:
+    o = make_options(
+        DE_PROFILE, DE_JD, REG, ASSETS, TODAY, language="both", layout="lebenslauf_de", photo=True, place="  Berlin ",
+        on_date=date(2027, 1, 2), personal={"birth_date", "marital_status"}, interests=True,  # type: ignore[arg-type]
+        attachments=["Lebenslauf", " ", "Zeugnisse"], start_date="1. März",
+    )  # fmt: skip
+    assert (
+        o.language == "both"
+        and o.include_photo is True
+        and o.place == "Berlin"
+        and o.date == date(2027, 1, 2)
+    )
+    assert o.include_personal == {
+        "birth_date"
+    }  # marital status has no value, so it cannot be included
+    assert (
+        o.attachments == ["Lebenslauf", "Zeugnisse"]
+        and o.start_date == "1. März"
+        and o.include_interests
+    )
+    ats = make_options(
+        DE_PROFILE,
+        DE_JD,
+        REG,
+        ASSETS,
+        TODAY,
+        layout="ats_safe",
+        photo=True,
+        personal={"birth_date"},
+    )  # type: ignore[arg-type]
+    assert (
+        ats.include_photo is False
+        and ats.include_signature is False
+        and ats.include_personal == set()
+    )
+
+
+def test_personal_fields_listed_only_when_available_and_allowed() -> None:
+    assert personal_available(DE_PROFILE, REG, "lebenslauf_de") == ["birth_date", "nationality"]
+    assert personal_available(DE_PROFILE, REG, "ats_safe") == []
+    assert personal_available(DE_PROFILE, REG, "international_en") == []
+
+
+def test_collect_answers_respects_consent(tmp_path: Path) -> None:
+    log = AnswersLog(tmp_path / "answers.json")
+    log.record("tool:docker", "Docker?", "Yes, 2 years", save_to_profile=True)
+    log.record("tool:redis", "Redis?", "Used once", save_to_profile=False)
+    log.record("tool:kubernetes", "Kubernetes?", None, status="skipped")
+    this_job = [
+        AnswerRecord(
+            id="x",
+            question_key="tool:redis",
+            question="Redis?",
+            answer="Used once",
+            status="answered",
+        )
+    ]
+    inputs = collect_answers(log, this_job)
+    assert dict(inputs.answers) == {"Docker?": "Yes, 2 years", "Redis?": "Used once"}
+    assert inputs.known_gaps == {"tool:kubernetes"}
+    later = collect_answers(log)  # the unsaved answer is gone for the next job
+    assert dict(later.answers) == {"Docker?": "Yes, 2 years"}
+
+
+def test_preview_is_what_is_sent_and_private() -> None:
+    o = make_options(DE_PROFILE, DE_JD, REG, ASSETS, TODAY, language="both")
+    shown, requests = build_preview(DE_PROFILE, DE_JD, o, [("Kubernetes?", "Ja, 1 Jahr")])
+    assert len(requests) == 4 and all(r.user in shown and r.system in shown for r in requests)
+    assert "Confirmed by the candidate" in shown and "Rheinwerk Logistik GmbH" in shown
+    for secret in (
+        "Lena Schneider",
+        "lena.schneider@example.de",
+        "2345678",
+        "Lindenstraße",
+        "1990",
+        "deutsch",
+    ):
+        assert secret not in shown
+
+
+# ---- web flow ----------------------------------------------------------------------------------
+CV_REPLY = {
+    "summary": "Softwareentwicklerin mit 5 Jahren Erfahrung in Backend-Entwicklung für Logistiksysteme.", "summary_sources": ["summary"],
+    "experience": [{"id": "exp-1", "relevance": 0.9, "bullets": [{"text": "Entwicklung von REST-Schnittstellen mit Python und FastAPI für die Sendungsverfolgung.", "source_ids": ["exp-1.b1"]}]}],
+    "education": [{"id": "edu-1"}], "projects": [], "skills": ["Python", "FastAPI", "PostgreSQL"], "certifications": ["cert-1"],
+}  # fmt: skip
+LETTER_DE = [
+    "Die Isarwerk Software GmbH entwickelt Software für Speditionen und Lagerbetriebe, und die Stelle als Backend-Entwickler (m/w/d) Logistiksoftware setzt genau dort an, wo ich seit fünf Jahren arbeite. Bei der Rheinwerk Logistik GmbH in München entwickle ich Schnittstellen für die Sendungsverfolgung, und diese Erfahrung möchte ich in Ihr Team einbringen.",
+    "Dort habe ich mit Python und FastAPI REST-Schnittstellen für die Sendungsverfolgung gebaut. Besonders wichtig war mir, dass die Abfragen schnell bleiben: Die Antwortzeit einer Kernabfrage sank von 1,8 s auf 0,4 s, nachdem ich die Indexierung in PostgreSQL überarbeitet hatte. Ihre Ausschreibung nennt Python und PostgreSQL, und beides nutze ich jeden Tag.",
+    "Außerdem habe ich automatisierte Tests mit pytest und GitLab CI eingeführt. Seitdem fallen Fehler auf, bevor sie in Produktion gehen, und das Team kann Änderungen ruhiger ausliefern. Als Werkstudentin bei der Alpenbyte Software habe ich zuvor ein internes Verwaltungswerkzeug in Java gepflegt und dabei gelernt, fremden Code zu lesen.",
+    "Ich spreche gern mit Ihnen darüber, wie ich Ihre Schnittstellen und Ihr Testkonzept weiterentwickeln kann.",
+]
+SRC = [
+    ["summary", "exp-1", "exp-2"],
+    ["exp-1.b1", "exp-1.b2"],
+    ["exp-1.b3", "exp-2.b1", "exp-2"],
+    [],
+]
+
+
+def llm() -> FakeLlmClient:
+    def handler(req: LlmRequest) -> str:
+        if "tailor a candidate's CV" in req.system:
+            return json.dumps(CV_REPLY)
+        return json.dumps(
+            {"paragraphs": [{"text": t, "source_ids": SRC[i]} for i, t in enumerate(LETTER_DE)]}
+        )
+
+    return FakeLlmClient(handler)
+
+
+@pytest.fixture
+def client(tmp_path: Path) -> Iterator[TestClient]:
+    settings = Settings(  # type: ignore[call-arg]
+        _env_file=None,
+        TAILRD_LLM_PROVIDER="fake",
+        TAILRD_DATA_DIR=str(tmp_path / "data"),
+        TAILRD_OUTPUT_DIR=str(tmp_path / "out"),
+    )
+    store = ProfileStore(settings.profile_dir)
+    store.assets_dir.mkdir(parents=True)
+    Image.new("RGB", (300, 400), (150, 160, 170)).save(store.assets_dir / "photo.jpg")
+    Image.new("RGBA", (450, 150), (0, 0, 0, 0)).save(store.assets_dir / "signature.png")
+    profile = set_value(
+        set_value(DE_PROFILE, "personal.photo_file", "photo.jpg"),
+        "personal.signature_file",
+        "signature.png",
+    )
+    store.save(profile)
+    assert assets_for(profile, store).photo is not None
+    with TestClient(create_app(settings, llm=llm()), follow_redirects=True) as c:
+        c.headers["x-tailrd-token"] = c.app.state.token  # type: ignore[attr-defined]
+        yield c
+
+
+def start(client: TestClient) -> str:
+    r = client.post("/jobs/analyze", data={"text": DE_JD.raw_text})
+    sid = str(r.url).rsplit("/", 1)[-1]
+    r = client.post(
+        f"/jobs/{sid}/answers",
+        data={"answer_0": "EU citizen", "save_0": "1", "skip_1": "1", "answer_2": "30 Kollegen"},
+    )
+    assert "Continue to options" in r.text
+    return sid
+
+
+def test_options_page_explains_choices_and_shows_the_payload(client: TestClient) -> None:
+    sid = start(client)
+    r = client.get(f"/jobs/{sid}/options")
+    assert r.status_code == 200
+    for text in ("Same as the job (German)", "In Germany a photo is optional", "This job asks for no photo", "Personal details",
+                 "Date of birth", "Show exactly what is sent", "Never sent: your photo, signature, name", "Lebenslauf (DE)"):  # fmt: skip
+        assert text in r.text, text
+    assert "Lena Schneider" not in r.text.split("Show exactly what is sent")[1]
+
+
+def test_generate_shows_report_and_serves_pdfs(client: TestClient, tmp_path: Path) -> None:
+    sid = start(client)
+    r = client.post(
+        f"/jobs/{sid}/generate",
+        data={"language": "auto", "layout": "", "photo": "", "signature": "1", "place": "München", "date": "2026-11-07",
+              "personal": ["birth_date"], "attachments": "Lebenslauf, Zeugnisse", "use_ai": "1"},
+    )  # fmt: skip
+    assert r.status_code == 200, r.text[:500]
+    for text in (
+        "Apply recommendation",
+        "ATS score",
+        "Interview chance",
+        "Next steps",
+        "Gaps to address honestly",
+        "Your files",
+    ):
+        assert text in r.text, text
+    out = tmp_path / "out"
+    import re
+
+    assert re.search(r"ATS score: \d+ / 100", r.text)
+    assert re.search(r"Interview chance: (Low|Medium|High)</h3>", r.text)
+    assert re.search(r"Apply recommendation: <strong>(Strong Yes|Yes|Maybe|No)</strong>", r.text)
+    assert (out / "CV_Lena_Schneider.pdf").is_file() and (
+        out / "CoverLetter_Lena_Schneider.pdf"
+    ).is_file()
+    link = next(ln for ln in r.text.splitlines() if "/files/" in ln and "CV_" in ln)
+    index = link.split("/files/")[1].split('"')[0]
+    pdf = client.get(f"/jobs/{sid}/files/{index}")
+    assert (
+        pdf.status_code == 200
+        and pdf.headers["content-type"] == "application/pdf"
+        and pdf.content.startswith(b"%PDF")
+    )
+    assert client.get(f"/jobs/{sid}/files/999").status_code == 404
+    assert client.get(f"/jobs/{sid}/files/-1").status_code in (404, 422)
+    from tailrd.render.pdf import analyse_pdf
+
+    text = analyse_pdf((out / "CV_Lena_Schneider.pdf").read_bytes()).text
+    assert (
+        "Geburtsdatum 31.01.1990" in text and "Staatsangehörigkeit" not in text
+    )  # only the ticked field
+    assert "30 Kollegen" not in (tmp_path / "data" / "profile" / "profile.json").read_text(
+        encoding="utf-8"
+    )
+
+
+def test_generate_rejects_bad_input_in_plain_words(client: TestClient) -> None:
+    sid = start(client)
+    r = client.post(f"/jobs/{sid}/generate", data={"language": "fr"})
+    assert r.status_code == 400 and "German, English or both" in r.text
+    r = client.post(f"/jobs/{sid}/generate", data={"language": "de", "date": "7th of May"})
+    assert r.status_code == 400 and "2026-11-07" in r.text
+    assert client.get("/jobs/nope/options").url.path == "/jobs/new"
+
+
+def test_report_needs_a_finished_run(client: TestClient) -> None:
+    sid = start(client)
+    assert client.get(f"/jobs/{sid}/report").url.path == f"/jobs/{sid}"
+    assert (
+        client.post(f"/jobs/{sid}/generate", data={}, headers={"x-tailrd-token": "bad"}).status_code
+        == 403
+    )
+
+
+def test_unsupported_claims_stop_the_run_with_a_plain_message(client: TestClient) -> None:
+    fabricated = [t.replace("fünf Jahren", "17 Jahren") for t in LETTER_DE]
+    fabricated[1] += " Ich habe das Team von 250 Personen geleitet."
+
+    def handler(req: LlmRequest) -> str:
+        if "tailor a candidate's CV" in req.system:
+            return json.dumps(CV_REPLY)
+        return json.dumps(
+            {"paragraphs": [{"text": t, "source_ids": SRC[i]} for i, t in enumerate(fabricated)]}
+        )
+
+    client.app.state.llm = FakeLlmClient(handler)  # type: ignore[attr-defined]
+    sid = start(client)
+    r = client.post(
+        f"/jobs/{sid}/generate", data={"language": "de", "use_ai": "1", "date": "2026-11-07"}
+    )
+    assert r.status_code == 400
+    assert "could not be backed by your facts" in r.text and "250" in r.text
+    assert f'href="/jobs/{sid}/options"' in r.text  # a way back to try again
+    assert not list((Path(client.app.state.settings.output_dir)).glob("*.pdf"))  # type: ignore[attr-defined]

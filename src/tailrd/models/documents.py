@@ -1,0 +1,71 @@
+"""Generated document models and per-application options."""
+
+from __future__ import annotations
+
+from datetime import date
+from typing import Literal
+
+from pydantic import Field
+
+from tailrd.models.base import TailrdModel
+
+Lang = Literal["de", "en"]
+PersonalField = Literal["birth_date", "birth_place", "nationality", "marital_status"]
+
+
+class ApplicationOptions(TailrdModel):
+    language: Literal["de", "en", "both"]
+    layout: str
+    include_photo: bool
+    include_signature: bool
+    letter_signature: bool | None = None  # None follows include_signature
+    place: str
+    date: date
+    include_personal: set[PersonalField] = Field(default_factory=set)
+    include_interests: bool = False
+    attachments: list[str] = Field(default_factory=list)
+    start_date: str | None = None
+    include_generated_ref: bool = False
+    export_docx: bool = False
+
+
+class CvItem(TailrdModel):
+    title: str = ""
+    subtitle: str = ""  # company, institution, issuer
+    location: str = ""
+    start: str | None = None  # ISO year-month ("2022-03"); the renderer formats it per language
+    end: str | None = None
+    open_end: bool = False
+    bullets: list[str] = Field(default_factory=list)
+    bullet_sources: list[list[str]] = Field(default_factory=list)  # ledger ids per bullet
+    text: str = ""  # free line (skills, languages)
+    source_ids: list[str] = Field(default_factory=list)
+    relevance: float = 0.0
+
+
+class CvSection(TailrdModel):
+    key: Literal[
+        "summary", "experience", "education", "skills", "languages", "projects",
+        "certifications", "interests",
+    ]  # fmt: skip
+    items: list[CvItem] = Field(default_factory=list)
+
+
+class CvContent(TailrdModel):
+    language: Lang
+    summary: str | None = None
+    summary_sources: list[str] = Field(default_factory=list)
+    sections: list[CvSection] = Field(default_factory=list)
+    page_target: Literal[1, 2] = 1
+
+
+class LetterContent(TailrdModel):
+    language: Lang
+    subject: str
+    salutation: str
+    paragraphs: list[str]  # prose only, no bullet lists
+    closing: str
+
+    @property
+    def word_count(self) -> int:
+        return sum(len(p.split()) for p in self.paragraphs)

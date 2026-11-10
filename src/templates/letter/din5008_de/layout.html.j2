@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8">
+<title>{{ letter.subject }}</title>
+<style>
+{{ font_css|safe }}
+@page { size: A4; margin: 0; }
+{{ css|safe }}
+body { font-size: {{ font_pt }}pt; }
+</style>
+</head>
+<body>
+<div class="page">
+  {% if manifest.fold_marks %}
+  <div class="mark" style="top:105mm"></div>
+  <div class="mark punch" style="top:148.5mm"></div>
+  <div class="mark" style="top:210mm"></div>
+  {% endif %}
+
+  <div class="sender">
+    <div class="name">{{ contact.name }}</div>
+    {% for line in contact.address_lines %}<div>{{ line }}</div>{% endfor %}
+    {% if contact.phone %}<div>{{ contact.phone }}</div>{% endif %}
+    {% if contact.email %}<div>{{ contact.email }}</div>{% endif %}
+  </div>
+
+  <div class="recipient">
+    {% for line in recipient_lines %}<div>{{ line }}</div>{% endfor %}
+  </div>
+
+  <div class="placedate">{{ place_date }}</div>
+
+  <div class="flow">
+    <p class="subject">{{ letter.subject }}</p>
+    <p class="salutation">{{ letter.salutation }}</p>
+    {% for p in letter.paragraphs %}<p class="body">{{ p }}</p>{% endfor %}
+    <div class="closing">
+      <div>{{ letter.closing }}</div>
+      {% if assets.signature %}<img class="sig" src="{{ assets.signature }}" alt="">{% else %}<div class="sigspace"></div>{% endif %}
+      <div class="signame">{{ full_name }}</div>
+    </div>
+    {% if enclosures %}<p class="enclosures">{{ labels.enclosures }}: {{ enclosures | join(", ") }}</p>{% endif %}
+  </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,14 @@
+body { font-family: 'Source Sans 3', Arial, sans-serif; color: #111111; line-height: 1.25; margin: 0; }
+.page { position: relative; width: 210mm; min-height: 295mm; box-sizing: border-box; padding: 20mm 20mm 15mm 25mm; }
+.sender { position: absolute; top: 20mm; left: 25mm; width: 85mm; font-size: 9.5pt; line-height: 1.3; }
+.sender .name { font-weight: 600; }
+.recipient { position: absolute; top: 45mm; left: 25mm; width: 85mm; height: 45mm; }
+.placedate { position: absolute; top: 45mm; left: 125mm; right: 20mm; text-align: right; }
+.flow { margin-top: 78.5mm; }
+.flow p { margin: 0 0 6pt; }
+.subject { font-weight: 600; margin-bottom: 8pt; }
+.salutation { margin-bottom: 6pt; }
+.closing { margin-top: 8pt; break-inside: avoid; }
+.sig { display: block; width: 45mm; height: 15mm; object-fit: contain; margin: 2mm 0 0.5mm; }
+.sigspace { height: 10mm; }
+.flow p.enclosures { margin-top: 10pt; font-size: 9.5pt; }

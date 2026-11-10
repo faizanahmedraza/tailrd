@@ -1,0 +1,16 @@
+{
+  "id": "modern_two_column",
+  "kind": "cv",
+  "name": "Modern two-column",
+  "languages": ["de", "en"],
+  "page": {"size": "A4", "margin_mm": {"top": 16, "right": 16, "bottom": 16, "left": 16}},
+  "font": {"family": "Source Sans 3", "size_pt": 10, "min_size_pt": 9},
+  "photo": {"supported": true, "default": false, "size_mm": [30, 40], "position": "sidebar-top"},
+  "signature": {"supported": false, "default": false, "size_mm": [45, 15], "position": "end"},
+  "images_allowed": ["photo"],
+  "ats_safe": false,
+  "sections": ["summary", "experience", "education", "projects", "skills", "languages", "certifications", "interests"],
+  "personal_fields_allowed": [],
+  "experience_order": "relevance",
+  "max_pages": 2
+}

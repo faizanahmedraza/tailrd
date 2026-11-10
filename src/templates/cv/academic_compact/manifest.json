@@ -1,0 +1,16 @@
+{
+  "id": "academic_compact",
+  "kind": "cv",
+  "name": "Compact academic",
+  "languages": ["de", "en"],
+  "page": {"size": "A4", "margin_mm": {"top": 15, "right": 16, "bottom": 15, "left": 16}},
+  "font": {"family": "Source Sans 3", "size_pt": 9.5, "min_size_pt": 8.5},
+  "photo": {"supported": false, "default": false, "size_mm": [30, 40], "position": ""},
+  "signature": {"supported": false, "default": false, "size_mm": [45, 15], "position": ""},
+  "images_allowed": [],
+  "ats_safe": false,
+  "sections": ["summary", "education", "experience", "projects", "certifications", "skills", "languages", "interests"],
+  "personal_fields_allowed": [],
+  "experience_order": "chronological",
+  "max_pages": 3
+}

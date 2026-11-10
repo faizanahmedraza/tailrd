@@ -1,0 +1,18 @@
+body { font-family: 'Source Sans 3', Arial, sans-serif; color: #111111; line-height: 1.3; margin: 0; }
+h1 { font-size: 24pt; font-weight: 600; color: #1F3A5F; margin: 0 0 4mm; line-height: 1.1; }
+h2 { font-size: 10.5pt; font-weight: 600; color: #1F3A5F; margin: 0 0 1.5mm; padding-bottom: 0.6mm; border-bottom: 0.5pt solid #1F3A5F; break-after: avoid; }
+p { margin: 0 0 1.5mm; }
+.cols { display: grid; grid-template-columns: 54mm 1fr; column-gap: 8mm; align-items: start; }
+.side { background: #EEF2F7; padding: 4mm; }
+.side section { margin: 0 0 4mm; }
+.main section { margin: 0 0 4mm; }
+.photo { display: block; width: 30mm; height: 40mm; object-fit: cover; margin: 0 0 4mm; }
+.muted { color: #444444; }
+.entry { margin: 0 0 2.5mm; break-inside: avoid; }
+.line { display: flex; justify-content: space-between; gap: 4mm; }
+.t { font-weight: 600; }
+.when { color: #444444; white-space: nowrap; }
+.s { color: #222222; }
+ul { margin: 0.8mm 0 0; padding-left: 4mm; }
+li { margin: 0 0 0.6mm; }
+.side { overflow-wrap: anywhere; }

@@ -1,0 +1,22 @@
+{
+  "pages": 1,
+  "page_mm": [
+    210,
+    297
+  ],
+  "images": [],
+  "anchors": {
+    "Lena": [
+      18.0,
+      20.0
+    ],
+    "Profil": [
+      18.0,
+      44.5
+    ],
+    "Berufserfahrung": [
+      18.0,
+      62.2
+    ]
+  }
+}
