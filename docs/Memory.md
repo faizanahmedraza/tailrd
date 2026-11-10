@@ -73,7 +73,7 @@ Update after every work session. Newest entries on top within each section.
 - [x] `pip-audit`: no known vulnerabilities (setuptools in the venv upgraded to 84.1.0; `pip-audit` added to dev dependencies)
 - [x] Licences: runtime dependencies are MIT, BSD, Apache-2.0 or MIT-CMU; fonts Source Sans 3 and Inter are OFL with licence files in `src/assets/fonts`; Chromium is downloaded by Playwright, not bundled
 - [x] README and CHANGELOG written
-- [ ] Create the first git commit and tag `v0.1.0` (the repository has no commits yet; done by the user)
+- [x] Create the first git commit and tag `v0.1.0` (done in 90458f5)
 - [ ] Rotate the Gemini key that was pasted into chat
 
 ## Known issues and open questions

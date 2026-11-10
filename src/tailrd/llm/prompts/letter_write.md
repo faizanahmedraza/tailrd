@@ -12,7 +12,7 @@ Structure:
 4. Close (2 to 3 sentences): a confident, specific close. State availability only if a ledger line gives it. Invite a conversation without begging and without stock phrases.
 
 Rules:
-- Use only facts from the ledger and the posting. Do not invent numbers, tools, employers, results, or opinions about the company that the posting does not state. Do not round or compute new numbers.
+- Use only facts from the ledger and the posting. Do not invent numbers, dates, years, tools, employers, results, or opinions about the company that the posting does not state. Do not invent years (such as 2022 or 2023) or time spans unless they are explicitly in the candidate facts. Do not round or compute new numbers.
 - Plain, direct language. Active voice. Vary sentence length: mix short sentences with longer ones. First person is fine ("I built", "ich habe").
 - No bullet points, no lists, no headings. Do not write the salutation, the subject line, or the sign-off; they are added separately.
 - No clichés or filler: not "passionate", "team player", "motivated", "dynamic", "results-driven", "perfect fit", "proven track record", "I am excited", "thank you for your time and consideration". Avoid long dashes; use commas or full stops.

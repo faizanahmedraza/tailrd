@@ -96,7 +96,7 @@ Format: **ID** Title. Description. *Accept:* acceptance criteria.
 - [x] **P8-06** Integration and privacy tests. End-to-end with `FakeLlmClient`; payload privacy assertions across the whole pipeline. *Accept:* green; no sensitive field in any recorded request.
 - [x] **P8-07** README and samples. Setup and run commands for Windows (PowerShell) and Unix, `samples/profile.sample.json` (synthetic), `samples/jd_de.txt`, `samples/jd_en.txt`. *Accept:* a fresh clone follows the README to a running app and a demo run.
 - [x] **P8-08** Demo run. Sample JD in, both PDF sets out (DE and EN), report shown. *Accept:* files exist in both locations with correct names; report displayed; no fabricated facts (verifier green).
-- [ ] **P8-09** Release checklist. `pip-audit`, licence check for fonts and deps, CHANGELOG, tag `v0.1.0`. *Accept:* checklist in Memory.md fully ticked.
+- [x] **P8-09** Release checklist. `pip-audit`, licence check for fonts and deps, CHANGELOG, tag `v0.1.0`. *Accept:* checklist in Memory.md fully ticked.
 
 ## Backlog: additional features (post-MVP)
 

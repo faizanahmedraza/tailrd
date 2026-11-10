@@ -8,8 +8,8 @@ __pycache__/
 htmlcov/
 
 .env
-data/
-output/
+/data/
+/output/
 *.log
 
 node_modules/

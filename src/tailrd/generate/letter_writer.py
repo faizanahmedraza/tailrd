@@ -83,7 +83,11 @@ def check_constraints(paragraphs: list[str], jd: JobDescription) -> list[str]:
 
 
 def letter_request(
-    jd: JobDescription, ledger: Ledger, lang: Lang, problems: list[str] | None
+    jd: JobDescription,
+    ledger: Ledger,
+    lang: Lang,
+    problems: list[str] | None = None,
+    previous_paragraphs: list[str] | None = None,
 ) -> LlmRequest:
     language = "German" if lang == "de" else "English"
     parts = [
@@ -92,6 +96,11 @@ def letter_request(
         f"<job_posting>\n{jd.raw_text[:MAX_JD_CHARS]}\n</job_posting>",
         f"Candidate facts:\n{ledger.render()}",
     ]
+    if previous_paragraphs:
+        parts.append(
+            "Your previous draft had these paragraphs:\n"
+            + "\n".join(f"[paragraph {i + 1}] {p}" for i, p in enumerate(previous_paragraphs))
+        )
     if problems:
         parts.append(
             "Your previous letter had these problems. Fix all of them:\n"
@@ -101,7 +110,7 @@ def letter_request(
         system=load_prompt("letter_write").text,
         user="\n\n".join(parts),
         task="write",
-        temperature=0.6,
+        temperature=0.3 if problems else 0.5,
     )
 
 
@@ -174,6 +183,7 @@ def write_letter(
     start_date: str | None = None,
     include_ref: bool = False,
     max_repairs: int = 2,
+    on_unresolved: Literal["raise", "fallback"] = "raise",
 ) -> LetterResult:
     ledger = build_ledger(profile, answers)
     if start_date:
@@ -225,7 +235,7 @@ def write_letter(
     while (issues or constraints or flags) and repaired < max_repairs:
         repaired += 1
         notes = [i.describe() for i in issues] + constraints + [f.describe() for f in flags]
-        retry = _draft(llm, letter_request(jd, ledger, lang, notes), warnings)
+        retry = _draft(llm, letter_request(jd, ledger, lang, notes, paragraphs), warnings)
         if retry is None or not retry.paragraphs:
             break
         draft = retry
@@ -240,11 +250,19 @@ def write_letter(
             issues, constraints, flags = problems_for(draft, paragraphs)
 
     if issues:
-        raise VerificationError(
-            "Some sentences in the letter could not be backed by your facts: "
-            + "; ".join(i.describe() for i in issues[:5]),
-            detail="\n".join(i.describe() for i in issues),
+        if on_unresolved == "raise":
+            raise VerificationError(
+                "Some sentences in the letter could not be backed by your facts: "
+                + "; ".join(i.describe() for i in issues[:5]),
+                detail="\n".join(i.describe() for i in issues),
+            )
+        warnings.append(
+            f"The AI letter contained claims not backed by your facts ({'; '.join(i.describe() for i in issues[:3])}). "
+            "A verified template letter was used instead."
         )
+        paragraphs = template_letter(profile, jd, lang, ledger)
+        flags = [f for f in scan(paragraphs, lang) if f.rule != "length"]
+        return wrap(paragraphs, "template", flags, repaired)
     for c in constraints:
         warnings.append(f"The letter should still: {c}.")
     if flags:
