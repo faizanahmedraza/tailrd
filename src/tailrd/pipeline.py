@@ -1,0 +1,306 @@
+"""One application run: write, check, render and save the documents for each chosen language."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from contextlib import AbstractContextManager
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from pathlib import Path
+
+from tailrd.config import Settings
+from tailrd.errors import RenderError
+from tailrd.generate.cv_writer import CvResult, write_cv
+from tailrd.generate.fitter import FitResult, drop_one, fit_pages
+from tailrd.generate.letter_writer import LetterResult, write_letter
+from tailrd.jd.dupes import jd_hash
+from tailrd.llm.base import LlmClient
+from tailrd.llm.payload import GuardedLlmClient
+from tailrd.models.analysis import Analysis
+from tailrd.models.application import Application
+from tailrd.models.documents import ApplicationOptions, CvContent, Lang, LetterContent
+from tailrd.models.jd import JobDescription
+from tailrd.models.profile import Profile
+from tailrd.output.writer import DocFile, WrittenFiles, write_outputs
+from tailrd.profile.store import ProfileStore
+from tailrd.render.chromium import ChromiumRenderer
+from tailrd.render.context import Assets, cv_context, letter_context
+from tailrd.render.docx_export import cv_to_docx, letter_to_docx
+from tailrd.render.engine import Layout, TemplateRegistry, render_html
+from tailrd.render.manifest import Manifest
+from tailrd.render.pdf import PdfRenderer, PdfReport, analyse_pdf, check_pdf
+from tailrd.scoring.report import ReportInput, build_analysis, render_markdown
+from tailrd.tracker.repo import TrackerRepo
+
+DEFAULT_CV_LAYOUT = {"de": "lebenslauf_de", "en": "international_en"}
+DEFAULT_LETTER_LAYOUT = {"de": "din5008_de", "en": "standard_en"}
+
+RendererFactory = Callable[[], AbstractContextManager[PdfRenderer]]
+
+
+def languages_of(choice: str) -> list[Lang]:
+    return ["de", "en"] if choice == "both" else [choice]  # type: ignore[list-item]
+
+
+def cv_layout_for(registry: TemplateRegistry, chosen: str, lang: Lang) -> Layout:
+    """The chosen layout if it supports the language, otherwise the closest match for that language."""
+    layout = registry.get("cv", chosen)
+    if lang in layout.manifest.languages:
+        return layout
+    same_kind = [
+        m
+        for m in registry.list("cv")
+        if lang in m.languages and m.ats_safe == layout.manifest.ats_safe
+    ]
+    pick = (
+        DEFAULT_CV_LAYOUT[lang]
+        if any(m.id == DEFAULT_CV_LAYOUT[lang] for m in same_kind)
+        else (same_kind[0].id if same_kind else DEFAULT_CV_LAYOUT[lang])
+    )
+    return registry.get("cv", pick)
+
+
+def letter_layout_for(registry: TemplateRegistry, lang: Lang) -> Layout:
+    return registry.get("letter", DEFAULT_LETTER_LAYOUT[lang])
+
+
+def assets_for(profile: Profile, store: ProfileStore) -> Assets:
+    def existing(name: str | None) -> Path | None:
+        path = store.assets_dir / name if name else None
+        return path if path is not None and path.is_file() else None
+
+    return Assets(existing(profile.personal.photo_file), existing(profile.personal.signature_file))
+
+
+def default_options(
+    profile: Profile, jd: JobDescription, registry: TemplateRegistry, assets: Assets, today: date
+) -> ApplicationOptions:
+    """Proposed settings for one application. The user can change every one of them."""
+    lang: Lang = jd.language
+    prefer = profile.preferences.preferred_layout
+    chosen = prefer if prefer and ("cv", prefer) in registry.layouts else DEFAULT_CV_LAYOUT[lang]
+    layout = cv_layout_for(registry, chosen, lang)
+    m = layout.manifest
+    place = profile.preferences.default_place or profile.contact.address.city or ""
+    return ApplicationOptions(
+        language=lang,
+        layout=m.id,
+        include_photo=m.photo.supported
+        and m.photo.default
+        and not jd.no_photo_requested
+        and assets.photo is not None,
+        include_signature=m.signature.supported
+        and m.signature.default
+        and assets.signature is not None,
+        place=place,
+        date=today,
+        include_interests=False,
+    )
+
+
+@dataclass
+class LanguageRun:
+    lang: Lang
+    cv: CvResult
+    cv_fit: FitResult[CvContent]
+    letter: LetterResult
+    letter_fit: FitResult[LetterContent]
+    cv_layout: str
+    letter_layout: str
+    cv_pdf: PdfReport
+    manifest: Manifest
+
+
+@dataclass
+class RunResult:
+    files: WrittenFiles
+    runs: list[LanguageRun]
+    application: Application
+    analyses: dict[Lang, Analysis]
+    warnings: list[str] = field(default_factory=list)
+
+
+def _default_renderer() -> AbstractContextManager[PdfRenderer]:
+    return ChromiumRenderer()
+
+
+def run_application(
+    settings: Settings,
+    profile: Profile,
+    jd: JobDescription,
+    options: ApplicationOptions,
+    llm: LlmClient | None,
+    *,
+    answers: list[tuple[str, str]] | None = None,
+    answer_keys: dict[str, str] | None = None,
+    known_gaps: set[str] | None = None,
+    registry: TemplateRegistry | None = None,
+    renderer_factory: RendererFactory = _default_renderer,
+    now: Callable[[], datetime] = datetime.now,
+    on_progress: Callable[[str], None] | None = None,
+) -> RunResult:
+    """Run the whole pipeline. The timestamp is taken once, so a rerun with the same clock overwrites."""
+    registry = registry or TemplateRegistry()
+    store = ProfileStore(settings.profile_dir)
+    assets = assets_for(profile, store)
+    moment = now().replace(microsecond=0)
+    guarded = GuardedLlmClient(llm, profile) if llm is not None else None
+    warnings: list[str] = []
+    runs: list[LanguageRun] = []
+    progress = on_progress or (lambda _msg: None)
+
+    if options.include_photo and assets.photo is None:
+        warnings.append("No photo is stored in your profile, so the CV has no photo.")
+    if options.include_signature and assets.signature is None:
+        warnings.append(
+            "No signature is stored in your profile, so the documents have no signature."
+        )
+
+    with renderer_factory() as renderer:
+        for lang in languages_of(options.language):
+            tag = f" ({lang.upper()})" if options.language == "both" else ""
+            cv_layout = cv_layout_for(registry, options.layout, lang)
+            letter_layout = letter_layout_for(registry, lang)
+            lang_options = options.model_copy(update={"language": lang})
+
+            progress(f"Writing CV{tag}")
+            cv = write_cv(
+                profile, jd, guarded, lang,
+                answers=answers, order=cv_layout.manifest.experience_order,
+                include_interests=options.include_interests, today=moment.date(),
+            )  # fmt: skip
+            progress(f"Rendering CV{tag}")
+            m = cv_layout.manifest
+
+            def render_cv(
+                content: CvContent,
+                font_pt: float,
+                _l: Layout = cv_layout,
+                _o: ApplicationOptions = lang_options,
+            ) -> bytes:
+                ctx = cv_context(_l, content, profile, _o, assets, font_pt=font_pt)
+                return renderer.render(render_html(_l, ctx))
+
+            cv_fit = fit_pages(
+                render_cv, cv.cv, target_pages=min(cv.cv.page_target, m.max_pages),
+                font_pt=m.font.size_pt, min_pt=m.font.min_size_pt, drop=drop_one,
+            )  # fmt: skip
+            expected = int(
+                bool(
+                    lang_options.include_photo
+                    and m.photo.supported
+                    and "photo" in m.images_allowed
+                    and assets.photo
+                )
+            )
+            expected += int(
+                bool(
+                    lang_options.include_signature
+                    and m.signature.supported
+                    and "signature" in m.images_allowed
+                    and assets.signature
+                )
+            )
+            cv_report = analyse_pdf(cv_fit.pdf)
+            check_pdf(cv_report, m, expected_images=expected)
+
+            progress(f"Writing cover letter{tag}")
+            letter = write_letter(
+                profile, jd, guarded, lang, answers=answers, start_date=options.start_date,
+                include_ref=options.include_generated_ref,
+            )  # fmt: skip
+            lm = letter_layout.manifest
+
+            def render_letter(
+                content: LetterContent,
+                font_pt: float,
+                _l: Layout = letter_layout,
+                _o: ApplicationOptions = lang_options,
+            ) -> bytes:
+                ctx = letter_context(_l, content, profile, jd, _o, assets, font_pt=font_pt)
+                return renderer.render(render_html(_l, ctx))
+
+            progress(f"Rendering cover letter{tag}")
+            letter_fit = fit_pages(
+                render_letter, letter.letter, target_pages=1, font_pt=lm.font.size_pt, min_pt=lm.font.min_size_pt
+            )  # fmt: skip
+            use_sig = (
+                lang_options.include_signature
+                if lang_options.letter_signature is None
+                else lang_options.letter_signature
+            )
+            sig_expected = int(
+                bool(
+                    use_sig
+                    and lm.signature.supported
+                    and "signature" in lm.images_allowed
+                    and assets.signature
+                )
+            )
+            check_pdf(analyse_pdf(letter_fit.pdf), lm, expected_images=sig_expected)
+
+            runs.append(
+                LanguageRun(lang, cv, cv_fit, letter, letter_fit, m.id, lm.id, cv_report, m)
+            )
+            for w in (*cv.warnings, *letter.warnings):
+                warnings.append(f"{lang.upper()}: {w}" if options.language == "both" else w)
+            if cv_fit.dropped:
+                warnings.append(
+                    f"{lang.upper()}: to fit the page, removed: {', '.join(cv_fit.dropped)}."
+                )
+
+    if not runs:
+        raise RenderError("Nothing was generated.")
+    progress("Analysing the fit")
+    analyses: dict[Lang, Analysis] = {}
+    reports: dict[Lang, str] = {}
+    for r in runs:
+        inp = ReportInput(
+            profile=profile, jd=jd, lang=r.lang, cv=r.cv_fit.content, pdf=r.cv_pdf, manifest=r.manifest,
+            answers=answer_keys or {}, known_gaps=known_gaps or set(), today=moment.date(),
+            provider=llm.provider if llm else "none", is_local=llm.is_local if llm else True,
+            writer=r.cv.source, warnings=[*r.cv.warnings, *r.letter.warnings], replaced=r.cv.replaced,
+            changes=r.letter.changes, flags=r.letter.flags,
+        )  # fmt: skip
+        analysis, detail = build_analysis(inp)
+        analyses[r.lang] = analysis
+        reports[r.lang] = render_markdown(inp, analysis, detail)
+    progress("Saving files")
+    docs = []
+    for r in runs:
+        docs.append(DocFile("cv", r.lang, r.cv_fit.pdf))
+        docs.append(DocFile("letter", r.lang, r.letter_fit.pdf))
+        if options.export_docx:
+            lang_options = options.model_copy(update={"language": r.lang})
+            docs.append(
+                DocFile(
+                    "cv", r.lang,
+                    cv_to_docx(r.cv_fit.content, profile, lang_options, r.manifest, r.cv_fit.font_pt),
+                    "docx",
+                )
+            )  # fmt: skip
+            docs.append(
+                DocFile(
+                    "letter", r.lang,
+                    letter_to_docx(
+                        r.letter_fit.content, profile, jd, lang_options,
+                        registry.get("letter", r.letter_layout).manifest, r.letter_fit.font_pt,
+                    ),
+                    "docx",
+                )
+            )  # fmt: skip
+    files = write_outputs(
+        settings.output_dir, company=jd.company, job_id=jd.job_id, full_name=profile.contact.full_name,
+        moment=moment, docs=docs, analyses=reports, jd_text=jd.raw_text,
+    )  # fmt: skip
+    application = TrackerRepo(settings.data_dir / "tailrd.db").add(
+        Application(
+            company=jd.company,
+            role=jd.role_title,
+            job_id=jd.job_id,
+            jd_hash=jd_hash(jd.raw_text),
+            run_dir=str(files.archive_dir),
+            created_at=moment,
+        )
+    )
+    return RunResult(files, runs, application, analyses, warnings)

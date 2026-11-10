@@ -1,0 +1,31 @@
+"""Change a few settings in the .env file without touching other lines (keys stay as they are)."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+from tailrd.errors import ProfileValidationError
+from tailrd.fsutil import write_atomic
+
+SAFE_VALUE = re.compile(r"^[A-Za-z0-9._:/\-]{0,100}$")
+
+
+def update_env_file(path: Path, values: dict[str, str]) -> None:
+    """Set KEY=value lines; existing lines for other keys are kept exactly."""
+    for key, value in values.items():
+        if not re.fullmatch(r"[A-Z][A-Z0-9_]*", key) or not SAFE_VALUE.fullmatch(value):
+            raise ProfileValidationError(
+                "Use only letters, digits and . _ : / - in provider and model names."
+            )
+    lines = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
+    remaining = dict(values)
+    out: list[str] = []
+    for line in lines:
+        key = line.split("=", 1)[0].strip()
+        if "=" in line and not line.lstrip().startswith("#") and key in remaining:
+            out.append(f"{key}={remaining.pop(key)}")
+        else:
+            out.append(line)
+    out.extend(f"{k}={v}" for k, v in remaining.items())
+    write_atomic(path, ("\n".join(out) + "\n").encode("utf-8"))

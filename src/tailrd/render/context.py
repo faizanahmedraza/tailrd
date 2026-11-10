@@ -1,0 +1,151 @@
+"""The fixed set of variables a layout can use. Layouts never see the profile directly."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+from tailrd.errors import RenderError
+from tailrd.lang.closings import parse_contact, place_date_line
+from tailrd.lang.dates import format_full_date, format_month, format_period
+from tailrd.lang.labels import labels, level_label
+from tailrd.models.documents import ApplicationOptions, CvContent, Lang, LetterContent
+from tailrd.models.jd import JobDescription
+from tailrd.models.profile import Profile
+from tailrd.profile.views import personal_for_cv
+from tailrd.render.engine import Layout, image_data_uri
+
+
+class Formatter:
+    """Language-bound formatting. A layout can only format dates through this object."""
+
+    def __init__(self, lang: Lang) -> None:
+        self.lang = lang
+
+    def month(self, value: str | None) -> str:
+        return format_month(value, self.lang) if value else ""
+
+    def period(self, start: str | None, end: str | None, open_end: bool = False) -> str:
+        return format_period(start, end, self.lang, open_end=open_end)
+
+    def date(self, d: date) -> str:
+        return format_full_date(d, self.lang)
+
+    def level(self, level: str) -> str:
+        return level_label(level, self.lang)
+
+
+@dataclass(frozen=True)
+class ContactView:
+    name: str
+    email: str
+    phone: str
+    address_lines: list[str] = field(default_factory=list)
+    links: list[tuple[str, str]] = field(default_factory=list)
+
+
+def contact_view(profile: Profile) -> ContactView:
+    c = profile.contact
+    a = c.address
+    town = " ".join(p for p in (a.postal_code, a.city) if p)
+    lines = [x for x in (a.street, town, a.country) if x]
+    return ContactView(
+        c.full_name, c.email or "", c.phone or "", lines, [(x.label, x.url) for x in c.links]
+    )
+
+
+@dataclass(frozen=True)
+class Assets:
+    """Local image files. They are read only here and never reach an LLM."""
+
+    photo: Path | None = None
+    signature: Path | None = None
+
+
+def _images(
+    layout: Layout, options: ApplicationOptions, assets: Assets, *, signature: bool
+) -> dict[str, str | None]:
+    m = layout.manifest
+    want_photo = options.include_photo and m.photo.supported and "photo" in m.images_allowed
+    want_sig = signature and m.signature.supported and "signature" in m.images_allowed
+    out: dict[str, str | None] = {"photo": None, "signature": None}
+    if want_photo and assets.photo is not None:
+        out["photo"] = image_data_uri(assets.photo)
+    if want_sig and assets.signature is not None:
+        out["signature"] = image_data_uri(assets.signature)
+    return out
+
+
+def _check_language(layout: Layout, lang: Lang) -> None:
+    if lang not in layout.manifest.languages:
+        raise RenderError(f"Layout '{layout.manifest.id}' does not support {lang.upper()}.")
+
+
+def cv_context(
+    layout: Layout,
+    cv: CvContent,
+    profile: Profile,
+    options: ApplicationOptions,
+    assets: Assets,
+    *,
+    font_pt: float | None = None,
+) -> dict[str, Any]:
+    _check_language(layout, cv.language)
+    allowed = set(layout.manifest.personal_fields_allowed)
+    personal = personal_for_cv(profile, {f for f in options.include_personal if f in allowed})
+    lang = cv.language
+    lab = labels(lang)
+    formatter = Formatter(lang)
+    shown = {
+        lab[key]: (formatter.date(date.fromisoformat(val)) if key == "birth_date" else val)
+        for key, val in personal.items()
+    }
+    return {
+        "cv": cv,
+        "lang": lang,
+        "labels": lab,
+        "fmt": formatter,
+        "contact": contact_view(profile),
+        "personal": shown,
+        "assets": _images(layout, options, assets, signature=options.include_signature),
+        "place_date": place_date_line(options.place, options.date, lang),
+        "full_name": profile.contact.full_name,
+        "font_pt": font_pt or layout.manifest.font.size_pt,
+    }
+
+
+def letter_context(
+    layout: Layout,
+    letter: LetterContent,
+    profile: Profile,
+    jd: JobDescription,
+    options: ApplicationOptions,
+    assets: Assets,
+    *,
+    font_pt: float | None = None,
+) -> dict[str, Any]:
+    _check_language(layout, letter.language)
+    lang = letter.language
+    contact = parse_contact(jd.contact_person) if jd.contact_person else None
+    recipient = [jd.company]
+    if contact and contact.last:
+        recipient.append(" ".join(p for p in (contact.form, contact.full) if p))
+    use_signature = (
+        options.include_signature if options.letter_signature is None else options.letter_signature
+    )
+    return {
+        "letter": letter,
+        "lang": lang,
+        "labels": labels(lang),
+        "fmt": Formatter(lang),
+        "contact": contact_view(profile),
+        "recipient_lines": recipient,
+        "place_date": place_date_line(options.place, options.date, lang),
+        "assets": _images(layout, options, assets, signature=use_signature),
+        "enclosures": options.attachments,
+        "start_date": options.start_date,
+        "full_name": profile.contact.full_name,
+        "font_pt": font_pt or layout.manifest.font.size_pt,
+    }

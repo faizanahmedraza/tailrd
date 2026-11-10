@@ -1,0 +1,16 @@
+{
+  "id": "international_en",
+  "kind": "cv",
+  "name": "International (EN)",
+  "languages": ["de", "en"],
+  "page": {"size": "A4", "margin_mm": {"top": 18, "right": 18, "bottom": 18, "left": 18}},
+  "font": {"family": "Source Sans 3", "size_pt": 10, "min_size_pt": 9},
+  "photo": {"supported": true, "default": false, "size_mm": [30, 40], "position": "top-right"},
+  "signature": {"supported": false, "default": false, "size_mm": [45, 15], "position": "end"},
+  "images_allowed": ["photo"],
+  "ats_safe": false,
+  "sections": ["summary", "experience", "education", "skills", "projects", "certifications", "languages", "interests"],
+  "personal_fields_allowed": [],
+  "experience_order": "relevance",
+  "max_pages": 2
+}

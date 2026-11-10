@@ -1,0 +1,37 @@
+# Phrases that sound like a template or an AI. Matched case-insensitively as regular expressions.
+- {pattern: "i am writing to (?:express|apply|submit|you)", reason: "stock opening"}
+- {pattern: "i would like to express my (?:interest|enthusiasm)", reason: "stock opening"}
+- {pattern: "(?:passionate|dedicated|motivated|dynamic|driven) (?:team player|individual|professional)", reason: "cliche"}
+- {pattern: "\\bteam[- ]player\\b", reason: "cliche"}
+- {pattern: "\\bhard[- ]?working\\b", reason: "cliche"}
+- {pattern: "\\bresults?[- ]driven\\b", reason: "cliche"}
+- {pattern: "\\bdetail[- ]oriented\\b", reason: "cliche"}
+- {pattern: "\\bself[- ]starter\\b", reason: "cliche"}
+- {pattern: "\\bgo[- ]getter\\b", reason: "cliche"}
+- {pattern: "\\bproven track record\\b", reason: "cliche"}
+- {pattern: "\\b(?:perfect|ideal|great) fit\\b", reason: "cliche"}
+- {pattern: "\\bideal candidate\\b", reason: "cliche"}
+- {pattern: "\\bunique opportunity\\b", reason: "cliche"}
+- {pattern: "\\bfast[- ]paced\\b", reason: "cliche"}
+- {pattern: "\\bin today'?s (?:fast|ever|competitive|digital|dynamic)", reason: "cliche opening"}
+- {pattern: "\\bthink outside (?:of )?the box\\b", reason: "cliche"}
+- {pattern: "\\bsynerg(?:y|ies)\\b", reason: "buzzword"}
+- {pattern: "\\bcutting[- ]edge\\b", reason: "buzzword"}
+- {pattern: "\\bworld[- ]class\\b", reason: "buzzword"}
+- {pattern: "\\bgame[- ]chang(?:er|ing)\\b", reason: "buzzword"}
+- {pattern: "\\bseamless(?:ly)?\\b", reason: "AI-sounding word"}
+- {pattern: "\\bdelve\\b", reason: "AI-sounding word"}
+- {pattern: "\\btapestry\\b", reason: "AI-sounding word"}
+- {pattern: "\\btestament to\\b", reason: "AI-sounding phrase"}
+- {pattern: "\\bspearhead(?:ed|ing)?\\b", reason: "AI-sounding word"}
+- {pattern: "\\bit is worth noting\\b", reason: "AI-sounding phrase"}
+- {pattern: "\\bin the realm of\\b", reason: "AI-sounding phrase"}
+- {pattern: "\\bnavigat(?:e|ing) the (?:complex|landscape)", reason: "AI-sounding phrase"}
+- {pattern: "\\bi am (?:excited|thrilled|delighted) to (?:apply|submit|join)", reason: "stock phrase"}
+- {pattern: "\\bi am confident that (?:i|my)", reason: "empty claim"}
+- {pattern: "\\brest assured\\b", reason: "stock phrase"}
+- {pattern: "thank you for (?:taking the time|your time and consideration|considering my)", reason: "stock closing"}
+- {pattern: "\\bi look forward to hearing from you\\b", reason: "stock closing"}
+- {pattern: "\\bpassion for\\b", reason: "cliche"}
+- {pattern: "\\bleverag(?:e|ed|ing) my\\b", reason: "buzzword"}
+- {pattern: "\\bwealth of experience\\b", reason: "cliche"}

@@ -1,0 +1,241 @@
+"""ATS score: deterministic, explainable, and honest about being an estimate."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from datetime import date
+from typing import Literal
+
+from tailrd.gaps.detector import experience_years
+from tailrd.lang.dates import has_foreign_date_format
+from tailrd.lang.labels import labels
+from tailrd.lang.names import LANG_ALIASES
+from tailrd.models.analysis import AtsReport
+from tailrd.models.documents import CvContent, Lang
+from tailrd.models.jd import JobDescription, Requirement
+from tailrd.models.profile import Profile
+from tailrd.render.manifest import Manifest
+from tailrd.render.pdf import PdfReport
+from tailrd.skills import canonical_skill, find_skills, mentions
+from tailrd.textutil import norm
+
+W_KEYWORDS, W_STRUCTURE, W_FORMAT, W_FIT = 45, 20, 15, 20
+_CERT_CODE = re.compile(r"\b[A-Za-z]{1,4}-?\d{2,4}\b")
+_LEVELS = {"intern": 0, "junior": 1, "mid": 2, "senior": 3, "lead": 4}
+_TITLE_STOP = {"m/w/d", "w/m/d", "m/f/d", "the", "und", "and", "for", "bei", "als"}
+
+TermKind = Literal["skill", "language", "cert", "keyword"]
+
+
+@dataclass(frozen=True)
+class Term:
+    label: str
+    weight: int  # 2 for must-have, 1 for nice-to-have and plain keywords
+    kind: TermKind
+
+
+def build_terms(jd: JobDescription) -> list[Term]:
+    """What the job asks for, weighted: must-have counts double."""
+    found: dict[str, Term] = {}
+
+    def add(term: Term) -> None:
+        key = term.label.casefold()
+        if key not in found or found[key].weight < term.weight:
+            found[key] = term
+
+    def from_requirement(req: Requirement, weight: int) -> None:
+        for skill in find_skills(req.text):
+            add(Term(skill, weight, "skill"))
+        if req.kind == "language":
+            for key, aliases in LANG_ALIASES.items():
+                if any(a in req.text.lower() for a in aliases):
+                    add(Term(key.capitalize(), weight, "language"))
+        if req.kind == "cert":
+            for code in _CERT_CODE.findall(req.text):
+                add(Term(code, weight, "cert"))
+
+    for req in jd.must_have:
+        from_requirement(req, 2)
+    for req in jd.nice_to_have:
+        from_requirement(req, 1)
+    for keyword in jd.keywords:
+        canon = canonical_skill(keyword)
+        add(Term(canon or keyword, 1, "skill" if canon else "keyword"))
+    return list(found.values())
+
+
+def term_matches(term: Term, text: str) -> bool:
+    if term.kind == "language":
+        low = text.lower()
+        return any(a in low for a in LANG_ALIASES.get(term.label.lower(), (term.label.lower(),)))
+    if term.kind == "cert":
+        return bool(re.search(re.escape(term.label), text, re.IGNORECASE))
+    if term.kind == "skill":
+        return mentions(text, term.label)
+    return norm(term.label) in norm(text)
+
+
+@dataclass(frozen=True)
+class AtsInputs:
+    profile: Profile
+    jd: JobDescription
+    cv: CvContent
+    pdf: PdfReport
+    manifest: Manifest
+    lang: Lang
+    today: date
+
+
+@dataclass(frozen=True)
+class AtsDetail:
+    report: AtsReport
+    coverage: float  # share of must-have weight that is matched
+    notes: list[str]  # plain-language findings behind the score
+    terms: list[Term]
+    matched_terms: list[Term]
+
+
+def _keyword_points(inp: AtsInputs) -> tuple[int, list[Term], list[Term], float]:
+    terms = build_terms(inp.jd)
+    if not terms:
+        return W_KEYWORDS, [], [], 1.0
+    matched = [t for t in terms if term_matches(t, inp.pdf.text)]
+    total = sum(t.weight for t in terms)
+    points = round(W_KEYWORDS * sum(t.weight for t in matched) / total)
+    must_total = sum(t.weight for t in terms if t.weight == 2)
+    must_hit = sum(t.weight for t in matched if t.weight == 2)
+    return (
+        points,
+        matched,
+        [t for t in terms if t not in matched],
+        (must_hit / must_total if must_total else 1.0),
+    )
+
+
+def _structure_points(inp: AtsInputs, notes: list[str]) -> int:
+    lab = labels(inp.lang)
+    text = inp.pdf.text
+    points = 0.0
+    c = inp.profile.contact
+    if c.full_name and c.full_name in text:
+        points += 3
+    else:
+        notes.append("Your name is not found in the PDF text.")
+    if c.email and c.email in text:
+        points += 2
+    if c.phone and re.sub(r"\D", "", c.phone) in re.sub(r"\D", "", text):
+        points += 1
+    expected = [
+        k
+        for k, has in (
+            ("experience", bool(inp.profile.experience)),
+            ("education", bool(inp.profile.education)),
+            ("skills", bool(inp.profile.skills)),
+        )
+        if has
+    ]
+    if not expected:
+        points += 10
+    else:
+        per = 10 / len(expected)
+        for key in expected:
+            if lab[key] in text:
+                points += per
+            else:
+                notes.append(f"The standard heading '{lab[key]}' is missing.")
+    other = labels("en" if inp.lang == "de" else "de")
+    foreign = [
+        other[k]
+        for k in ("experience", "education", "skills")
+        if other[k] in text and other[k] != lab[k]
+    ]
+    if foreign:
+        notes.append(f"Headings from the other language were found: {', '.join(foreign)}.")
+    else:
+        points += 4
+    return round(min(points, W_STRUCTURE))
+
+
+def _format_points(inp: AtsInputs, notes: list[str]) -> int:
+    points = 0
+    if inp.pdf.text.strip():
+        points += 4
+    else:
+        notes.append("The PDF has no selectable text.")
+    if inp.pdf.all_fonts_embedded:
+        points += 2
+    if not has_foreign_date_format(inp.pdf.text, inp.lang):
+        points += 3
+    else:
+        notes.append("Dates in two different formats were found.")
+    if inp.pdf.pages <= inp.cv.page_target:
+        points += 3
+    else:
+        notes.append(f"The CV has {inp.pdf.pages} pages; the target is {inp.cv.page_target}.")
+    allowed_images = ("photo" in inp.manifest.images_allowed) + (
+        "signature" in inp.manifest.images_allowed
+    )
+    if inp.pdf.images <= allowed_images:
+        points += 1
+    if inp.manifest.ats_safe:
+        points += 2
+    else:
+        notes.append(
+            "This layout uses a table-like structure; the ATS-Safe layout is the safest for strict portals."
+        )
+    return min(points, W_FORMAT)
+
+
+def _title_words(title: str) -> set[str]:
+    return {w for w in norm(title).split() if len(w) >= 4 and w not in _TITLE_STOP}
+
+
+def _fit_points(inp: AtsInputs, matched: list[Term], terms: list[Term], notes: list[str]) -> int:
+    points = 0.0
+    need = max((r.min_years or 0 for r in inp.jd.must_have), default=0)
+    have = experience_years(inp.profile.experience, inp.today)
+    if need:
+        points += min(1.0, have / need) * 10
+        if have < need:
+            notes.append(f"The job asks for {need:g}+ years; your profile shows about {have:g}.")
+    else:
+        points += 7
+    jd_level = _LEVELS.get(inp.jd.seniority)
+    have_level = 0 if have < 1 else 1 if have < 2 else 2 if have < 5 else 3 if have < 9 else 4
+    if jd_level is None:
+        points += 4
+    else:
+        gap = abs(jd_level - have_level)
+        points += 6 if gap == 0 else 3 if gap == 1 else 0
+        if gap >= 2:
+            notes.append(
+                f"The job looks {inp.jd.seniority}-level; your experience looks {['entry', 'junior', 'mid', 'senior', 'lead'][have_level]}-level."
+            )
+    recent = max(inp.profile.experience, key=lambda e: e.start.sort_key(), default=None)
+    if recent is not None:
+        overlap = _title_words(recent.title) & _title_words(inp.jd.role_title)
+        recent_text = " ".join(
+            [recent.title, *(b.text for b in recent.bullets), *recent.technologies]
+        )
+        hits = [t for t in terms if term_matches(t, recent_text)]
+        points += 2 if overlap else 0
+        points += 2 * (len(hits) / len(terms)) if terms else 2
+    return round(min(points, W_FIT))
+
+
+def score_ats(inp: AtsInputs) -> AtsDetail:
+    notes: list[str] = []
+    kw, matched, missing, coverage = _keyword_points(inp)
+    terms = [*matched, *missing]
+    structure = _structure_points(inp, notes)
+    fmt = _format_points(inp, notes)
+    fit = _fit_points(inp, matched, terms, notes)
+    breakdown = {"keywords": kw, "structure": structure, "formatting": fmt, "experience_fit": fit}
+    report = AtsReport(
+        score=sum(breakdown.values()),
+        breakdown=breakdown,
+        matched=[t.label for t in matched],
+        missing=[t.label for t in missing],
+    )
+    return AtsDetail(report, coverage, notes, terms, matched)

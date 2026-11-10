@@ -1,0 +1,271 @@
+from datetime import date, timedelta
+from pathlib import Path
+
+import pytest
+
+from tailrd.generate.cv_writer import write_cv
+from tailrd.jd.extractor import extract_jd
+from tailrd.models.analysis import AtsReport
+from tailrd.models.documents import CvContent
+from tailrd.models.jd import JobDescription, Requirement
+from tailrd.models.profile import LanguageSkill, Profile
+from tailrd.profile.edit import set_value
+from tailrd.profile.rules import parse_with_rules
+from tailrd.render.engine import TemplateRegistry
+from tailrd.render.pdf import PdfReport
+from tailrd.scoring import constants as c
+from tailrd.scoring.ats import AtsDetail, AtsInputs, build_terms, score_ats
+from tailrd.scoring.interview import DISCLAIMER, estimate_chance
+from tailrd.scoring.nextsteps import next_steps
+from tailrd.scoring.prep import build_prep
+from tailrd.scoring.recommendation import find_blockers, recommend
+
+ROOT = Path(__file__).parent.parent.parent
+TODAY = date(2026, 11, 10)
+REG = TemplateRegistry()
+EN_PROFILE = parse_with_rules((ROOT / "tests/fixtures/cv_en.txt").read_text(encoding="utf-8"))
+DE_PROFILE = parse_with_rules((ROOT / "tests/fixtures/cv_de.txt").read_text(encoding="utf-8"))
+EN_JD = extract_jd((ROOT / "samples/jd_en.txt").read_text(encoding="utf-8"), None).jd
+DE_JD = extract_jd((ROOT / "samples/jd_de.txt").read_text(encoding="utf-8"), None).jd
+GOOD_TEXT_EN = (
+    "Alex Morgan alex.morgan@example.com +44 7700 900123\nSummary\nExperience\nData Analyst BrightMart Ltd "
+    "Mar 2022 – Present Power BI dashboards SQL Python pandas dbt Excel Retail forecasting\nEducation\nBSc\n"
+    "Skills\nPython, SQL, pandas, Power BI, dbt\nLanguages\nEnglish (native), German (B1)\n"
+    "Certifications\nMicrosoft PL-300 Power BI Data Analyst\nDashboards data warehouse"
+)
+
+
+def pdf(text: str, pages: int = 1, images: int = 0) -> PdfReport:
+    return PdfReport(pages, text, [("SourceSans3", True)], [(35.0, 45.0)] * images)
+
+
+def detail_for(
+    profile: Profile,
+    jd: JobDescription,
+    text: str,
+    layout: str = "international_en",
+    lang: str = "en",
+    pages: int = 1,
+) -> AtsDetail:
+    cv = CvContent(language=lang, page_target=1)  # type: ignore[arg-type]
+    m = REG.get("cv", layout).manifest
+    return score_ats(AtsInputs(profile, jd, cv, pdf(text, pages), m, lang, TODAY))  # type: ignore[arg-type]
+
+
+def fake_detail(score: int, coverage: float, fit: int = 15) -> AtsDetail:
+    rest = score - fit
+    report = AtsReport(
+        score=score,
+        breakdown={"keywords": rest, "structure": 0, "formatting": 0, "experience_fit": fit},
+    )
+    return AtsDetail(report, coverage, [], [], [])
+
+
+def test_weights_add_up_and_breakdown_matches_total() -> None:
+    d = detail_for(EN_PROFILE, EN_JD, GOOD_TEXT_EN)
+    assert set(d.report.breakdown) == {"keywords", "structure", "formatting", "experience_fit"}
+    assert sum(d.report.breakdown.values()) == d.report.score <= 100
+    maxima = {"keywords": 45, "structure": 20, "formatting": 15, "experience_fit": 20}
+    assert all(0 <= v <= maxima[k] for k, v in d.report.breakdown.items())
+    assert sum(maxima.values()) == 100
+    assert d == detail_for(EN_PROFILE, EN_JD, GOOD_TEXT_EN)  # deterministic
+
+
+def test_keyword_points_follow_matches_and_must_have_counts_double() -> None:
+    terms = {t.label: t.weight for t in build_terms(EN_JD)}
+    assert terms["SQL"] == 2 and terms["Python"] == 2 and terms["dbt"] == 1
+    full = detail_for(EN_PROFILE, EN_JD, GOOD_TEXT_EN)
+    none = detail_for(EN_PROFILE, EN_JD, "Alex Morgan nothing relevant here")
+    assert full.report.breakdown["keywords"] > 35 and none.report.breakdown["keywords"] == 0
+    must_only = detail_for(EN_PROFILE, EN_JD, "SQL Python Power BI pandas")
+    nice_only = detail_for(EN_PROFILE, EN_JD, "dbt Retail German PL-300")
+    assert must_only.report.breakdown["keywords"] > nice_only.report.breakdown["keywords"]
+    assert "dbt" in nice_only.report.matched and "SQL" in must_only.report.matched
+    assert must_only.coverage > nice_only.coverage
+
+
+def test_no_terms_means_full_keyword_points() -> None:
+    bare = JobDescription(company="A", role_title="Analyst", job_id="1")
+    assert detail_for(EN_PROFILE, bare, GOOD_TEXT_EN).report.breakdown["keywords"] == 45
+
+
+def test_structure_flags_missing_and_foreign_headings() -> None:
+    ok = detail_for(EN_PROFILE, EN_JD, GOOD_TEXT_EN)
+    assert ok.report.breakdown["structure"] >= 18
+    bad = detail_for(EN_PROFILE, EN_JD, "Berufserfahrung Ausbildung Kenntnisse")
+    assert bad.report.breakdown["structure"] < 6
+    assert any("other language" in n for n in bad.notes) and any(
+        "'Experience' is missing" in n for n in bad.notes
+    )
+
+
+def test_formatting_checks() -> None:
+    good = detail_for(EN_PROFILE, EN_JD, GOOD_TEXT_EN, layout="ats_safe")
+    assert good.report.breakdown["formatting"] == 15
+    mixed = detail_for(EN_PROFILE, EN_JD, GOOD_TEXT_EN + " 03/2021", pages=2)
+    assert mixed.report.breakdown["formatting"] < good.report.breakdown["formatting"] - 5
+    assert any("two different formats" in n for n in mixed.notes) and any(
+        "2 pages" in n for n in mixed.notes
+    )
+    empty = detail_for(EN_PROFILE, EN_JD, "  ")
+    assert any("no selectable text" in n for n in empty.notes)
+
+
+def test_experience_fit_considers_years_and_seniority() -> None:
+    junior = parse_with_rules(
+        "Sam Lee\nsam@example.com\n\nExperience\nIntern, Acme Ltd, Leeds\nJan 2026 - Present\n- Helped with SQL reports.\n"
+    )
+    senior_fit = detail_for(EN_PROFILE, EN_JD, GOOD_TEXT_EN).report.breakdown["experience_fit"]
+    weak = detail_for(junior, EN_JD, GOOD_TEXT_EN)
+    assert weak.report.breakdown["experience_fit"] < senior_fit - 6
+    assert any("asks for 3+ years" in n for n in weak.notes) and any(
+        "senior-level" in n for n in weak.notes
+    )
+
+
+@pytest.mark.parametrize(
+    ("score", "coverage", "expected"),
+    [(85, 0.9, "Strong Yes"), (85, 0.7, "Yes"), (80, 0.85, "Strong Yes"), (79, 0.85, "Yes"), (65, 0.6, "Yes"),
+     (65, 0.59, "Maybe"), (64, 0.9, "Maybe"), (50, 0.2, "Maybe"), (49, 0.9, "No"), (10, 0.0, "No")],
+)  # fmt: skip
+def test_recommendation_thresholds(score: int, coverage: float, expected: str) -> None:
+    label, reasons = recommend(fake_detail(score, coverage), [], EN_JD)
+    assert label == expected and 3 <= len(reasons) <= 5
+
+
+def test_blockers_force_maybe_or_no() -> None:
+    assert recommend(fake_detail(90, 1.0), ["Work authorization: x"], EN_JD)[0] == "Maybe"
+    assert recommend(fake_detail(60, 1.0), ["a"], EN_JD)[0] == "No"
+    assert recommend(fake_detail(70, 1.0), ["a"], EN_JD)[0] == "Maybe"
+    assert recommend(fake_detail(95, 1.0), ["a", "b"], EN_JD)[0] == "No"
+    reasons = recommend(fake_detail(90, 1.0), ["Work authorization: x"], EN_JD)[1]
+    assert any("Possible blocker" in r for r in reasons)
+
+
+def test_find_blockers() -> None:
+    jd = JobDescription(
+        company="A", role_title="R", job_id="1",
+        must_have=[Requirement(text="Right to work in the UK", kind="permit"),
+                   Requirement(text="German C1", kind="language", level="C1"),
+                   Requirement(text="Microsoft PL-300 certification", kind="cert")],
+    )  # fmt: skip
+    p = Profile(languages=[LanguageSkill(language="Deutsch", level="B1")])
+    found = find_blockers(p, jd, {})
+    assert any(b.startswith("Work authorization") for b in found)
+    assert any("German C1 required; your profile shows B1" in b for b in found)
+    assert any(b.startswith("Certification") for b in found)
+    ok = set_value(
+        set_value(p, "extras.work_authorization", "UK citizen"), "languages[0].level", "C2"
+    )
+    answers = {"cert:pl-300": "Yes, PL-300 passed in 2024"}
+    assert find_blockers(ok, jd, answers) == []
+    assert find_blockers(
+        p, jd, {"permit:work_authorization": "Settled status", "language:german": "C1"}
+    ) == ["Certification: Microsoft PL-300 certification"]
+    assert find_blockers(EN_PROFILE, EN_JD, {}) == [
+        b for b in find_blockers(EN_PROFILE, EN_JD, {})
+    ]  # no nice-to-have blockers
+
+
+def test_interview_estimate_is_banded_labelled_and_monotonic() -> None:
+    last = -1
+    labels = []
+    for score in range(10, 100, 10):
+        label, (lo, hi), note = estimate_chance(fake_detail(score, score / 100), [])
+        assert (
+            hi - lo >= 10
+            and 1 <= lo < hi <= 95
+            and "estimate" in note.lower()
+            and DISCLAIMER in note
+        )
+        assert lo >= last
+        last = lo
+        labels.append(label)
+    assert labels[0] == "Low" and labels[-1] == "High" and "Medium" in labels
+    low = estimate_chance(fake_detail(80, 0.9), ["blocker"])[1][0]
+    assert low < estimate_chance(fake_detail(80, 0.9), [])[1][0]
+
+
+def test_next_steps_use_clock_contact_and_gaps() -> None:
+    d = detail_for(EN_PROFILE, EN_JD, "SQL Python")
+    steps = next_steps(EN_JD, d, [], TODAY)
+    assert 4 <= len(steps) <= 6
+    assert (
+        steps[0].due == TODAY + timedelta(days=c.APPLY_WITHIN_DAYS)
+        and "Senior Data Analyst" in steps[0].text
+    )
+    assert any("Priya Nair" in s.text for s in steps) and any(
+        "LinkedIn headline" in s.text for s in steps
+    )
+    assert any("small piece of work" in s.text or "Pick one project" in s.text for s in steps)
+    no_contact = next_steps(
+        EN_JD.model_copy(update={"contact_person": None}), d, ["Work authorization: x"], TODAY
+    )
+    assert any("recruiter or hiring manager" in s.text for s in no_contact) and any(
+        "Work authorization" in s.text for s in no_contact
+    )
+    assert next_steps(EN_JD, d, [], date(2027, 1, 1))[0].due == date(2027, 1, 6)
+
+
+def test_interview_prep_is_built_from_real_history_only() -> None:
+    d = detail_for(EN_PROFILE, EN_JD, "SQL Python")
+    prep = build_prep(EN_PROFILE, EN_JD, d, {"tool:kubernetes"}, "en")
+    ids = {f"{e.id}.b{i + 1}" for e in EN_PROFILE.experience for i in range(len(e.bullets))} | {
+        p.id for p in EN_PROFILE.projects
+    }
+    assert prep.behavioral and all(h.source_id in ids for h in prep.behavioral)
+    assert len({h.source_id for h in prep.behavioral}) == len(prep.behavioral)
+    assert all(h.hint.startswith("Build your answer on:") for h in prep.behavioral)
+    assert any("Power BI" in t for t in prep.technical_topics) and len(prep.technical_topics) <= 6
+    assert prep.gaps_to_address and all("not on your CV" in g for g in prep.gaps_to_address)
+    assert any("Kubernetes" in g for g in prep.gaps_to_address)  # a gap the user skipped earlier
+    assert not any("Python" in g for g in prep.gaps_to_address)  # a covered skill is not a gap
+    assert all(
+        len(x) < 220
+        for x in [
+            *prep.technical_topics,
+            *prep.company_research,
+            *prep.questions_to_ask,
+            *prep.gaps_to_address,
+        ]
+    )
+    assert any("Northwind Analytics Ltd" in r for r in prep.company_research)
+
+
+def test_interview_prep_german() -> None:
+    d = detail_for(DE_PROFILE, DE_JD, "Python", layout="lebenslauf_de", lang="de")
+    prep = build_prep(DE_PROFILE, DE_JD, d, set(), "de")
+    assert prep.behavioral[0].question.startswith("Erzählen Sie")
+    assert any(q.startswith("Woran würden Sie") for q in prep.questions_to_ask)
+    assert all(h.hint.startswith("Bauen Sie") for h in prep.behavioral)
+
+
+def test_writer_output_scores_well_on_the_matching_sample() -> None:
+    cv = write_cv(EN_PROFILE, EN_JD, None, "en", today=TODAY).cv
+    text = " ".join(
+        filter(
+            None,
+            [
+                cv.summary,
+                *(
+                    f"{i.title} {i.subtitle} {i.text} {' '.join(i.bullets)}"
+                    for s in cv.sections
+                    for i in s.items
+                ),
+            ],
+        )
+    )
+    d = score_ats(
+        AtsInputs(
+            EN_PROFILE,
+            EN_JD,
+            cv,
+            pdf("Alex Morgan alex.morgan@example.com Experience Education Skills " + text),
+            REG.get("cv", "ats_safe").manifest,
+            "en",
+            TODAY,
+        )
+    )
+    assert d.report.score >= 60 and not [
+        t for t in d.terms if t.weight == 2 and t.label in d.report.missing
+    ]

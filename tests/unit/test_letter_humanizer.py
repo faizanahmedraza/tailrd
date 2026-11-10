@@ -1,0 +1,215 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from tailrd.errors import VerificationError
+from tailrd.generate.humanizer import (
+    MAX_WORDS,
+    MIN_WORDS,
+    fix_dashes,
+    rewrite_flagged_sentences,
+    scan,
+    scan_phrases,
+    words,
+)
+from tailrd.generate.letter_writer import check_constraints, write_letter
+from tailrd.jd.extractor import extract_jd
+from tailrd.llm.base import LlmRequest
+from tailrd.llm.fake import FakeLlmClient
+from tailrd.llm.payload import build_ledger
+from tailrd.profile.rules import parse_with_rules
+
+ROOT = Path(__file__).parent.parent.parent
+EN_PROFILE = parse_with_rules((ROOT / "tests/fixtures/cv_en.txt").read_text(encoding="utf-8"))
+DE_PROFILE = parse_with_rules((ROOT / "tests/fixtures/cv_de.txt").read_text(encoding="utf-8"))
+EN_JD = extract_jd((ROOT / "samples/jd_en.txt").read_text(encoding="utf-8"), None).jd
+DE_JD = extract_jd((ROOT / "samples/jd_de.txt").read_text(encoding="utf-8"), None).jd
+
+GOOD = [
+    "Northwind Analytics helps retailers understand what their customers buy and why, and the Senior Data "
+    "Analyst role puts that work in front of grocery clients. That is close to what I have done for the last "
+    "four years in retail analytics, first at Northfield Logistics and now at BrightMart Ltd, where I turn "
+    "sales data into reports that store managers actually use. I would like to bring that experience to your "
+    "team in London.",
+    "At BrightMart I built weekly sales dashboards in Power BI that 12 store managers use every week. The work "
+    "started with a mess. Three source systems, one for the tills, one for customer records and one for "
+    "inventory, did not agree with each other. I combined them into a single reporting model, so the "
+    "dashboards finally showed one version of the numbers. Your posting asks for strong SQL and Power BI "
+    "skills, and this project used both every day.",
+    "Reports took too long to produce, so I automated them. Using SQL and Python scripts, I cut report "
+    "preparation from 6 hours to 1 hour. The time that came back went into answering follow-up questions from "
+    "the stores instead of rebuilding the same tables. Before BrightMart, at Northfield Logistics, I maintained "
+    "delivery performance reports in Excel and SQL and prepared data in Python with pandas for the forecasting "
+    "team. That taught me to explain a number before anyone asks about it, and at Northwind I would use the "
+    "same habit to coach junior analysts and keep client reporting reliable.",
+    "I would be glad to talk about how this fits your grocery clients and which questions you want your next "
+    "reports to answer.",
+]
+SOURCES = [
+    ["summary", "exp-1", "exp-2"],
+    ["exp-1.b1", "exp-1.b2", "exp-1.b3"],
+    ["exp-1.b2", "exp-2.b1", "exp-2.b2"],
+    [],
+]
+
+
+def reply(paragraphs: list[str], sources: list[list[str]] | None = None) -> str:
+    sources = sources or SOURCES
+    return json.dumps(
+        {
+            "paragraphs": [
+                {"text": t, "source_ids": sources[i] if i < len(sources) else []}
+                for i, t in enumerate(paragraphs)
+            ]
+        }
+    )
+
+
+def test_good_letter_passes_without_repair() -> None:
+    assert MIN_WORDS <= words(GOOD) <= MAX_WORDS, words(GOOD)
+    llm = FakeLlmClient(lambda _r: reply(GOOD))
+    r = write_letter(EN_PROFILE, EN_JD, llm, "en")
+    assert r.source == "llm" and r.repaired == 0 and r.flags == [] and r.warnings == []
+    assert (
+        r.letter.subject
+        == "Application for Senior Data Analyst - Retail Insights (Ref. NA-2026-0417)"
+    )
+    assert r.letter.salutation == "Dear Priya Nair," and r.letter.closing == "Kind regards"
+    assert r.letter.word_count == words(GOOD) and len(r.letter.paragraphs) == 4
+
+
+def test_request_has_no_personal_data_and_asks_for_the_right_length() -> None:
+    llm = FakeLlmClient(lambda _r: reply(GOOD))
+    write_letter(EN_PROFILE, EN_JD, llm, "en", start_date="1 January 2027")
+    req = llm.requests[0]
+    assert "250 to 350 words" in req.system and "Available from: 1 January 2027" in req.user
+    assert "Company: Northwind Analytics Ltd" in req.user
+    for secret in ("Alex Morgan", "alex.morgan@example.com", "7700"):
+        assert secret not in req.user
+
+
+def test_cliches_trigger_a_repair_round() -> None:
+    bad = [
+        "I am writing to express my interest in the role at Northwind Analytics. " + GOOD[0],
+        *GOOD[1:],
+    ]
+    replies = iter([reply(bad), reply(GOOD)])
+    llm = FakeLlmClient(lambda _r: next(replies))
+    r = write_letter(EN_PROFILE, EN_JD, llm, "en")
+    assert r.repaired == 1 and r.flags == []
+    assert (
+        "stock opening" in llm.requests[1].user and "Northwind Analytics" in r.letter.paragraphs[0]
+    )
+
+
+def test_stubborn_phrase_is_rewritten_sentence_by_sentence() -> None:
+    sentence = "I am a passionate team player who works hard."
+    bad = [GOOD[0] + " " + sentence, *GOOD[1:]]
+
+    def handler(req: LlmRequest) -> str:
+        if "rewrite single sentences" in req.system:
+            return json.dumps(
+                {
+                    "items": [
+                        {
+                            "index": 0,
+                            "text": "I work best with other people and I finish what I start.",
+                        }
+                    ]
+                }
+            )
+        return reply(bad)
+
+    llm = FakeLlmClient(handler)
+    r = write_letter(EN_PROFILE, EN_JD, llm, "en", max_repairs=0)
+    assert r.changes == [(sentence, "I work best with other people and I finish what I start.")]
+    assert "passionate" not in " ".join(r.letter.paragraphs) and r.flags == []
+
+
+def test_fabricated_number_stops_the_run() -> None:
+    bad = [GOOD[0], GOOD[1].replace("12 store managers", "400 store managers"), *GOOD[2:]]
+    with pytest.raises(VerificationError, match="400") as err:
+        write_letter(EN_PROFILE, EN_JD, FakeLlmClient(lambda _r: reply(bad)), "en")
+    assert "paragraph 2" in err.value.detail
+
+
+def test_invented_tool_stops_the_run() -> None:
+    bad = [GOOD[0], GOOD[1] + " I also set up Kubernetes clusters for the dashboards.", *GOOD[2:]]
+    with pytest.raises(VerificationError, match="Kubernetes"):
+        write_letter(EN_PROFILE, EN_JD, FakeLlmClient(lambda _r: reply(bad)), "en")
+
+
+def test_company_and_role_must_be_named() -> None:
+    assert check_constraints(GOOD, EN_JD) == []
+    problems = check_constraints(["Some text about analytics."], EN_JD)
+    assert len(problems) == 2 and "Northwind Analytics Ltd" in problems[0]
+    r = write_letter(
+        EN_PROFILE,
+        EN_JD,
+        FakeLlmClient(
+            lambda _r: reply([GOOD[0].replace("Northwind Analytics", "your company"), *GOOD[1:]])
+        ),
+        "en",
+    )
+    assert any("name the company" in w for w in r.warnings)
+
+
+def test_long_dashes_are_reduced_without_asking_the_model() -> None:
+    dashy = [p.replace(", and ", " — and ").replace(". ", " — ", 1) for p in GOOD]
+    out = fix_dashes(dashy)
+    assert sum(p.count("—") for p in out) <= 2
+    llm = FakeLlmClient(lambda _r: reply(dashy))
+    r = write_letter(EN_PROFILE, EN_JD, llm, "en")
+    assert sum(p.count("—") for p in r.letter.paragraphs) <= 2 and r.repaired == 0
+
+
+def test_no_llm_gives_a_template_letter_with_a_warning() -> None:
+    r = write_letter(EN_PROFILE, EN_JD, None, "en")
+    assert r.source == "template" and any("No AI model" in w for w in r.warnings)
+    text = " ".join(r.letter.paragraphs)
+    assert "Northwind Analytics Ltd" in text and "BrightMart Ltd" in text
+    de = write_letter(DE_PROFILE, DE_JD, None, "de")
+    assert (
+        de.letter.subject
+        == "Bewerbung als Backend-Entwickler (m/w/d) Logistiksoftware (Kennziffer IW-2026-118)"
+    )
+    assert (
+        de.letter.salutation == "Sehr geehrte Frau Brandt,"
+        and de.letter.closing == "Mit freundlichen Grüßen"
+    )
+    assert "Isarwerk Software GmbH" in " ".join(de.letter.paragraphs)
+
+
+def test_llm_failure_falls_back_to_template() -> None:
+    def boom(_r: LlmRequest) -> str:
+        from tailrd.errors import LlmUnavailableError
+
+        raise LlmUnavailableError("The AI provider is down.")
+
+    r = write_letter(EN_PROFILE, EN_JD, FakeLlmClient(boom), "en")
+    assert r.source == "template" and any("down" in w for w in r.warnings)
+
+
+def test_scan_flags_structure_and_german_cliches() -> None:
+    flags = scan(["- first point\n- second point", "Short."], "en")
+    rules = {f.rule for f in flags}
+    assert {"bullets", "length"} <= rules
+    de = scan_phrases(
+        ["Hiermit bewerbe ich mich als hochmotivierter Teamplayer um die Stelle."], "de"
+    )
+    assert {f.text.lower() for f in de} >= {"hiermit bewerbe ich mich", "teamplayer"}
+    clean_de = "Ich habe bei Rheinwerk die Antwortzeit einer Abfrage von 1,8 s auf 0,4 s gesenkt."
+    assert scan_phrases([clean_de], "de") == []
+
+
+def test_scan_flags_repetitive_rhythm_and_starts() -> None:
+    flat = " ".join(["I built a report for the team today."] * 7)
+    rules = {f.rule for f in scan([flat], "en")}
+    assert {"rhythm", "starts"} <= rules
+
+
+def test_rewrite_is_skipped_without_flags_or_client() -> None:
+    ledger = build_ledger(EN_PROFILE)
+    assert rewrite_flagged_sentences(GOOD, "en", FakeLlmClient(), ledger).changes == []
+    assert rewrite_flagged_sentences(["I am a team player."], "en", None, ledger).changes == []

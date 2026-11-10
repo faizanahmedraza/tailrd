@@ -1,0 +1,41 @@
+Alex Morgan
+Summary
+Contact
+Data analyst with 4 years of experience in retail analytics. Builds reporting
+alex.morgan@example.com pipelines and dashboards for non-technical teams.
++44 7700 900123
+Experience
+London
+Data Analyst Mar 2022 – Present
+United Kingdom
+BrightMart Ltd, London
+https://linkedin.com/in/alexm
+Built weekly sales dashboards in Power BI used by 12 store managers.
+organ-example
+Cut report preparation time from 6 hours to 1 hour by automating SQL and
+https://github.com/alexmorga Python scripts.
+n-example
+Combined 3 source systems (POS, CRM, inventory) into one reporting
+model.
+Skills
+Junior Analyst Sep 2020 – Feb 2022
+Python, SQL, pandas, Power BI,
+Northfield Logistics, Manchester
+dbt, Excel, Git
+Prepared data in Python (pandas) for the forecasting team.
+Languages Maintained Excel and SQL reports on delivery performance.
+English Education
+native
+BSc Mathematics and Statistics 2016 – 2020
+German
+University of Leeds
+B1
+Grade: 2:1
+Certifications
+Projects
+Microsoft PL-300 Power BI Data
+Bike-share demand forecast
+Analyst
+personal project predicting daily rentals from public weather data. (Python,
+2023
+scikit-learn)

@@ -1,0 +1,75 @@
+"""Accessibility scan (axe-core in Chromium) of the main pages in both themes."""
+
+import socket
+import threading
+import time
+from collections.abc import Iterator
+
+import pytest
+import uvicorn
+
+axe_module = pytest.importorskip("axe_playwright_python.sync_playwright")
+from playwright.sync_api import sync_playwright  # noqa: E402
+
+from tailrd.api.main import create_app  # noqa: E402
+from tailrd.config import Settings  # noqa: E402
+from tailrd.models.application import Application  # noqa: E402
+from tailrd.tracker.repo import TrackerRepo  # noqa: E402
+
+PAGES = [
+    "/",
+    "/jobs/new",
+    "/profile",
+    "/profile/assets",
+    "/tracker",
+    "/settings",
+    "/tracker/compare?a=1&b=2",
+]
+
+
+@pytest.fixture(scope="module")
+def base_url(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
+    tmp = tmp_path_factory.mktemp("a11y")
+    settings = Settings(  # type: ignore[call-arg]
+        _env_file=None,
+        TAILRD_LLM_PROVIDER="fake",
+        TAILRD_DATA_DIR=str(tmp / "data"),
+        TAILRD_OUTPUT_DIR=str(tmp / "out"),
+    )
+    repo = TrackerRepo(tmp / "data" / "tailrd.db")
+    for name in ("Acme", "Beta"):
+        repo.add(Application(company=name, role="Dev", job_id=name[:2], jd_hash=name))
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    server = uvicorn.Server(
+        uvicorn.Config(create_app(settings), host="127.0.0.1", port=port, log_level="error")
+    )
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    for _ in range(100):
+        if server.started:
+            break
+        time.sleep(0.05)
+    yield f"http://127.0.0.1:{port}"
+    server.should_exit = True
+    thread.join(timeout=5)
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_no_serious_or_critical_axe_findings(base_url: str, theme: str) -> None:
+    problems: list[str] = []
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        context = browser.new_context(color_scheme="dark" if theme == "dark" else "light")
+        context.add_init_script(f"localStorage.setItem('tailrd-theme', '{theme}')")
+        page = context.new_page()
+        for path in PAGES:
+            page.goto(base_url + path)
+            result = axe_module.Axe().run(page)
+            assert result.response["passes"], f"axe did not run on {path}"
+            for v in result.response["violations"]:
+                if v["impact"] in ("serious", "critical"):
+                    problems.append(f"{theme} {path}: {v['id']} ({v['impact']}) {v['help']}")
+        browser.close()
+    assert not problems, "\n".join(problems)

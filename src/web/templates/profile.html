@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% from "_import_form.html" import import_form %}
+{% block title %}Profile - Tailrd{% endblock %}
+{% block content %}
+<h1>Profile</h1>
+{% if flash %}<p class="notice" role="status">{{ flash }}</p>{% endif %}
+
+{% if not profile %}
+<section aria-labelledby="empty-title" class="card">
+  <h2 id="empty-title" style="margin-top:0">No profile yet</h2>
+  <p>Upload your CV or paste its text. Tailrd reads it once and reuses it for every job. Everything stays on this computer.</p>
+  {{ import_form(provider, is_local) }}
+  <p class="muted">Prefer to start from scratch? <a href="/profile/add/experience">Add an experience</a> by hand.</p>
+</section>
+{% else %}
+<details class="card">
+  <summary>Import a new CV</summary>
+  <p class="muted">You will see what changes and confirm before anything is overwritten.</p>
+  {{ import_form(provider, is_local, "Read CV and review changes") }}
+</details>
+
+<p><a class="button" href="/profile/assets">Photo and signature</a></p>
+
+{% for section in sections %}
+<section aria-labelledby="s-{{ section.key }}">
+  <h2 id="s-{{ section.key }}">{{ section.title }}</h2>
+  {% for card in section.cards %}
+  <div class="card">
+    <div class="card-head">
+      <h3>{{ card.title }}</h3>
+      {% if card.delete_path %}
+      <form method="post" action="/profile/delete" class="inline" data-confirm="Delete {{ card.title }}?">
+        <input type="hidden" name="path" value="{{ card.delete_path }}">
+        <button type="submit" class="danger" aria-label="Delete {{ card.title }}">Delete</button>
+      </form>
+      {% endif %}
+    </div>
+    <dl>
+      {% for row in card.rows %}
+      <div class="row">
+        <dt>{{ row.label }}</dt>
+        <dd>{{ row.value }}</dd>
+        {% if row.path %}
+        <a href="/profile/edit?path={{ row.path | urlencode }}" aria-label="Edit {{ row.label }} of {{ card.title }}">Edit</a>
+        {% else %}<span></span>{% endif %}
+      </div>
+      {% endfor %}
+    </dl>
+  </div>
+  {% else %}
+  <p class="muted">Nothing here yet.</p>
+  {% endfor %}
+  {% if section.add_path %}<a class="button" href="/profile/add/{{ section.add_path }}">Add to {{ section.title | lower }}</a>{% endif %}
+</section>
+{% endfor %}
+
+{% if can_wipe %}
+<section class="card danger-zone" aria-labelledby="danger-title">
+  <h2 id="danger-title" style="margin-top:0">Danger zone</h2>
+  <p>Wiping deletes your profile, saved answers, the uploaded CV, photo and signature from this computer. It cannot be undone.</p>
+  <form method="post" action="/profile/wipe">
+    <label for="wipe-confirm">Type DELETE to confirm</label>
+    <input id="wipe-confirm" name="confirm" type="text" autocomplete="off">
+    <div class="actions"><button type="submit" class="danger">Wipe my profile</button></div>
+  </form>
+</section>
+{% endif %}
+{% endif %}
+{% endblock %}

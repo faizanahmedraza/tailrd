@@ -1,0 +1,16 @@
+{
+  "id": "lebenslauf_de",
+  "kind": "cv",
+  "name": "Lebenslauf (DE)",
+  "languages": ["de", "en"],
+  "page": {"size": "A4", "margin_mm": {"top": 18, "right": 18, "bottom": 18, "left": 20}},
+  "font": {"family": "Source Sans 3", "size_pt": 10, "min_size_pt": 9},
+  "photo": {"supported": true, "default": true, "size_mm": [35, 45], "position": "top-right"},
+  "signature": {"supported": true, "default": true, "size_mm": [45, 15], "position": "end"},
+  "images_allowed": ["photo", "signature"],
+  "ats_safe": false,
+  "sections": ["personal", "experience", "education", "projects", "certifications", "skills", "languages", "interests", "place_date_signature"],
+  "personal_fields_allowed": ["birth_date", "birth_place", "nationality", "marital_status"],
+  "experience_order": "chronological",
+  "max_pages": 2
+}

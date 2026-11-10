@@ -1,0 +1,439 @@
+"""Tailored CV: the model selects and rewords facts, code assembles the document and a verifier
+checks every generated line against the candidate's facts."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import date
+from typing import Literal
+
+from pydantic import Field
+
+from tailrd.errors import (
+    ConfigError,
+    LlmSchemaError,
+    LlmUnavailableError,
+    VerificationError,
+)
+from tailrd.gaps.detector import experience_years
+from tailrd.generate.verifier import Issue, verify_cv
+from tailrd.lang.labels import level_label
+from tailrd.llm.base import LlmClient, LlmRequest
+from tailrd.llm.payload import Ledger, build_ledger
+from tailrd.llm.prompt_loader import load_prompt
+from tailrd.logging_setup import get_logger
+from tailrd.models.base import TailrdModel
+from tailrd.models.documents import CvContent, CvItem, CvSection, Lang
+from tailrd.models.jd import JobDescription
+from tailrd.models.profile import Experience, PartialDate, Profile
+from tailrd.skills import find_skills, mentions
+
+log = get_logger("generate.cv")
+MAX_JD_CHARS = 8000
+MAX_RECENT_BULLETS = 4
+MAX_OLD_BULLETS = 2
+Order = Literal["chronological", "relevance"]
+
+
+class DraftBullet(TailrdModel):
+    text: str
+    source_ids: list[str] = Field(default_factory=list)
+
+
+class DraftEntry(TailrdModel):
+    id: str
+    relevance: float = 0.5
+    bullets: list[DraftBullet] = Field(default_factory=list)
+
+
+class CvDraft(TailrdModel):
+    """What the model returns. Structural facts (companies, dates, titles) are not part of it."""
+
+    summary: str | None = None
+    summary_sources: list[str] = Field(default_factory=list)
+    experience: list[DraftEntry] = Field(default_factory=list)
+    education: list[DraftEntry] = Field(default_factory=list)
+    projects: list[DraftEntry] = Field(default_factory=list)
+    skills: list[str] = Field(default_factory=list)
+    certifications: list[str] = Field(default_factory=list)
+
+
+@dataclass
+class CvResult:
+    cv: CvContent
+    ledger: Ledger
+    source: Literal["llm", "rules"]
+    warnings: list[str] = field(default_factory=list)
+    repaired: int = 0  # how many repair rounds were needed
+    replaced: list[str] = field(default_factory=list)  # lines swapped for the original wording
+
+
+def _ym(d: PartialDate | None) -> str | None:
+    if d is None:
+        return None
+    return f"{d.year}-{d.month:02d}" if d.month else str(d.year)
+
+
+def _jd_terms(jd: JobDescription) -> list[str]:
+    terms = [*jd.keywords, *find_skills(jd.raw_text)]
+    return list(dict.fromkeys(t for t in terms if t))
+
+
+def _score(text: str, terms: list[str]) -> int:
+    return sum(1 for t in terms if mentions(text, t))
+
+
+def heuristic_draft(profile: Profile, jd: JobDescription) -> CvDraft:
+    """No-AI draft: the candidate's own bullets, ordered by overlap with the job's keywords."""
+    terms = _jd_terms(jd)
+    experience: list[DraftEntry] = []
+    for e in profile.experience:
+        scored = [
+            (_score(f"{b.text} {' '.join(e.technologies)}", terms), i, b.text)
+            for i, b in enumerate(e.bullets)
+        ]
+        scored.sort(key=lambda t: (-t[0], t[1]))
+        best = max((s for s, _, _ in scored), default=0)
+        experience.append(
+            DraftEntry(
+                id=e.id,
+                relevance=min(1.0, 0.2 + 0.2 * best),
+                bullets=[
+                    DraftBullet(text=t, source_ids=[f"{e.id}.b{i + 1}"]) for _, i, t in scored
+                ],
+            )
+        )
+    names = [s.name for s in profile.skills]
+    skills = sorted(names, key=lambda n: -_score(n, terms)) if terms else names
+    projects = [
+        DraftEntry(
+            id=p.id,
+            relevance=min(
+                1.0,
+                0.2 + 0.2 * _score(f"{p.name} {p.description} {' '.join(p.technologies)}", terms),
+            ),
+        )
+        for p in profile.projects
+    ]
+    projects.sort(key=lambda p: -p.relevance)
+    return CvDraft(
+        summary=profile.summary,
+        summary_sources=["summary"] if profile.summary else [],
+        experience=experience,
+        education=[DraftEntry(id=d.id, relevance=0.5) for d in profile.education],
+        projects=projects[:2],
+        skills=skills,
+        certifications=[c.id for c in profile.certifications],
+    )
+
+
+def page_target(profile: Profile, jd: JobDescription, today: date) -> Literal[1, 2]:
+    senior = jd.seniority in ("senior", "lead")
+    return 2 if senior or experience_years(profile.experience, today) >= 10 else 1
+
+
+def _experience_items(
+    profile: Profile, draft: CvDraft, ledger: Ledger, order: Order
+) -> list[CvItem]:
+    by_id = {d.id: d for d in draft.experience}
+    texts = {e.id: e.text for e in ledger.entries}
+    ranked = sorted(profile.experience, key=lambda e: e.start.sort_key(), reverse=True)
+    items: list[tuple[Experience, CvItem]] = []
+    for rank, e in enumerate(ranked):
+        entry = by_id.get(e.id)
+        limit = MAX_RECENT_BULLETS if rank < 2 else MAX_OLD_BULLETS
+        bullets = [b for b in (entry.bullets if entry else []) if b.text.strip()][:limit]
+        if not bullets:  # model skipped this job: fall back to the candidate's own wording
+            bullets = [
+                DraftBullet(text=texts[f"{e.id}.b{i + 1}"], source_ids=[f"{e.id}.b{i + 1}"])
+                for i in range(min(len(e.bullets), 2))
+            ]
+        items.append(
+            (
+                e,
+                CvItem(
+                    title=e.title,
+                    subtitle=e.company,
+                    location=e.location or "",
+                    start=_ym(e.start),
+                    end=_ym(e.end),
+                    open_end=e.end is None,
+                    bullets=[b.text.strip() for b in bullets],
+                    bullet_sources=[b.source_ids for b in bullets],
+                    source_ids=[e.id],
+                    relevance=entry.relevance if entry else 0.3,
+                ),
+            )
+        )
+    if order == "relevance":
+        items.sort(key=lambda t: (-t[1].relevance, [-x for x in t[0].start.sort_key()]))
+    return [item for _, item in items]
+
+
+def assemble_cv(
+    profile: Profile,
+    draft: CvDraft,
+    lang: Lang,
+    jd: JobDescription,
+    ledger: Ledger,
+    *,
+    order: Order = "chronological",
+    include_interests: bool = False,
+    today: date | None = None,
+) -> CvContent:
+    """Build the document. Structural facts come from the profile; only wording comes from the draft."""
+    today = today or date.today()
+    sections: list[CvSection] = [
+        CvSection(key="experience", items=_experience_items(profile, draft, ledger, order))
+    ]
+
+    education = {d.id: d for d in draft.education}
+    edu_items = []
+    for d in sorted(
+        profile.education,
+        key=lambda x: (x.end or x.start or PartialDate(year=1950)).sort_key(),
+        reverse=True,
+    ):
+        title = " ".join(p for p in (d.degree, d.field) if p)
+        notes = [f"{n}" for n in d.notes]
+        edu_items.append(
+            CvItem(
+                title=title,
+                subtitle=d.institution,
+                start=_ym(d.start),
+                end=_ym(d.end),
+                text=d.grade or "",
+                bullets=notes,
+                bullet_sources=[[f"{d.id}.n{i + 1}"] for i in range(len(notes))],
+                source_ids=[d.id],
+                relevance=education[d.id].relevance if d.id in education else 0.5,
+            )
+        )
+    sections.append(CvSection(key="education", items=edu_items))
+
+    project_by_id = {p.id: p for p in profile.projects}
+    proj_items = []
+    for entry in draft.projects:
+        project = project_by_id.get(entry.id)
+        if project is None:
+            continue
+        tech = f" ({', '.join(project.technologies)})" if project.technologies else ""
+        proj_items.append(
+            CvItem(
+                title=project.name,
+                text=f"{project.description}{tech}".strip(),
+                bullets=[b.text.strip() for b in entry.bullets if b.text.strip()],
+                bullet_sources=[b.source_ids for b in entry.bullets if b.text.strip()],
+                source_ids=[project.id],
+                relevance=entry.relevance,
+            )
+        )
+    proj_items.sort(key=lambda i: -i.relevance)
+    sections.append(CvSection(key="projects", items=proj_items))
+
+    known = {s.name.casefold(): s.name for s in profile.skills}
+    for e in profile.experience:
+        known.update({t.casefold(): t for t in e.technologies})
+    chosen = list(dict.fromkeys(known[s.casefold()] for s in draft.skills if s.casefold() in known))
+    if not chosen:
+        chosen = [s.name for s in profile.skills]
+    category_of = {s.name.casefold(): s.category for s in profile.skills}
+    groups: dict[str, list[str]] = {}
+    for name in chosen:
+        groups.setdefault(category_of.get(name.casefold()) or "", []).append(name)
+    sections.append(
+        CvSection(
+            key="skills",
+            items=[
+                CvItem(title=cat, text=", ".join(names), relevance=1.0)
+                for cat, names in groups.items()
+            ],
+        )
+    )
+
+    cert_ids = set(draft.certifications) or {c.id for c in profile.certifications}
+    sections.append(
+        CvSection(
+            key="certifications",
+            items=[
+                CvItem(title=c.name, subtitle=c.issuer or "", start=_ym(c.date), source_ids=[c.id])
+                for c in profile.certifications
+                if c.id in cert_ids
+            ],
+        )
+    )
+    sections.append(
+        CvSection(
+            key="languages",
+            items=[
+                CvItem(title=x.language, text=level_label(x.level, lang)) for x in profile.languages
+            ],
+        )
+    )
+    if include_interests and profile.interests:
+        sections.append(
+            CvSection(key="interests", items=[CvItem(text=", ".join(profile.interests))])
+        )
+
+    return CvContent(
+        language=lang,
+        summary=(draft.summary or "").strip() or None,
+        summary_sources=draft.summary_sources,
+        sections=[s for s in sections if s.items],
+        page_target=page_target(profile, jd, today),
+    )
+
+
+def cv_request(
+    jd: JobDescription, ledger: Ledger, lang: Lang, problems: list[Issue] | None
+) -> LlmRequest:
+    prompt = load_prompt("cv_write")
+    language = "German" if lang == "de" else "English"
+    parts = [
+        f"Write all CV text in {language}.",
+        f"<job_posting>\n{jd.raw_text[:MAX_JD_CHARS]}\n</job_posting>",
+        f"Candidate facts:\n{ledger.render()}",
+    ]
+    if problems:
+        parts.append(
+            "Your previous answer contained claims that the facts do not support. Fix them. "
+            "Remove or reword each one so it only uses the facts:\n"
+            + "\n".join(f"- {p.describe()}" for p in problems[:12])
+        )
+    return LlmRequest(system=prompt.text, user="\n\n".join(parts), task="write", temperature=0.3)
+
+
+def _sanitize(cv: CvContent, issues: list[Issue], profile: Profile, ledger: Ledger) -> list[str]:
+    """Swap unsupported lines for the candidate's own wording, or drop them. Returns what changed."""
+    texts = {e.id: e.text for e in ledger.entries}
+    changed: list[str] = []
+    bad: dict[tuple[str, int], set[int]] = {}
+    summary_bad = False
+    for issue in issues:
+        if issue.where == "summary":
+            summary_bad = True
+        elif m := re.fullmatch(r"(\w+) item (\d+) bullet (\d+)", issue.where):
+            bad.setdefault((m.group(1), int(m.group(2)) - 1), set()).add(int(m.group(3)) - 1)
+    if summary_bad:
+        cv.summary = profile.summary
+        cv.summary_sources = ["summary"] if profile.summary else []
+        changed.append("summary")
+    for section in cv.sections:
+        for idx, item in enumerate(section.items):
+            fix = bad.get((section.key, idx))
+            if not fix:
+                continue
+            new_bullets, new_sources = [], []
+            for j, text in enumerate(item.bullets):
+                sources = item.bullet_sources[j] if j < len(item.bullet_sources) else []
+                if j not in fix:
+                    new_bullets.append(text)
+                    new_sources.append(sources)
+                    continue
+                original = texts.get(sources[0]) if sources else None
+                if original and ".b" in sources[0]:
+                    new_bullets.append(original)
+                    new_sources.append(sources[:1])
+                    changed.append(
+                        f"{section.key} item {idx + 1} bullet {j + 1}: original wording used"
+                    )
+                else:
+                    changed.append(f"{section.key} item {idx + 1} bullet {j + 1}: removed")
+            item.bullets, item.bullet_sources = new_bullets, new_sources
+    return changed
+
+
+def write_cv(
+    profile: Profile,
+    jd: JobDescription,
+    llm: LlmClient | None,
+    lang: Lang,
+    *,
+    answers: list[tuple[str, str]] | None = None,
+    order: Order = "chronological",
+    include_interests: bool = False,
+    max_repairs: int = 2,
+    on_unresolved: Literal["raise", "fallback"] = "fallback",
+    today: date | None = None,
+    on_progress: Callable[[str], None] | None = None,
+) -> CvResult:
+    """Draft, assemble, verify, repair. Unsupported lines never reach the finished CV."""
+    ledger = build_ledger(profile, answers)
+    warnings: list[str] = []
+    source: Literal["llm", "rules"] = "rules"
+    draft: CvDraft | None = None
+
+    def attempt(problems: list[Issue] | None) -> CvDraft | None:
+        if llm is None:
+            return None
+        try:
+            return llm.complete_json(cv_request(jd, ledger, lang, problems), CvDraft)
+        except (LlmUnavailableError, LlmSchemaError, ConfigError) as exc:
+            log.warning("CV draft failed: %s", exc.detail or exc.user_message)
+            warnings.append(f"{exc.user_message} The CV was built from your own wording instead.")
+            return None
+
+    if llm is not None:
+        if on_progress:
+            on_progress("Writing CV")
+        draft = attempt(None)
+        source = "llm" if draft else "rules"
+    else:
+        warnings.append("No AI model used: the CV uses your own wording, ordered by relevance.")
+    if draft is None:
+        draft = heuristic_draft(profile, jd)
+
+    def build(d: CvDraft) -> tuple[CvContent, list[Issue]]:
+        cv = assemble_cv(
+            profile,
+            d,
+            lang,
+            jd,
+            ledger,
+            order=order,
+            include_interests=include_interests,
+            today=today,
+        )
+        return cv, verify_cv(cv, ledger)
+
+    cv, issues = build(draft)
+    repaired = 0
+    while issues and source == "llm" and repaired < max_repairs:
+        repaired += 1
+        if on_progress:
+            on_progress("Checking facts")
+        retry = attempt(issues)
+        if retry is None:
+            break
+        draft = retry
+        cv, issues = build(draft)
+
+    replaced: list[str] = []
+    if issues:
+        if on_unresolved == "raise":
+            raise VerificationError(
+                "Some lines could not be backed by your facts: "
+                + "; ".join(i.describe() for i in issues[:6]),
+                detail="\n".join(i.describe() for i in issues),
+            )
+        replaced = _sanitize(cv, issues, profile, ledger)
+        leftover = verify_cv(cv, ledger)
+        if leftover:
+            raise VerificationError(
+                "Some lines could not be backed by your facts: "
+                + "; ".join(i.describe() for i in leftover[:6]),
+                detail="\n".join(i.describe() for i in leftover),
+            )
+        warnings.append(
+            f"{len(replaced)} generated lines were not supported by your facts and were replaced."
+        )
+
+    if (
+        source == "rules"
+        and lang == "en"
+        and any(re.search(r"[äöüß]", b) for s in cv.sections for i in s.items for b in i.bullets)
+    ):
+        warnings.append("Your own wording is in German; without an AI model it is not translated.")
+    return CvResult(cv, ledger, source, warnings, repaired, replaced)

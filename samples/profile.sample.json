@@ -1,0 +1,139 @@
+{
+  "schema_version": 1,
+  "contact": {
+    "full_name": "Lena Schneider",
+    "email": "lena.schneider@example.de",
+    "phone": "+49 151 2345678",
+    "address": {
+      "street": "Lindenstraße 12",
+      "postal_code": "80331",
+      "city": "München"
+    },
+    "links": [
+      {
+        "label": "GitHub",
+        "url": "https://github.com/lenaschneider-example"
+      }
+    ]
+  },
+  "summary": "Softwareentwicklerin mit 5 Jahren Erfahrung in Backend-Entwicklung für Logistiksysteme.",
+  "experience": [
+    {
+      "id": "exp-1",
+      "company": "Rheinwerk Logistik GmbH",
+      "title": "Softwareentwicklerin",
+      "location": "München",
+      "start": {
+        "year": 2021,
+        "month": 3
+      },
+      "bullets": [
+        {
+          "text": "Entwicklung von REST-Schnittstellen mit Python und FastAPI für die Sendungsverfolgung.",
+          "metrics": []
+        },
+        {
+          "text": "Reduzierung der Antwortzeit einer Kernabfrage von 1,8 s auf 0,4 s durch Indexierung in PostgreSQL.",
+          "metrics": []
+        },
+        {
+          "text": "Einführung automatisierter Tests mit pytest und GitLab CI.",
+          "metrics": []
+        }
+      ],
+      "technologies": []
+    },
+    {
+      "id": "exp-2",
+      "company": "Alpenbyte Software",
+      "title": "Werkstudentin",
+      "location": "Augsburg",
+      "start": {
+        "year": 2018,
+        "month": 10
+      },
+      "end": {
+        "year": 2021,
+        "month": 2
+      },
+      "bullets": [
+        {
+          "text": "Pflege eines internen Verwaltungswerkzeugs in Java.",
+          "metrics": []
+        }
+      ],
+      "technologies": []
+    }
+  ],
+  "education": [
+    {
+      "id": "edu-1",
+      "institution": "Universität Augsburg",
+      "degree": "B.Sc.",
+      "field": "Informatik",
+      "start": {
+        "year": 2015,
+        "month": 10
+      },
+      "end": {
+        "year": 2018,
+        "month": 9
+      },
+      "grade": "1,9",
+      "notes": []
+    }
+  ],
+  "projects": [],
+  "skills": [
+    {
+      "name": "Python"
+    },
+    {
+      "name": "FastAPI"
+    },
+    {
+      "name": "PostgreSQL"
+    },
+    {
+      "name": "Docker"
+    },
+    {
+      "name": "Git"
+    },
+    {
+      "name": "pytest"
+    },
+    {
+      "name": "Java"
+    }
+  ],
+  "certifications": [
+    {
+      "id": "cert-1",
+      "name": "AWS Certified Cloud Practitioner",
+      "date": {
+        "year": 2022
+      }
+    }
+  ],
+  "languages": [
+    {
+      "language": "Deutsch",
+      "level": "native"
+    },
+    {
+      "language": "Englisch",
+      "level": "C1"
+    }
+  ],
+  "interests": [
+    "Klettern",
+    "Fotografie"
+  ],
+  "extras": {},
+  "personal": {},
+  "preferences": {
+    "preferred_language": "en"
+  },
+  "updated_at": "2026-11-10T14:00:57.241564Z"
+}

@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}New job - Tailrd{% endblock %}
+{% block content %}
+<h1>New job</h1>
+<p>Paste the job description or give a link. Tailrd reads it, then checks it against your profile.</p>
+<form method="post" action="/jobs/analyze">
+  <label for="job-text">Job description</label>
+  <textarea id="job-text" name="text" rows="12"></textarea>
+  <label for="job-url">Or a link to the job posting</label>
+  <input id="job-url" name="url" type="text" inputmode="url" autocomplete="off">
+  <p class="hint">Some sites need a login or load their text with JavaScript. If a link does not work, paste the text instead.</p>
+  <p class="hint">
+    <label class="inline" style="font-weight:400">
+      <input type="checkbox" name="use_ai" value="1" checked>
+      Use the AI model ({{ provider }}) to read the job.
+    </label>
+    {% if is_local %}It runs on this computer.{% else %}The job text is sent to {{ provider }}. Your profile, photo and signature are not sent in this step.{% endif %}
+  </p>
+  <div class="actions"><button type="submit" class="primary">Read job</button></div>
+</form>
+{% endblock %}

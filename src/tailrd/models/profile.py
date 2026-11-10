@@ -1,0 +1,164 @@
+"""Profile: the user's master data, stored in data/profile/profile.json."""
+
+from __future__ import annotations
+
+from datetime import UTC, date, datetime
+from typing import Literal
+
+from pydantic import Field, model_validator
+
+from tailrd.models.base import TailrdModel
+
+SCHEMA_VERSION = 1
+
+
+class PartialDate(TailrdModel):
+    year: int = Field(ge=1950, le=2100)
+    month: int | None = Field(default=None, ge=1, le=12)
+
+    def sort_key(self) -> tuple[int, int]:
+        return (self.year, self.month or 0)
+
+
+class Address(TailrdModel):
+    street: str | None = None
+    postal_code: str | None = None
+    city: str | None = None
+    country: str | None = None
+
+
+class Link(TailrdModel):
+    label: str
+    url: str
+
+
+class Bullet(TailrdModel):
+    text: str
+    metrics: list[str] = Field(default_factory=list)  # numbers the user supplied, verbatim
+
+
+class Contact(TailrdModel):
+    full_name: str = ""
+    email: str | None = None
+    phone: str | None = None
+    address: Address = Field(default_factory=Address)
+    links: list[Link] = Field(default_factory=list)
+
+
+class Experience(TailrdModel):
+    id: str
+    company: str
+    title: str
+    location: str | None = None
+    start: PartialDate
+    end: PartialDate | None = None  # None means present
+    bullets: list[Bullet] = Field(default_factory=list)
+    technologies: list[str] = Field(default_factory=list)
+
+
+class Education(TailrdModel):
+    id: str
+    institution: str
+    degree: str
+    field: str | None = None
+    start: PartialDate | None = None
+    end: PartialDate | None = None
+    grade: str | None = None
+    notes: list[str] = Field(default_factory=list)
+
+
+class Project(TailrdModel):
+    id: str
+    name: str
+    description: str = ""
+    technologies: list[str] = Field(default_factory=list)
+    url: str | None = None
+    bullets: list[Bullet] = Field(default_factory=list)
+
+
+class Skill(TailrdModel):
+    name: str
+    category: str | None = None
+    level: str | None = None
+    years: float | None = Field(default=None, ge=0, le=60)
+
+
+class Certification(TailrdModel):
+    id: str
+    name: str
+    issuer: str | None = None
+    date: PartialDate | None = None
+
+
+class LanguageSkill(TailrdModel):
+    language: str
+    level: str  # CEFR A1-C2 or "native"
+
+
+class Extras(TailrdModel):
+    work_authorization: str | None = None
+    location: str | None = None
+    notice_period: str | None = None
+    salary_expectation: str | None = None
+    earliest_start: str | None = None
+
+
+class Personal(TailrdModel):
+    """Optional and excluded from the CV by default. Never sent to the LLM."""
+
+    birth_date: date | None = None
+    birth_place: str | None = None
+    nationality: str | None = None
+    marital_status: str | None = None
+    photo_file: str | None = None  # file name inside data/profile/assets/
+    signature_file: str | None = None
+
+
+class Preferences(TailrdModel):
+    preferred_language: Literal["de", "en", "both"] = "en"
+    preferred_layout: str | None = (
+        None  # None: pick by language (Lebenslauf for DE, International for EN)
+    )
+    default_place: str | None = None
+
+
+class Profile(TailrdModel):
+    schema_version: int = SCHEMA_VERSION
+    contact: Contact = Field(default_factory=Contact)
+    summary: str | None = None
+    experience: list[Experience] = Field(default_factory=list)
+    education: list[Education] = Field(default_factory=list)
+    projects: list[Project] = Field(default_factory=list)
+    skills: list[Skill] = Field(default_factory=list)
+    certifications: list[Certification] = Field(default_factory=list)
+    languages: list[LanguageSkill] = Field(default_factory=list)
+    interests: list[str] = Field(default_factory=list)
+    extras: Extras = Field(default_factory=Extras)
+    personal: Personal = Field(default_factory=Personal)
+    preferences: Preferences = Field(default_factory=Preferences)
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+    @model_validator(mode="after")
+    def _unique_ids(self) -> Profile:
+        ids = [
+            i.id
+            for group in (self.experience, self.education, self.projects, self.certifications)
+            for i in group
+        ]
+        if len(ids) != len(set(ids)):
+            raise ValueError("duplicate item ids")
+        return self
+
+
+class AnswerRecord(TailrdModel):
+    """One entry of data/profile/answers.json."""
+
+    id: str
+    question_key: str
+    question: str
+    answer: str | None = None
+    status: Literal["answered", "skipped"]
+    save_to_profile: bool = False
+    applies_to: str | None = None  # profile path if merged into the profile
+    job_ref: str | None = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))

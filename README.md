@@ -1,0 +1,125 @@
+# Tailrd
+
+Your application, fitted to every job. Tailrd is a local-first app: you keep one profile, paste a job description (or give a link), and it writes a tailored, human-sounding CV and cover letter as PDFs, plus a job-fit analysis (ATS score, apply recommendation, interview chance, next steps, interview prep).
+
+It never invents experience, degrees or numbers. Whatever it cannot support from your profile becomes a question to you. Your photo, signature and contact details are never sent to an AI model.
+
+## What you need
+
+- Python 3.11 or newer
+- Windows PowerShell, macOS or Linux
+- An API key for one model provider (Gemini, OpenAI, Anthropic) or a local Ollama. Without any model the app still works, it writes from your own wording and a plain template letter.
+
+## Setup
+
+Windows PowerShell:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+Copy-Item .env.example .env      # then edit .env
+.\.venv\Scripts\python.exe -m playwright install chromium
+.\.venv\Scripts\tailrd.exe doctor
+```
+
+macOS and Linux:
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -e ".[dev]"
+cp .env.example .env             # then edit .env
+.venv/bin/python -m playwright install chromium
+.venv/bin/tailrd doctor
+```
+
+Notes:
+
+- `pyproject.toml` is the source of truth for dependencies. `requirements.txt` (runtime) and `requirements-dev.txt` (tests and tools) mirror it for tools that expect those files; install the app itself with `pip install -e .`.
+- Put the API key in `.env` only. Never paste it into chat or commit it. Gemini keys come from Google AI Studio (a Google AI Pro subscription does not include API access).
+- Behind a corporate proxy, set `HTTPS_PROXY` before `playwright install`, and `TAILRD_HTTP_PROXY` in `.env` for model calls.
+- `tailrd doctor` checks Python, fonts, the PDF renderer and the model settings.
+
+## Try the demo
+
+The demo uses a made-up profile (`samples/profile.sample.json`) and the sample job (`samples/jd_de.txt`, German; `--english` uses `samples/jd_en.txt`). It writes both a German and an English set to `output/demo/` and prints the report. Your own data is not touched.
+
+```powershell
+.\.venv\Scripts\tailrd.exe demo            # uses the model from .env
+.\.venv\Scripts\tailrd.exe demo --no-ai    # no model needed
+```
+
+## Use it
+
+Web interface:
+
+```powershell
+.\.venv\Scripts\tailrd.exe serve      # http://127.0.0.1:8000
+```
+
+1. **Profile**: import your CV (PDF, DOCX or text) or paste it, review what was read, then fix or add anything. Add a photo and a signature on the assets page (optional).
+2. **New job**: paste the job text or a link. Tailrd shows what the job asks for and asks short questions about gaps. Skip any question you cannot answer truthfully.
+3. **Options**: language (same as the job, German, English or both), CV layout, photo and signature, place and date, optional personal details, and a preview of exactly what is sent to the model.
+4. **Report**: the PDFs, the fit analysis and a next-steps list. Every run adds a draft entry to **Applications**.
+
+Command line:
+
+```powershell
+tailrd profile import my_cv.pdf               # read and confirm your profile
+tailrd job analyse samples\jd_de.txt          # read a job and answer questions
+tailrd apply samples\jd_de.txt --lang both    # CV, letter and report in one go
+tailrd apply --url https://example.com/job --lang en --layout ats_safe --no-photo
+tailrd tracker list                           # your applications
+tailrd tracker set 3 applied --note "sent by email" --follow-up 2026-11-20
+tailrd tracker due                            # follow-ups that are due
+tailrd tracker export --out applications.csv
+tailrd tracker diff 3 5 --lang en             # what changed between two CVs
+tailrd apply samples\jd_en.txt --docx         # also write editable Word files
+tailrd profile import scan.pdf --ocr          # scanned CV, read locally with Tesseract
+```
+
+`tailrd apply --help` lists all options (`--place`, `--date`, `--personal birth_date`, `--interests`, `--attach`, `--start-date`, `--docx`, `--show-payload`, `--yes`).
+
+## Where files go
+
+```text
+output/CV_<FullName>[_DE|_EN].pdf                  upload-ready, overwritten each run
+output/CoverLetter_<FullName>[_DE|_EN].pdf
+output/<Company>/<JobID>_<YYYYMMDD-HHMMSS>/        archive: PDFs, analysis.md, job text
+data/profile/                                      your profile, answers, photo and signature
+data/tailrd.db                                     application tracker
+```
+
+`data/` and `output/` are ignored by git.
+
+## Layouts
+
+| Layout | Use it for |
+|--------|------------|
+| `lebenslauf_de` | German-style CV, photo and signature optional |
+| `international_en` | English CV, most relevant experience first, no photo by default |
+| `ats_safe` | Strict online portals: no images, no tables, plain text |
+| `modern_two_column` | Modern look with a sidebar for contact, skills and languages; photo optional |
+| `academic_compact` | Dense, chronological, up to three pages |
+
+Letters use `din5008_de` (German, with fold marks) or `standard_en`. New layouts are folders under `src/templates/` with a manifest; no code change is needed. Word versions (`--docx` or the checkbox on the options page) are plain and ATS-friendly: real headings and bullets, no photo or signature.
+
+## Privacy
+
+- Sent to the model: your work history, education, skills, your answers, the job text. Photo, signature, name, contact details, birth date, nationality and marital status are never sent (the app blocks requests that contain them).
+- Birth date, nationality, marital status and birth place stay off the CV unless you tick them for an application.
+- With a remote provider the sent text goes over the internet. Choose Ollama to stay fully local. The options page shows the exact payload before anything is sent.
+
+## Working offline with Ollama
+
+Install [Ollama](https://ollama.com), run `ollama pull qwen3:14b`, then set `TAILRD_LLM_PROVIDER=ollama` in `.env` (or on the Settings page, which lists the installed models). `tailrd doctor` checks that Ollama is running and the models exist. Everything then runs on this computer, including PDF rendering. A remote Ollama server (`TAILRD_LLM_BASE_URL` not pointing at localhost) is shown as remote.
+
+Scanned CVs: install [Tesseract](https://github.com/tesseract-ocr/tesseract) with German and English data and tick "My PDF is a scan" (or use `--ocr`). The page images stay on this computer.
+
+## Develop
+
+```powershell
+.\scripts\check.ps1          # ruff, format check, mypy strict, pytest (incl. golden PDFs and Chromium)
+.\.venv\Scripts\python.exe -m pytest tests/golden --update-golden   # after an intended layout change
+```
+
+Docs: `docs/PRD.md`, `Architecture.md`, `Rules.md`, `Design.md`, `Tasks.md`, `Memory.md` (current status and decisions).

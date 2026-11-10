@@ -1,0 +1,170 @@
+import json
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+from tailrd.errors import LlmUnavailableError, VerificationError
+from tailrd.generate.cv_writer import heuristic_draft, write_cv
+from tailrd.jd.extractor import extract_jd
+from tailrd.llm.base import LlmRequest
+from tailrd.llm.fake import FakeLlmClient
+from tailrd.models.documents import CvContent
+from tailrd.profile.rules import parse_with_rules
+
+ROOT = Path(__file__).parent.parent.parent
+TODAY = date(2026, 11, 10)
+EN_PROFILE = parse_with_rules((ROOT / "tests/fixtures/cv_en.txt").read_text(encoding="utf-8"))
+DE_PROFILE = parse_with_rules((ROOT / "tests/fixtures/cv_de.txt").read_text(encoding="utf-8"))
+EN_JD = extract_jd((ROOT / "samples/jd_en.txt").read_text(encoding="utf-8"), None).jd
+DE_JD = extract_jd((ROOT / "samples/jd_de.txt").read_text(encoding="utf-8"), None).jd
+
+
+def draft_json(b1: str = "Built weekly Power BI sales dashboards for 12 store managers.") -> str:
+    return json.dumps(
+        {
+            "summary": "Data analyst with 4 years of experience in retail analytics.",
+            "summary_sources": ["summary"],
+            "experience": [
+                {"id": "exp-1", "relevance": 0.9, "bullets": [
+                    {"text": b1, "source_ids": ["exp-1.b1"]},
+                    {"text": "Cut report preparation from 6 hours to 1 hour with SQL and Python scripts.", "source_ids": ["exp-1.b2"]},
+                ]},
+                {"id": "exp-2", "relevance": 0.4, "bullets": [
+                    {"text": "Maintained Excel and SQL reports on delivery performance.", "source_ids": ["exp-2.b1"]},
+                ]},
+            ],
+            "education": [{"id": "edu-1", "relevance": 0.5}],
+            "projects": [{"id": "proj-1", "relevance": 0.3}],
+            "skills": ["Power BI", "SQL", "Python", "Tableau"],
+            "certifications": ["cert-1"],
+        }
+    )  # fmt: skip
+
+
+def exp_bullets(cv: CvContent) -> list[list[str]]:
+    section = next(s for s in cv.sections if s.key == "experience")
+    return [i.bullets for i in section.items]
+
+
+def test_good_draft_is_assembled_from_profile_facts() -> None:
+    llm = FakeLlmClient(lambda _r: draft_json())
+    r = write_cv(EN_PROFILE, EN_JD, llm, "en", today=TODAY)
+    assert r.source == "llm" and r.repaired == 0 and r.warnings == []
+    cv = r.cv
+    exp = next(s for s in cv.sections if s.key == "experience")
+    assert [(i.title, i.subtitle, i.location, i.start, i.end, i.open_end) for i in exp.items] == [
+        ("Data Analyst", "BrightMart Ltd", "London", "2022-03", None, True),
+        ("Junior Analyst", "Northfield Logistics", "Manchester", "2020-09", "2022-02", False),
+    ]
+    assert exp.items[0].bullets[0].startswith("Built weekly Power BI")
+    assert exp.items[0].bullet_sources[0] == ["exp-1.b1"]
+    skills = next(s for s in cv.sections if s.key == "skills")
+    assert "Tableau" not in skills.items[0].text and skills.items[0].text.startswith(
+        "Power BI, SQL, Python"
+    )
+    assert cv.page_target == 2  # senior role
+    edu = next(s for s in cv.sections if s.key == "education").items[0]
+    assert (edu.title, edu.subtitle, edu.text) == (
+        "BSc Mathematics and Statistics",
+        "University of Leeds",
+        "2:1",
+    )
+    assert not any(s.key == "interests" for s in cv.sections)
+
+
+def test_request_contains_ledger_and_job_but_no_personal_data() -> None:
+    llm = FakeLlmClient(lambda _r: draft_json())
+    write_cv(EN_PROFILE, EN_JD, llm, "en", today=TODAY)
+    req = llm.requests[0]
+    assert req.task == "write" and "[exp-1.b2]" in req.user and "<job_posting>" in req.user
+    assert "Write all CV text in English" in req.user
+    for secret in ("Alex Morgan", "alex.morgan@example.com", "7700", "linkedin.com"):
+        assert secret not in req.user
+
+
+def test_fabrication_is_repaired_on_the_second_try() -> None:
+    replies = iter(
+        [draft_json("Built dashboards in Tableau used by 40 store managers."), draft_json()]
+    )
+    llm = FakeLlmClient(lambda _r: next(replies))
+    r = write_cv(EN_PROFILE, EN_JD, llm, "en", today=TODAY)
+    assert r.repaired == 1 and r.replaced == []
+    assert "Tableau" not in " ".join(b for bullets in exp_bullets(r.cv) for b in bullets)
+    assert (
+        "previous answer contained claims" in llm.requests[1].user and "40" in llm.requests[1].user
+    )
+
+
+def test_persistent_fabrication_falls_back_to_original_wording() -> None:
+    bad = draft_json("Built dashboards in Tableau used by 40 store managers.")
+    llm = FakeLlmClient(lambda _r: bad)
+    r = write_cv(EN_PROFILE, EN_JD, llm, "en", today=TODAY)
+    assert r.repaired == 2 and len(llm.requests) == 3
+    assert (
+        r.cv.sections[0].items[0].bullets[0]
+        == "Built weekly sales dashboards in Power BI used by 12 store managers."
+    )
+    assert any("original wording used" in x for x in r.replaced)
+    assert any("were not supported" in w for w in r.warnings)
+
+
+def test_raise_mode_lists_the_unsupported_claims() -> None:
+    llm = FakeLlmClient(lambda _r: draft_json("Led a team of 40 analysts."))
+    with pytest.raises(VerificationError, match="40") as err:
+        write_cv(EN_PROFILE, EN_JD, llm, "en", on_unresolved="raise", today=TODAY)
+    assert "experience item 1 bullet 1" in err.value.detail
+
+
+def test_unsupported_summary_is_replaced_by_profile_summary() -> None:
+    data = json.loads(draft_json())
+    data["summary"] = "Award-winning analyst with 15 years of experience."
+    r = write_cv(EN_PROFILE, EN_JD, FakeLlmClient(lambda _r: json.dumps(data)), "en", today=TODAY)
+    assert r.cv.summary == EN_PROFILE.summary and "summary" in r.replaced
+
+
+def test_no_llm_uses_candidates_own_wording_ordered_by_relevance() -> None:
+    r = write_cv(EN_PROFILE, EN_JD, None, "en", today=TODAY)
+    assert r.source == "rules" and any("No AI model" in w for w in r.warnings)
+    first = exp_bullets(r.cv)[0]
+    assert first[-1].startswith("Combined 3 source systems")  # least relevant last
+    assert set(first) == {b.text for b in EN_PROFILE.experience[0].bullets}
+    assert r.cv.summary == EN_PROFILE.summary
+
+
+def test_llm_outage_falls_back_with_a_warning() -> None:
+    def boom(_r: LlmRequest) -> str:
+        raise LlmUnavailableError("The AI provider is down.")
+
+    r = write_cv(EN_PROFILE, EN_JD, FakeLlmClient(boom), "en", today=TODAY)
+    assert r.source == "rules" and any("down" in w for w in r.warnings)
+
+
+def test_order_chronological_or_by_relevance() -> None:
+    llm = FakeLlmClient(lambda _r: draft_json().replace('"relevance": 0.9', '"relevance": 0.1'))
+    chrono = write_cv(EN_PROFILE, EN_JD, llm, "en", order="chronological", today=TODAY).cv
+    relevant = write_cv(EN_PROFILE, EN_JD, llm, "en", order="relevance", today=TODAY).cv
+    assert [i.subtitle for i in chrono.sections[0].items] == [
+        "BrightMart Ltd",
+        "Northfield Logistics",
+    ]
+    assert [i.subtitle for i in relevant.sections[0].items] == [
+        "Northfield Logistics",
+        "BrightMart Ltd",
+    ]
+
+
+def test_german_cv_labels_and_page_target() -> None:
+    r = write_cv(DE_PROFILE, DE_JD, None, "de", include_interests=True, today=TODAY)
+    langs = next(s for s in r.cv.sections if s.key == "languages")
+    assert [(i.title, i.text) for i in langs.items] == [
+        ("Deutsch", "Muttersprache"),
+        ("Englisch", "C1"),
+    ]
+    assert any(s.key == "interests" for s in r.cv.sections)
+    assert r.cv.page_target == 1  # mid role, 5.7 years
+
+
+def test_heuristic_projects_and_skills_are_capped_and_ordered() -> None:
+    d = heuristic_draft(EN_PROFILE, EN_JD)
+    assert d.skills[0] in {"Python", "SQL", "pandas", "Power BI", "dbt"} and len(d.projects) <= 2

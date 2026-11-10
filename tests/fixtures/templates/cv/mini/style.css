@@ -1,0 +1,5 @@
+body { font-family: 'Source Sans 3', sans-serif; color: #111; }
+h1 { font-size: 20pt; margin: 0 0 4mm; }
+h2 { font-size: 11pt; margin: 6mm 0 2mm; }
+.photo { width: 35mm; height: 45mm; position: absolute; top: 0; right: 0; }
+.sig { width: 45mm; height: 15mm; }

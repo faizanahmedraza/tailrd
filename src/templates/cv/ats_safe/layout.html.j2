@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8">
+<title>{{ full_name }}</title>
+<style>
+{{ font_css|safe }}
+@page { size: A4; margin: {{ manifest.page.margin_mm.top }}mm {{ manifest.page.margin_mm.right }}mm {{ manifest.page.margin_mm.bottom }}mm {{ manifest.page.margin_mm.left }}mm; }
+{{ css|safe }}
+body { font-size: {{ font_pt }}pt; }
+</style>
+</head>
+<body>
+{% set by_key = {} %}
+{% for s in cv.sections %}{% set _ = by_key.update({s.key: s}) %}{% endfor %}
+
+<h1>{{ contact.name }}</h1>
+{% set parts = [] %}
+{% if contact.email %}{% set _ = parts.append(contact.email) %}{% endif %}
+{% if contact.phone %}{% set _ = parts.append(contact.phone) %}{% endif %}
+{% if contact.address_lines %}{% set _ = parts.append(contact.address_lines | join(", ")) %}{% endif %}
+{% for label, url in contact.links %}{% set _ = parts.append(url) %}{% endfor %}
+<p>{{ parts | join(" | ") }}</p>
+
+{% if cv.summary %}
+<h2>{{ labels.summary }}</h2>
+<p>{{ cv.summary }}</p>
+{% endif %}
+
+{% macro entries(key) %}
+{% if key in by_key %}
+<h2>{{ labels[key] }}</h2>
+{% for item in by_key[key].items %}
+<p class="entry">
+  {{ [item.title, item.subtitle, item.location] | select | join(", ") }}<br>
+  {% set when = fmt.month(item.start) if key == "certifications" else fmt.period(item.start, item.end, item.open_end) %}
+  {% if when %}{{ when }}<br>{% endif %}
+  {% if item.text %}{% if key == "education" %}{{ labels.grade }}: {% endif %}{{ item.text }}<br>{% endif %}
+  {% for b in item.bullets %}- {{ b }}<br>{% endfor %}
+</p>
+{% endfor %}
+{% endif %}
+{% endmacro %}
+
+{{ entries("experience") }}
+{{ entries("education") }}
+
+{% if "skills" in by_key %}
+<h2>{{ labels.skills }}</h2>
+{% for item in by_key["skills"].items %}
+<p>{% if item.title %}{{ item.title }}: {% endif %}{{ item.text }}</p>
+{% endfor %}
+{% endif %}
+
+{% if "languages" in by_key %}
+<h2>{{ labels.languages }}</h2>
+<p>{% for item in by_key["languages"].items %}{{ item.title }} ({{ item.text }}){% if not loop.last %}, {% endif %}{% endfor %}</p>
+{% endif %}
+
+{{ entries("projects") }}
+{{ entries("certifications") }}
+</body>
+</html>

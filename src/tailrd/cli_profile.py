@@ -1,0 +1,159 @@
+"""`tailrd profile ...` commands."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import typer
+
+from tailrd.cli_common import handle_errors, make_service, optional_llm, print_changes
+from tailrd.errors import ProfileValidationError
+from tailrd.models.profile import Profile
+from tailrd.profile.edit import add_item, delete_value, set_value
+from tailrd.profile.service import ProfileService
+
+profile_app = typer.Typer(help="View and edit your stored profile.", no_args_is_help=True)
+
+
+def _require_profile() -> tuple[Profile, ProfileService]:
+    service = make_service()
+    profile = service.store.load()
+    if profile is None:
+        raise ProfileValidationError("No profile yet. Run: tailrd profile import <file>")
+    return profile, service
+
+
+def _save_with_confirmation(new: Profile, yes: bool) -> None:
+    service = make_service()
+    changes = service.propose(new)
+    if not changes:
+        typer.echo("No changes.")
+        return
+    print_changes(changes)
+    if not yes and not typer.confirm("Apply these changes?"):
+        typer.echo("Cancelled. Nothing was changed.")
+        raise typer.Exit(1)
+    service.commit(new, confirm=True)
+    typer.echo(f"Saved ({len(changes)} changes).")
+
+
+@profile_app.command("import")
+@handle_errors
+def import_cv(
+    file: Path | None = typer.Argument(None, help="CV as PDF, DOCX or TXT."),
+    paste: bool = typer.Option(False, "--paste", help="Read the CV text from standard input."),
+    no_ai: bool = typer.Option(False, "--no-ai", help="Read with simple rules only."),
+    yes: bool = typer.Option(False, "--yes", "-y", help="Do not ask for confirmation."),
+    ocr: bool = typer.Option(False, "--ocr", help="Read a scanned PDF with local OCR (Tesseract)."),
+) -> None:
+    """Read a CV into your profile. Shows a diff and asks before saving."""
+    service = make_service()
+    llm = None if no_ai else optional_llm()
+    if llm is not None and not llm.is_local:
+        typer.echo(
+            "Note: the CV text (without email, phone and street address) is sent to "
+            f"{llm.provider}. Use --no-ai to avoid this."
+        )
+    if paste:
+        result = service.parse_pasted(typer.get_text_stream("stdin").read(), llm)
+    elif file is not None:
+        if not file.is_file():
+            raise ProfileValidationError(f"File not found: {file}")
+        result = service.parse_upload(file.read_bytes(), file.name, llm, ocr=ocr)
+    else:
+        raise ProfileValidationError("Give a file to import, or use --paste.")
+
+    for warning in result.warnings:
+        typer.secho(f"! {warning}", fg=typer.colors.YELLOW)
+    _save_with_confirmation(result.profile, yes)
+
+
+@profile_app.command("show")
+@handle_errors
+def show(
+    as_json: bool = typer.Option(False, "--json", help="Print the full profile.json."),
+) -> None:
+    """Show the stored profile."""
+    profile, _ = _require_profile()
+    if as_json:
+        typer.echo(profile.model_dump_json(indent=2))
+        return
+    c = profile.contact
+    typer.echo(f"{c.full_name}  <{c.email or '-'}>  {c.phone or '-'}")
+    typer.echo(f"Summary: {profile.summary or '-'}")
+    typer.echo("Experience:")
+    for e in profile.experience:
+        typer.echo(
+            f"  [{e.id}] {e.title}, {e.company} ({e.start.year}-{e.end.year if e.end else 'present'})"
+        )
+    typer.echo("Education:")
+    for d in profile.education:
+        typer.echo(f"  [{d.id}] {d.degree} {d.field or ''}, {d.institution}")
+    typer.echo(f"Skills: {', '.join(s.name for s in profile.skills) or '-'}")
+    typer.echo(
+        f"Languages: {', '.join(f'{x.language} ({x.level})' for x in profile.languages) or '-'}"
+    )
+    typer.echo(f"Certifications: {', '.join(x.name for x in profile.certifications) or '-'}")
+    typer.echo(f"Projects: {', '.join(p.name for p in profile.projects) or '-'}")
+
+
+@profile_app.command("set")
+@handle_errors
+def set_field(
+    path: str = typer.Argument(..., help="For example contact.email or experience[exp-1].title"),
+    value: str = typer.Argument(..., help="New value. Use JSON for lists, for example '[\"a\"]'."),
+    yes: bool = typer.Option(False, "--yes", "-y"),
+) -> None:
+    """Change one field."""
+    profile, _ = _require_profile()
+    _save_with_confirmation(set_value(profile, path, value), yes)
+
+
+@profile_app.command("add")
+@handle_errors
+def add(
+    list_path: str = typer.Argument(..., help="List to add to, for example skills"),
+    item: str = typer.Argument(..., help="JSON object, or plain text for lists of text."),
+    yes: bool = typer.Option(False, "--yes", "-y"),
+) -> None:
+    """Add an item to a list (experience, education, skills, interests, ...)."""
+    profile, _ = _require_profile()
+    try:
+        parsed = json.loads(item)
+    except ValueError:
+        parsed = item
+    _save_with_confirmation(add_item(profile, list_path, parsed), yes)
+
+
+@profile_app.command("delete")
+@handle_errors
+def delete(
+    path: str = typer.Argument(..., help="Field or list item, for example experience[exp-2]"),
+    yes: bool = typer.Option(False, "--yes", "-y"),
+) -> None:
+    """Delete one field or list item."""
+    profile, _ = _require_profile()
+    _save_with_confirmation(delete_value(profile, path), yes)
+
+
+@profile_app.command("wipe")
+@handle_errors
+def wipe(
+    yes: bool = typer.Option(False, "--yes", "-y", help="Skip the typed confirmation."),
+) -> None:
+    """Delete the profile, answers, uploaded CV, photo and signature."""
+    service = make_service()
+    if not service.store.dir.exists():
+        typer.echo("Nothing to wipe.")
+        return
+    if not yes:
+        typer.secho(
+            "This permanently deletes your profile, answers, source CV and assets.",
+            fg=typer.colors.RED,
+        )
+        if typer.prompt("Type DELETE to confirm") != "DELETE":
+            typer.echo("Cancelled. Nothing was deleted.")
+            raise typer.Exit(1)
+    service.store.wipe(confirm=True)
+    typer.echo("Profile wiped.")

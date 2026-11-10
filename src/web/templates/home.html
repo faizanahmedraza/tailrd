@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Tailrd</h1>
+<p>Your application, fitted to every job.</p>
+<p>
+  LLM provider: <strong>{{ provider }}</strong>
+  ({% if is_local %}runs on this computer{% else %}remote: your CV text and the job text are sent to it{% endif %}).
+  Photo and signature are never sent.
+</p>
+<p><a class="button primary" href="/jobs/new">New job</a> <a class="button" href="/profile">My profile</a></p>
+{% endblock %}

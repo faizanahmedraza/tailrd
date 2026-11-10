@@ -1,0 +1,139 @@
+"""Shared steps for CLI and UI: collect answers, build options, preview what is sent."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date
+from typing import Literal
+
+from tailrd.errors import RenderError
+from tailrd.generate.cv_writer import cv_request
+from tailrd.generate.letter_writer import letter_request
+from tailrd.llm.base import LlmRequest
+from tailrd.llm.payload import build_ledger, preview
+from tailrd.models.documents import ApplicationOptions, Lang, PersonalField
+from tailrd.models.jd import JobDescription
+from tailrd.models.profile import AnswerRecord, Profile
+from tailrd.pipeline import (
+    DEFAULT_CV_LAYOUT,
+    cv_layout_for,
+    default_options,
+    languages_of,
+)
+from tailrd.profile.answers import AnswersLog
+from tailrd.profile.views import ALL_PERSONAL
+from tailrd.render.context import Assets
+from tailrd.render.engine import TemplateRegistry
+
+LanguageChoice = Literal["auto", "de", "en", "both"]
+
+
+@dataclass
+class RunInputs:
+    answers: list[tuple[str, str]]  # (question, answer) pairs given to the writers as facts
+    answer_keys: dict[str, str]  # key to answer, used for blockers
+    known_gaps: set[str]
+
+
+def collect_answers(log: AnswersLog, this_job: list[AnswerRecord] | None = None) -> RunInputs:
+    """Saved answers from earlier jobs plus every answer given for this job (saved or not)."""
+    merged: dict[str, AnswerRecord] = {
+        r.question_key: r for r in log.answered_records(only_saved=True)
+    }
+    for r in this_job or []:
+        if r.status == "answered":
+            merged[r.question_key] = r
+    answered_now = {r.question_key for r in (this_job or []) if r.status == "answered"}
+    return RunInputs(
+        answers=[(r.question, r.answer or "") for r in merged.values()],
+        answer_keys={k: r.answer or "" for k, r in merged.items()},
+        known_gaps={k for k in log.known_gaps() if k not in answered_now},
+    )
+
+
+def personal_available(
+    profile: Profile, registry: TemplateRegistry, layout_id: str
+) -> list[PersonalField]:
+    """Personal fields that have a value and that the chosen layout can show."""
+    allowed = set(registry.get("cv", layout_id).manifest.personal_fields_allowed)
+    return [f for f in ALL_PERSONAL if f in allowed and getattr(profile.personal, f)]
+
+
+def make_options(
+    profile: Profile,
+    jd: JobDescription,
+    registry: TemplateRegistry,
+    assets: Assets,
+    today: date,
+    *,
+    language: LanguageChoice = "auto",
+    layout: str | None = None,
+    photo: bool | None = None,
+    signature: bool | None = None,
+    place: str | None = None,
+    on_date: date | None = None,
+    personal: set[PersonalField] | None = None,
+    interests: bool = False,
+    docx: bool = False,
+    attachments: list[str] | None = None,
+    start_date: str | None = None,
+    include_generated_ref: bool = False,
+) -> ApplicationOptions:
+    """Proposed defaults with the user's choices on top. Personal fields are always opt-in."""
+    base = default_options(profile, jd, registry, assets, today)
+    lang_choice: Lang | Literal["both"] = jd.language if language == "auto" else language
+    first = languages_of(lang_choice)[0]
+    preferred = profile.preferences.preferred_layout
+    chosen = layout or (
+        preferred
+        if preferred and ("cv", preferred) in registry.layouts
+        else DEFAULT_CV_LAYOUT[first]
+    )
+    layout_id = cv_layout_for(registry, chosen, first).manifest.id
+    m = registry.get("cv", layout_id).manifest
+    photo_default = (
+        m.photo.supported
+        and m.photo.default
+        and not jd.no_photo_requested
+        and assets.photo is not None
+    )
+    use_photo = photo_default if photo is None else photo
+    use_signature = (
+        m.signature.supported and m.signature.default and assets.signature is not None
+        if signature is None
+        else signature
+    )  # fmt: skip
+    allowed = set(personal_available(profile, registry, layout_id))
+    return ApplicationOptions(
+        language=lang_choice,
+        layout=layout_id,
+        include_photo=bool(use_photo and m.photo.supported),
+        include_signature=bool(use_signature and m.signature.supported),
+        place=base.place if place is None else place.strip()[:80],
+        date=on_date or today,
+        include_personal={f for f in (personal or set()) if f in allowed},
+        include_interests=interests,
+        export_docx=docx,
+        attachments=[a.strip() for a in (attachments or []) if a.strip()],
+        start_date=(start_date or "").strip() or None,
+        include_generated_ref=include_generated_ref,
+    )
+
+
+def build_preview(
+    profile: Profile,
+    jd: JobDescription,
+    options: ApplicationOptions,
+    answers: list[tuple[str, str]],
+) -> tuple[str, list[LlmRequest]]:
+    """Exactly what the first request for each document contains."""
+    ledger = build_ledger(profile, answers)
+    if options.start_date:
+        ledger.add("extra.start_date", f"Available from: {options.start_date}")
+    requests: list[LlmRequest] = []
+    for lang in languages_of(options.language):
+        requests.append(cv_request(jd, ledger, lang, None))
+        requests.append(letter_request(jd, ledger, lang, None))
+    if not requests:
+        raise RenderError("Nothing to preview.")
+    return preview(requests), requests

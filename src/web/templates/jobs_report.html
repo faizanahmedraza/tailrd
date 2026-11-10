@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Report - Tailrd{% endblock %}
+{% block content %}
+<h1>{{ jd.role_title }} at {{ jd.company }}</h1>
+
+{% if run.application %}<p class="muted">Saved to your application list as #{{ run.application.id }} (draft).</p>{% endif %}
+{% if run.warnings %}
+<div class="notice" role="status"><strong>Please check:</strong>
+  <ul>{% for w in run.warnings %}<li>{{ w }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+
+<section aria-labelledby="files-title">
+  <h2 id="files-title">Your files</h2>
+  <ul>
+    {% for index, name in files %}<li><a href="/jobs/{{ sid }}/files/{{ index }}" target="_blank" rel="noopener">{{ name }}</a></li>{% endfor %}
+  </ul>
+  <p>Upload-ready copies (overwritten on every run) are in <code>{{ output_dir }}</code>: {{ upload_ready | join(", ") }}.</p>
+  <p>Archive with the job text and analysis: <code>{{ archive_dir }}</code></p>
+</section>
+
+{% for lang, a in analyses %}
+<section aria-labelledby="report-{{ loop.index }}">
+  <h2 id="report-{{ loop.index }}">Job fit ({{ lang }})</h2>
+  <div class="card">
+    <p style="font-size:1.5rem;margin:0">Apply recommendation: <strong>{{ a.recommendation }}</strong></p>
+    <ul>{% for r in a.reasons %}<li>{{ r }}</li>{% endfor %}</ul>
+  </div>
+
+  <div class="card">
+    <h3>ATS score: {{ a.ats.score }} / 100</h3>
+    <table>
+      <thead><tr><th scope="col">Part</th><th scope="col">Points</th></tr></thead>
+      <tbody>
+        <tr><td>Keyword match</td><td>{{ a.ats.breakdown.keywords }} / 45</td></tr>
+        <tr><td>Section structure</td><td>{{ a.ats.breakdown.structure }} / 20</td></tr>
+        <tr><td>Formatting</td><td>{{ a.ats.breakdown.formatting }} / 15</td></tr>
+        <tr><td>Seniority and experience fit</td><td>{{ a.ats.breakdown.experience_fit }} / 20</td></tr>
+      </tbody>
+    </table>
+    <p><strong>Matched:</strong> {{ a.ats.matched | join(", ") or "none" }}</p>
+    <p><strong>Missing:</strong> {{ a.ats.missing | join(", ") or "none" }}</p>
+  </div>
+
+  <div class="card">
+    <h3>Interview chance: {{ a.interview_chance }}</h3>
+    <p class="muted">{{ a.chance_note }}</p>
+  </div>
+
+  <div class="card">
+    <h3>Next steps</h3>
+    <ul>{% for s in a.next_steps %}<li>{{ s.text }}{% if s.due %} <span class="muted">(by {{ s.due.isoformat() }})</span>{% endif %}</li>{% endfor %}</ul>
+  </div>
+
+  <div class="card">
+    <h3>Interview preparation</h3>
+    <details><summary>Technical topics</summary><ul>{% for t in a.prep.technical_topics %}<li>{{ t }}</li>{% endfor %}</ul></details>
+    <details><summary>Likely behavioral questions (STAR)</summary><ul>{% for h in a.prep.behavioral %}<li>{{ h.question }}<br><span class="muted">{{ h.hint }}</span></li>{% endfor %}</ul></details>
+    <details><summary>Company research</summary><ul>{% for t in a.prep.company_research %}<li>{{ t }}</li>{% endfor %}</ul></details>
+    <details><summary>Questions to ask</summary><ul>{% for t in a.prep.questions_to_ask %}<li>{{ t }}</li>{% endfor %}</ul></details>
+    <details><summary>Gaps to address honestly</summary><ul>{% for t in a.prep.gaps_to_address %}<li>{{ t }}</li>{% else %}<li class="muted">No gaps found.</li>{% endfor %}</ul></details>
+  </div>
+</section>
+{% endfor %}
+
+<div class="actions">
+  <a class="button" href="/jobs/new">Another job</a>
+  <a class="button" href="/profile">My profile</a>
+</div>
+{% endblock %}

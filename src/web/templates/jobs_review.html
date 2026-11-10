@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Job - Tailrd{% endblock %}
+{% block content %}
+<h1>{{ jd.role_title or "Job" }}{% if jd.company %} at {{ jd.company }}{% endif %}</h1>
+<p class="muted">Read with {% if source == "llm" %}the AI model{% else %}simple rules{% endif %}. Please check the details below.</p>
+
+{% for w in session.result.warnings %}<p class="notice" role="status">{{ w }}</p>{% endfor %}
+{% if session.duplicate %}
+<p class="notice" role="status"><strong>You have seen this job before.</strong> Earlier application #{{ session.duplicate.id }} ({{ session.duplicate.status }}). You can continue, or reuse the earlier one.</p>
+{% endif %}
+
+{% if missing %}
+<section class="card" aria-labelledby="missing-title">
+  <h2 id="missing-title" style="margin-top:0">Missing details</h2>
+  <p>The job text does not say this clearly. Tailrd will not guess.</p>
+  {% if error %}<p class="alert" role="alert"><strong>Could not continue.</strong> {{ error }}</p>{% endif %}
+  <form method="post" action="/jobs/{{ sid }}/complete">
+    {% if "company" in missing %}
+    <label for="m-company">Company</label><input id="m-company" name="company" type="text" required>
+    {% endif %}
+    {% if "role_title" in missing %}
+    <label for="m-role">Job title</label><input id="m-role" name="role_title" type="text" required>
+    {% endif %}
+    <div class="actions"><button type="submit" class="primary">Continue</button></div>
+  </form>
+</section>
+{% else %}
+
+<section class="card" aria-labelledby="facts-title">
+  <h2 id="facts-title" style="margin-top:0">What the job says</h2>
+  <dl>
+    <div class="row"><dt>Company</dt><dd>{{ jd.company }}</dd><span></span></div>
+    <div class="row"><dt>Job title</dt><dd>{{ jd.role_title }}</dd><span></span></div>
+    <div class="row"><dt>Reference</dt><dd>{{ jd.job_id }}{% if jd.job_id_generated %} (made up by Tailrd, not shown in documents){% endif %}</dd><span></span></div>
+    <div class="row"><dt>Location</dt><dd>{{ jd.location or "-" }}</dd><span></span></div>
+    <div class="row"><dt>Language</dt><dd>{{ "German" if jd.language == "de" else "English" }}</dd><span></span></div>
+    <div class="row"><dt>Seniority</dt><dd>{{ jd.seniority }}</dd><span></span></div>
+    <div class="row"><dt>Contact</dt><dd>{{ jd.contact_person or "-" }}</dd><span></span></div>
+    <div class="row"><dt>Photo</dt><dd>{% if jd.no_photo_requested %}The job asks for no photo.{% else %}No restriction found.{% endif %}</dd><span></span></div>
+    <div class="row"><dt>Keywords</dt><dd>{{ jd.keywords | join(", ") or "-" }}</dd><span></span></div>
+  </dl>
+</section>
+<section aria-labelledby="req-title">
+  <h2 id="req-title">Requirements</h2>
+  <div class="card">
+    <h3>Must have</h3>
+    <ul>{% for r in jd.must_have %}<li>{{ r.text }} <span class="muted">({{ r.kind }})</span></li>{% else %}<li class="muted">None found.</li>{% endfor %}</ul>
+    <h3>Nice to have</h3>
+    <ul>{% for r in jd.nice_to_have %}<li>{{ r.text }} <span class="muted">({{ r.kind }})</span></li>{% else %}<li class="muted">None found.</li>{% endfor %}</ul>
+  </div>
+</section>
+
+{% if not has_profile %}
+<p class="notice" role="status">You have no profile yet. <a href="/profile">Add your CV</a> to see what Tailrd still needs to ask.</p>
+{% elif gaps %}
+<section aria-labelledby="q-title">
+  <h2 id="q-title">{{ gaps | length }} questions</h2>
+  <p>Tailrd never invents facts. Answer what is true, or skip. A skipped question is remembered as a gap and not asked again.</p>
+  <form method="post" action="/jobs/{{ sid }}/answers">
+    {% for g in gaps %}
+    {% set i = loop.index0 %}
+    <fieldset class="card">
+      <legend><strong>{{ loop.index }}.</strong> {{ g.question.text }}{% if not g.required %} <span class="muted">(nice to have)</span>{% endif %}</legend>
+      <label for="a-{{ i }}">Your answer</label>
+      <input id="a-{{ i }}" name="answer_{{ i }}" type="{{ 'number' if g.question.kind == 'number' else 'text' }}" autocomplete="off">
+      <p class="hint">
+        <label class="inline" style="font-weight:400"><input type="checkbox" name="skip_{{ i }}" value="1"> Skip this question</label>
+        &nbsp;
+        <label class="inline" style="font-weight:400"><input type="checkbox" name="save_{{ i }}" value="1"> Remember this answer for future jobs</label>
+      </p>
+    </fieldset>
+    {% endfor %}
+    <div class="actions"><button type="submit" class="primary">Save answers</button></div>
+  </form>
+</section>
+{% else %}
+<p class="notice" role="status">Your profile covers this job. Nothing to ask.</p>
+<div class="actions"><a class="button primary" href="/jobs/{{ sid }}/options">Continue to options</a></div>
+{% endif %}
+{% endif %}
+{% endblock %}

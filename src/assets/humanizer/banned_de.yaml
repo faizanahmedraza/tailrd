@@ -1,0 +1,27 @@
+# Floskeln, die nach Vorlage oder KI klingen. Groß-/Kleinschreibung egal, reguläre Ausdrücke.
+- {pattern: "hiermit bewerbe ich mich", reason: "Standardeinstieg"}
+- {pattern: "mit großem interesse (?:habe ich|las ich|bin ich)", reason: "Standardeinstieg"}
+- {pattern: "wie ich ihrer (?:stellenanzeige|anzeige|ausschreibung) entnehmen konnte", reason: "Standardeinstieg"}
+- {pattern: "auf ihre (?:stellenanzeige|anzeige|ausschreibung) bin ich", reason: "Standardeinstieg"}
+- {pattern: "\\bteam[- ]?player\\b", reason: "Floskel"}
+- {pattern: "\\bteamfähig(?:keit)?\\b", reason: "Floskel"}
+- {pattern: "\\bhoch[- ]?motiviert\\b", reason: "Floskel"}
+- {pattern: "\\bengagiert und motiviert\\b", reason: "Floskel"}
+- {pattern: "\\bbelastbar(?:keit)?\\b", reason: "Floskel"}
+- {pattern: "\\bflexibel und belastbar\\b", reason: "Floskel"}
+- {pattern: "\\bdynamisch(?:e|en|er|es)?\\b", reason: "Floskel"}
+- {pattern: "\\binnovativ(?:e|en|er|es)?\\b", reason: "Floskel"}
+- {pattern: "\\bganzheitlich(?:e|en|er|es)?\\b", reason: "Schlagwort"}
+- {pattern: "\\bsynergie[n]?\\b", reason: "Schlagwort"}
+- {pattern: "\\bzeichne mich (?:durch|aus)\\b", reason: "Floskel"}
+- {pattern: "\\bverfüge über\\b", reason: "Amtsdeutsch"}
+- {pattern: "\\bich bin überzeugt,? dass (?:ich|meine)", reason: "leere Behauptung"}
+- {pattern: "\\b(?:perfekt|ideal|optimal) (?:zu|für) (?:ihr|ihnen|die stelle)", reason: "Floskel"}
+- {pattern: "\\bspannende[n]? herausforderung", reason: "Floskel"}
+- {pattern: "\\brenommiert(?:e|en|er|es)?\\b", reason: "Floskel"}
+- {pattern: "\\bnamhaft(?:e|en|er|es)?\\b", reason: "Floskel"}
+- {pattern: "\\bin der heutigen (?:schnelllebigen|digitalen|dynamischen)", reason: "Floskel"}
+- {pattern: "\\bunter beweis (?:zu )?stellen\\b", reason: "Floskel"}
+- {pattern: "\\bich freue mich auf die möglichkeit\\b", reason: "Standardschluss"}
+- {pattern: "über eine einladung zu einem (?:persönlichen )?(?:vorstellungs)?gespräch freue ich mich", reason: "Standardschluss"}
+- {pattern: "\\bleidenschaft für\\b", reason: "Floskel"}

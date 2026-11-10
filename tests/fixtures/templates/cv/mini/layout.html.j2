@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8">
+<title>{{ full_name }}</title>
+<style>
+{{ font_css|safe }}
+@page { size: A4; margin: {{ manifest.page.margin_mm.top }}mm {{ manifest.page.margin_mm.right }}mm {{ manifest.page.margin_mm.bottom }}mm {{ manifest.page.margin_mm.left }}mm; }
+{{ css|safe }}
+body { font-size: {{ font_pt }}pt; }
+</style>
+</head>
+<body>
+<h1>{{ full_name }}</h1>
+{% if assets.photo %}<img class="photo" src="{{ assets.photo }}" alt="">{% endif %}
+{% if cv.summary %}<p>{{ cv.summary }}</p>{% endif %}
+{% for section in cv.sections %}
+<h2>{{ labels[section.key] }}</h2>
+{% for item in section.items %}
+<div class="item"><strong>{{ item.title }}</strong> {{ item.subtitle }} {{ fmt.period(item.start, item.end, item.open_end) }}
+{% for b in item.bullets %}<div>- {{ b }}</div>{% endfor %}
+</div>
+{% endfor %}
+{% endfor %}
+{% for label, value in personal.items() %}<div>{{ label }}: {{ value }}</div>{% endfor %}
+<div>{{ place_date }}</div>
+{% if assets.signature %}<img class="sig" src="{{ assets.signature }}" alt="">{% endif %}
+</body>
+</html>

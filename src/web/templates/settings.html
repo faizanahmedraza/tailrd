@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Settings - Tailrd{% endblock %}
+{% block content %}
+<h1>Settings</h1>
+{% if flash %}<p class="notice" role="status">{{ flash }}</p>{% endif %}
+
+<form method="post" action="/settings">
+  <fieldset class="card">
+    <legend><strong>AI model</strong></legend>
+    <label for="provider">Provider</label>
+    <select id="provider" name="provider">
+      {% for p in providers %}<option value="{{ p }}"{% if p == chosen %} selected{% endif %}>{{ p }}{% if p in ("ollama", "fake") %} (stays on this computer){% endif %}</option>{% endfor %}
+    </select>
+    <label for="write_model">Model for writing (empty: {{ default_write }})</label>
+    <input id="write_model" name="write_model" type="text" value="{{ write_model }}" maxlength="100" list="installed-models">
+    <label for="extract_model">Model for reading jobs (empty: {{ default_extract }})</label>
+    <input id="extract_model" name="extract_model" type="text" value="{{ extract_model }}" maxlength="100" list="installed-models">
+    <datalist id="installed-models">{% for m in installed %}<option value="{{ m }}">{% endfor %}</datalist>
+    {% if chosen == "ollama" %}
+    {% if ollama_error %}<p class="alert" role="alert">{{ ollama_error }}</p>
+    {% else %}<p class="hint">Installed in Ollama: {{ installed | join(", ") or "none yet (run: ollama pull qwen3:14b)" }}. Everything stays on this computer.</p>{% endif %}
+    {% endif %}
+    <p class="hint">Changes are saved to the <code>.env</code> file and apply after a restart.</p>
+  </fieldset>
+  <div class="actions"><button type="submit" class="primary">Save</button></div>
+</form>
+
+<section class="card" aria-labelledby="theme-title">
+  <h2 id="theme-title">Appearance</h2>
+  <label for="theme">Theme</label>
+  <select id="theme" data-theme-select>
+    <option value="system">Same as my system</option>
+    <option value="light">Light</option>
+    <option value="dark">Dark</option>
+  </select>
+  <p class="hint">Saved in this browser only.</p>
+</section>
+
+<section class="card" aria-labelledby="key-title">
+  <h2 id="key-title">API key</h2>
+  <p>Key for {{ chosen }}: <strong>{{ key_status }}</strong>{% if chosen in ("ollama", "fake") %} (not needed){% endif %}.</p>
+  <p class="hint">Keys are never shown here. Put them in the <code>.env</code> file. Network proxy: {{ "set" if proxy_set else "not set" }}.</p>
+</section>
+{% endblock %}

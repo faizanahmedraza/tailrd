@@ -1,0 +1,196 @@
+import csv
+import io
+import sqlite3
+from collections.abc import Iterator
+from datetime import date
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from typer.testing import CliRunner
+
+from helpers import make_pdf
+from tailrd.api.main import create_app
+from tailrd.cli import app as cli_app
+from tailrd.config import Settings, get_settings
+from tailrd.errors import OutputPathError, ProfileValidationError
+from tailrd.models.application import Application
+from tailrd.tracker.compare import DiffLine, cv_lines, diff_lines
+from tailrd.tracker.export import to_csv
+from tailrd.tracker.repo import TrackerRepo
+
+runner = CliRunner()
+TODAY = date(2026, 11, 10)
+
+
+def _add(repo: TrackerRepo, company: str, run_dir: str = "") -> Application:
+    return repo.add(
+        Application(
+            company=company, role="Dev", job_id=company[:2], jd_hash=company, run_dir=run_dir
+        )
+    )
+
+
+def _run_with_cv(out: Path, name: str, lines: list[str], suffix: str = "") -> str:
+    folder = out / name / "J1_20261110-100000"
+    folder.mkdir(parents=True)
+    (folder / f"CV_{name}_J1{suffix}.pdf").write_bytes(make_pdf(lines))
+    return str(folder)
+
+
+def test_applying_plans_a_follow_up_a_week_later_and_it_becomes_due(tmp_path: Path) -> None:
+    repo = TrackerRepo(tmp_path / "t.db")
+    a = _add(repo, "Acme")
+    assert a.id is not None
+    done = repo.set_status(a.id, "applied", TODAY)
+    assert done is not None and done.follow_up_on == date(2026, 11, 17)
+    assert repo.due(date(2026, 11, 16)) == []
+    assert [x.company for x in repo.due(date(2026, 11, 17))] == ["Acme"]
+    custom = repo.set_status(a.id, "interview", TODAY, follow_up_on=date(2026, 12, 1))
+    assert custom is not None and custom.follow_up_on == date(2026, 12, 1)
+    repo.set_status(a.id, "rejected", TODAY)
+    assert repo.due(date(2027, 1, 1)) == []  # closed applications are not chased
+
+
+def test_old_database_without_follow_up_column_is_upgraded(tmp_path: Path) -> None:
+    path = tmp_path / "old.db"
+    conn = sqlite3.connect(path)
+    conn.executescript(
+        "CREATE TABLE applications (id INTEGER PRIMARY KEY AUTOINCREMENT, company TEXT NOT NULL,"
+        " role TEXT NOT NULL, job_id TEXT NOT NULL, jd_hash TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'draft',"
+        " applied_on TEXT, notes TEXT NOT NULL DEFAULT '', run_dir TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL);"
+        "INSERT INTO applications (company, role, job_id, jd_hash, created_at) VALUES ('Old', 'Dev', 'x', 'h', '2026-01-01T00:00:00');"
+    )
+    conn.commit()
+    conn.close()
+    rows = TrackerRepo(path).list_all()
+    assert [r.company for r in rows] == ["Old"] and rows[0].follow_up_on is None
+
+
+def test_csv_round_trips_and_blocks_formulas() -> None:
+    rows = [
+        Application(
+            id=1, company='Acme, "Inc"', role="=HYPERLINK(1)", job_id="A1", jd_hash="h",
+            notes="line1\nline2", applied_on=TODAY,
+        ),
+        Application(id=2, company="Beta", role="Ops", job_id="B1", jd_hash="g", notes="@cmd"),
+    ]  # fmt: skip
+    parsed = list(csv.DictReader(io.StringIO(to_csv(rows))))
+    assert [r["id"] for r in parsed] == ["1", "2"]
+    assert parsed[0]["company"] == 'Acme, "Inc"' and parsed[0]["notes"] == "line1\nline2"
+    assert parsed[0]["role"] == "'=HYPERLINK(1)" and parsed[1]["notes"] == "'@cmd"
+    assert parsed[0]["applied_on"] == "2026-11-10" and parsed[1]["applied_on"] == ""
+    assert list(parsed[0]) == [
+        "id",
+        "company",
+        "role",
+        "job_id",
+        "status",
+        "applied_on",
+        "follow_up_on",
+        "notes",
+        "created_at",
+    ]
+
+
+def test_diff_marks_added_and_removed_lines() -> None:
+    diff = diff_lines(["Name", "Python", "Java"], ["Name", "Python", "Go", "Rust"])
+    assert diff == [
+        DiffLine("same", "Name"), DiffLine("same", "Python"),
+        DiffLine("removed", "Java"), DiffLine("added", "Go"), DiffLine("added", "Rust"),
+    ]  # fmt: skip
+    assert all(d.kind == "same" for d in diff_lines(["a"], ["a"]))
+
+
+def test_cv_lines_pick_language_and_stay_inside_output(tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    both = out / "Acme" / "J1_1"
+    both.mkdir(parents=True)
+    (both / "CV_x_DE.pdf").write_bytes(make_pdf(["Lebenslauf"]))
+    (both / "CV_x_EN.pdf").write_bytes(make_pdf(["Resume"]))
+    assert cv_lines(out, str(both), "en") == ["Resume"]
+    assert cv_lines(out, str(both), "de") == ["Lebenslauf"]
+    with pytest.raises(ProfileValidationError):
+        cv_lines(out, str(both), "fr")
+    with pytest.raises(OutputPathError):
+        cv_lines(out, str(tmp_path), None)  # outside the output folder
+    with pytest.raises(ProfileValidationError):
+        cv_lines(out, "", None)
+
+
+@pytest.fixture
+def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
+    monkeypatch.setenv("TAILRD_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("TAILRD_OUTPUT_DIR", str(tmp_path / "out"))
+    monkeypatch.setenv("TAILRD_LLM_PROVIDER", "fake")
+    get_settings.cache_clear()
+    yield tmp_path
+    get_settings.cache_clear()
+
+
+def test_cli_due_export_and_diff(home: Path) -> None:
+    out = home / "out"
+    repo = TrackerRepo(home / "data" / "tailrd.db")
+    one = _add(repo, "Acme", _run_with_cv(out, "Acme", ["Skills", "Java"]))
+    two = _add(repo, "Beta", _run_with_cv(out, "Beta", ["Skills", "Python"]))
+    assert "Nothing to follow up on" in runner.invoke(cli_app, ["tracker", "due"]).output
+    done = runner.invoke(
+        cli_app, ["tracker", "set", str(one.id), "applied", "--follow-up", "2020-01-01"]
+    )
+    assert done.exit_code == 0
+    assert "follow up since 2020-01-01: Acme" in runner.invoke(cli_app, ["tracker", "due"]).output
+    assert (
+        runner.invoke(
+            cli_app, ["tracker", "set", str(one.id), "applied", "--follow-up", "soon"]
+        ).exit_code
+        == 1
+    )
+
+    printed = runner.invoke(cli_app, ["tracker", "export"]).output
+    assert "Acme" in printed and "follow_up_on" in printed
+    target = home / "apps.csv"
+    assert runner.invoke(cli_app, ["tracker", "export", "--out", str(target)]).exit_code == 0
+    assert "Beta" in target.read_text(encoding="utf-8")
+
+    shown = runner.invoke(cli_app, ["tracker", "diff", str(one.id), str(two.id)])
+    assert shown.exit_code == 0 and "- Java" in shown.output and "+ Python" in shown.output
+    assert runner.invoke(cli_app, ["tracker", "diff", "1", "99"]).exit_code == 1
+
+
+@pytest.fixture
+def client(tmp_path: Path) -> Iterator[TestClient]:
+    settings = Settings(  # type: ignore[call-arg]
+        _env_file=None,
+        TAILRD_DATA_DIR=str(tmp_path / "data"),
+        TAILRD_OUTPUT_DIR=str(tmp_path / "out"),
+    )
+    with TestClient(create_app(settings), follow_redirects=True) as c:
+        c.headers["x-tailrd-token"] = c.app.state.token  # type: ignore[attr-defined]
+        yield c
+
+
+def test_page_reminders_csv_and_compare(client: TestClient, tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    repo = TrackerRepo(tmp_path / "data" / "tailrd.db")
+    one = _add(repo, "Acme", _run_with_cv(out, "Acme", ["Skills", "Java <b>"]))
+    two = _add(repo, "Beta", _run_with_cv(out, "Beta", ["Skills", "Python"]))
+    saved = client.post(f"/tracker/{one.id}", data={"status": "applied", "follow_up": "2020-01-01"})
+    assert "Time to follow up" in saved.text and "Acme, Dev (since 2020-01-01)" in saved.text
+    assert (
+        client.post(f"/tracker/{one.id}", data={"status": "applied", "follow_up": "x"}).status_code
+        == 400
+    )
+
+    export = client.get("/tracker/export.csv")
+    assert (
+        export.headers["content-type"].startswith("text/csv")
+        and "attachment" in export.headers["content-disposition"]
+    )
+    assert "Acme" in export.text and "Beta" in export.text
+
+    page = client.get("/tracker/compare", params={"a": one.id, "b": two.id}).text
+    assert "Removed: </span>Java &lt;b&gt;" in page and "Added: </span>Python" in page
+    same = client.get("/tracker/compare", params={"a": one.id, "b": one.id}).text
+    assert "same text" in same
+    assert client.get("/tracker/compare", params={"a": 1, "b": 99}).status_code == 400
+    assert "Compare two CVs" in client.get("/tracker").text

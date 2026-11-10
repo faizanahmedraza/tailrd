@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="tailrd-token" content="{{ token }}">
+  <title>{% block title %}Tailrd{% endblock %}</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/theme.js"></script>
+  <script src="/static/app.js" defer></script>
+  {% block head %}{% endblock %}
+</head>
+<body>
+  <a class="skip" href="#main">Skip to main content</a>
+  <header>
+    <strong>Tailrd</strong>
+    <nav aria-label="Main">
+      <a href="/">Home</a>
+      <a href="/jobs/new">New job</a>
+      <a href="/profile">Profile</a>
+      <a href="/tracker">Applications</a>
+      <a href="/settings">Settings</a>
+    </nav>
+  </header>
+  <main id="main">
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

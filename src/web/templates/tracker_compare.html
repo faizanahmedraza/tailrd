@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Compare CVs - Tailrd{% endblock %}
+{% block head %}
+<style>
+  .diff { font-family: ui-monospace, Consolas, monospace; font-size: 0.875rem; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; padding: 0; list-style: none; }
+  .diff li { padding: 1px 8px; border-left: 4px solid transparent; }
+  .diff .added { background: var(--surface-2); border-left-color: var(--success); }
+  .diff .removed { background: var(--surface-2); border-left-color: var(--danger); text-decoration: line-through; }
+</style>
+{% endblock %}
+{% block content %}
+<h1>Compare CVs</h1>
+<p>Removed from #{{ first.id }} ({{ first.company }}) and added in #{{ second.id }} ({{ second.company }}).</p>
+{% if lines | selectattr("kind", "ne", "same") | list %}
+<ul class="diff" aria-label="Changes">
+  {% for l in lines %}
+  <li class="{{ l.kind }}">{% if l.kind == "added" %}<span class="muted">Added: </span>{% elif l.kind == "removed" %}<span class="muted">Removed: </span>{% else %}<span class="muted">&nbsp;&nbsp;</span>{% endif %}{{ l.text }}</li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="notice">The two CVs have the same text.</p>
+{% endif %}
+<p><a href="/tracker">Back to applications</a></p>
+{% endblock %}

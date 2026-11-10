@@ -1,0 +1,10 @@
+body { font-family: 'Source Sans 3', Arial, sans-serif; color: #111111; line-height: 1.25; margin: 0; }
+h1 { font-size: 18pt; font-weight: 600; margin: 0 0 1mm; line-height: 1.1; }
+h2 { font-size: 10pt; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; margin: 3.5mm 0 1.5mm; padding-bottom: 0.5mm; border-bottom: 0.5pt solid #111111; break-after: avoid; }
+p { margin: 0 0 1mm; }
+.contact { color: #222222; }
+.entry { display: grid; grid-template-columns: 32mm 1fr; column-gap: 4mm; margin: 0 0 1.8mm; break-inside: avoid; }
+.when { color: #333333; }
+.t { font-weight: 600; }
+ul { margin: 0.5mm 0 0; padding-left: 4mm; }
+li { margin: 0 0 0.4mm; }

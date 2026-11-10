@@ -1,0 +1,24 @@
+{% macro import_form(provider, is_local, button="Read my CV") %}
+<form method="post" action="/profile/import" enctype="multipart/form-data">
+  <label for="cv-file">CV file (PDF, DOCX or TXT, up to 10 MB)</label>
+  <input id="cv-file" name="file" type="file" accept=".pdf,.docx,.txt">
+  <p class="hint">
+    <label class="inline" style="font-weight:400">
+      <input type="checkbox" name="ocr" value="1">
+      My PDF is a scan (read it with OCR).
+    </label>
+    OCR runs on this computer with Tesseract. The page images are never sent anywhere. Check the result carefully.
+  </p>
+  <label for="cv-text">Or paste the text of your CV</label>
+  <textarea id="cv-text" name="text" rows="8" lang="en"></textarea>
+  <p class="hint">
+    <label class="inline" style="font-weight:400">
+      <input type="checkbox" name="use_ai" value="1" checked>
+      Use the AI model ({{ provider }}) to read the CV.
+    </label>
+    {% if is_local %}It runs on this computer.{% else %}The CV text, without email, phone and street address, is sent to {{ provider }}. Photo and signature are never sent.{% endif %}
+    Without it, a simpler reader is used and you should check the result carefully.
+  </p>
+  <div class="actions"><button type="submit" class="primary">{{ button }}</button></div>
+</form>
+{% endmacro %}

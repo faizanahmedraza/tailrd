@@ -1,0 +1,72 @@
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from tailrd.api.main import create_app
+from tailrd.config import Settings
+from tailrd.errors import ProfileValidationError
+from tailrd.settings_store import update_env_file
+
+
+def test_update_keeps_other_lines_and_comments(tmp_path: Path) -> None:
+    env = tmp_path / ".env"
+    env.write_text(
+        "# my settings\nGEMINI_API_KEY=secret\nTAILRD_LLM_PROVIDER=gemini\nTAILRD_HTTP_PROXY=http://p:1\n",
+        encoding="utf-8",
+    )
+    update_env_file(env, {"TAILRD_LLM_PROVIDER": "ollama", "TAILRD_LLM_WRITE_MODEL": "qwen3:14b"})
+    assert env.read_text(encoding="utf-8").splitlines() == [
+        "# my settings",
+        "GEMINI_API_KEY=secret",
+        "TAILRD_LLM_PROVIDER=ollama",
+        "TAILRD_HTTP_PROXY=http://p:1",
+        "TAILRD_LLM_WRITE_MODEL=qwen3:14b",
+    ]
+
+
+def test_update_creates_file_and_rejects_unsafe_values(tmp_path: Path) -> None:
+    env = tmp_path / "new" / ".env"
+    update_env_file(env, {"TAILRD_LLM_PROVIDER": "fake"})
+    assert env.read_text(encoding="utf-8") == "TAILRD_LLM_PROVIDER=fake\n"
+    for bad in ("a b", "x\nGEMINI_API_KEY=evil", "$(rm)", "x" * 101):
+        with pytest.raises(ProfileValidationError):
+            update_env_file(env, {"TAILRD_LLM_WRITE_MODEL": bad})
+    with pytest.raises(ProfileValidationError):
+        update_env_file(env, {"bad key": "x"})
+
+
+@pytest.fixture
+def client(tmp_path: Path) -> Iterator[TestClient]:
+    settings = Settings(  # type: ignore[call-arg]
+        _env_file=None,
+        TAILRD_LLM_PROVIDER="gemini",
+        GEMINI_API_KEY="super-secret-key",
+        TAILRD_DATA_DIR=str(tmp_path / "data"),
+    )
+    app = create_app(settings)
+    app.state.env_path = tmp_path / ".env"
+    with TestClient(app, follow_redirects=True) as c:
+        c.headers["x-tailrd-token"] = app.state.token
+        yield c
+
+
+def test_page_shows_key_status_never_the_key(client: TestClient) -> None:
+    page = client.get("/settings").text
+    assert "super-secret-key" not in page and "<strong>set</strong>" in page
+    assert "gemini-3.5-flash" in page
+
+
+def test_save_writes_env_and_confirms(client: TestClient, tmp_path: Path) -> None:
+    done = client.post(
+        "/settings",
+        data={"provider": "ollama", "write_model": "qwen3:14b", "extract_model": ""},
+    )
+    assert "Restart Tailrd" in done.text
+    text = (tmp_path / ".env").read_text(encoding="utf-8")
+    assert "TAILRD_LLM_PROVIDER=ollama" in text and "TAILRD_LLM_WRITE_MODEL=qwen3:14b" in text
+    assert "super-secret-key" not in text
+    assert client.post("/settings", data={"provider": "skynet"}).status_code == 400
+    bad = client.post("/settings", data={"provider": "gemini", "write_model": "a b"})
+    assert bad.status_code == 400 and "letters, digits" in bad.text

@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Applications - Tailrd{% endblock %}
+{% block content %}
+<h1>Applications</h1>
+{% if flash %}<p class="notice" role="status">{{ flash }}</p>{% endif %}
+
+{% if due %}
+<div class="notice" role="status"><strong>Time to follow up:</strong>
+  <ul>{% for a in due %}<li>{{ a.company }}, {{ a.role }} (since {{ a.follow_up_on.isoformat() }})</li>{% endfor %}</ul>
+</div>
+{% endif %}
+
+<p><a href="/tracker/export.csv">Download all as CSV</a></p>
+
+<form method="get" action="/tracker" class="inline">
+  <label for="status-filter">Show</label>
+  <select id="status-filter" name="status" onchange="this.form.submit()">
+    <option value="">All</option>
+    {% for s in statuses %}<option value="{{ s }}"{% if s == chosen %} selected{% endif %}>{{ s | capitalize }}</option>{% endfor %}
+  </select>
+  <noscript><button type="submit">Filter</button></noscript>
+</form>
+
+{% if rows %}
+<table>
+  <thead><tr><th scope="col">Company</th><th scope="col">Role</th><th scope="col">Applied</th><th scope="col">Status and note</th></tr></thead>
+  <tbody>
+  {% for a in rows %}
+    <tr>
+      <td>{{ a.company }}</td>
+      <td>{{ a.role }}<br><span class="muted">{{ a.job_id }}</span></td>
+      <td>{{ a.applied_on.isoformat() if a.applied_on else "-" }}</td>
+      <td>
+        <form method="post" action="/tracker/{{ a.id }}">
+          <label for="status-{{ a.id }}" class="muted">Status</label>
+          <select id="status-{{ a.id }}" name="status">
+            {% for s in statuses %}<option value="{{ s }}"{% if s == a.status %} selected{% endif %}>{{ s | capitalize }}</option>{% endfor %}
+          </select>
+          <label for="notes-{{ a.id }}" class="muted">Note</label>
+          <input id="notes-{{ a.id }}" name="notes" type="text" value="{{ a.notes }}" maxlength="2000">
+          <label for="follow-{{ a.id }}" class="muted">Remind me on</label>
+          <input id="follow-{{ a.id }}" name="follow_up" type="text" value="{{ a.follow_up_on.isoformat() if a.follow_up_on else '' }}" placeholder="2026-11-20" inputmode="numeric">
+          <button type="submit">Save</button>
+        </form>
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="muted">{% if chosen %}No applications with this status.{% else %}Nothing here yet. Each run creates a draft entry.{% endif %}</p>
+{% endif %}
+
+{% if not chosen and all_rows | length > 1 %}
+<section class="card" aria-labelledby="compare-title">
+  <h2 id="compare-title">Compare two CVs</h2>
+  <form method="get" action="/tracker/compare">
+    <label for="cmp-a">First</label>
+    <select id="cmp-a" name="a">{% for a in all_rows %}<option value="{{ a.id }}">#{{ a.id }} {{ a.company }}, {{ a.role }}</option>{% endfor %}</select>
+    <label for="cmp-b">Second</label>
+    <select id="cmp-b" name="b">{% for a in all_rows %}<option value="{{ a.id }}">#{{ a.id }} {{ a.company }}, {{ a.role }}</option>{% endfor %}</select>
+    <label for="cmp-lang">Language (when a run has both)</label>
+    <select id="cmp-lang" name="lang"><option value="">Any</option><option value="de">German</option><option value="en">English</option></select>
+    <button type="submit">Compare</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}
