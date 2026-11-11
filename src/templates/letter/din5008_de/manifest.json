@@ -2,6 +2,7 @@
   "id": "din5008_de",
   "kind": "letter",
   "name": "Anschreiben (DIN 5008, DE)",
+  "description": "German business letter to DIN 5008 with fold marks and a fixed address window. German only.",
   "languages": ["de"],
   "page": {"size": "A4", "margin_mm": {"top": 20, "right": 20, "bottom": 20, "left": 25}},
   "font": {"family": "Source Sans 3", "size_pt": 11, "min_size_pt": 10},

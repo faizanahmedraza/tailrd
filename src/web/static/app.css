@@ -822,3 +822,12 @@ code { overflow-wrap: anywhere; }
   font-weight: 600;
 }
 .layout-zoom { position: relative; z-index: 2; align-self: flex-start; }
+
+/* Collapsed layout pickers */
+.layout-details { border: 1px solid var(--border); border-radius: 8px; padding: 0; margin: 8px 0; background: var(--surface); }
+.layout-details > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; cursor: pointer; font-weight: 400; list-style-position: inside; }
+.layout-details[open] > summary { border-bottom: 1px solid var(--border); }
+.layout-summary-title { color: var(--text-muted); }
+.layout-summary-hint { margin-left: auto; color: var(--primary); font-size: 0.8125rem; }
+.layout-details[open] .layout-summary-hint { display: none; }
+.layout-details .layout-grid { padding: 14px; margin: 0; }

@@ -2,6 +2,7 @@
   "id": "standard_en",
   "kind": "letter",
   "name": "Cover letter (EN)",
+  "description": "Classic English cover letter with sender, recipient and date blocks. English only.",
   "languages": ["en"],
   "page": {"size": "A4", "margin_mm": {"top": 20, "right": 20, "bottom": 20, "left": 25}},
   "font": {"family": "Source Sans 3", "size_pt": 11, "min_size_pt": 10},

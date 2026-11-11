@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8">
+<title>{{ letter.subject }}</title>
+<style>
+{{ font_css|safe }}
+@page { size: A4; margin: {{ manifest.page.margin_mm.top }}mm {{ manifest.page.margin_mm.right }}mm {{ manifest.page.margin_mm.bottom }}mm {{ manifest.page.margin_mm.left }}mm; }
+{{ css|safe }}
+body { font-size: {{ font_pt }}pt; }
+</style>
+</head>
+<body>
+{% set parts = [contact.name] %}
+{% if contact.address_lines %}{% set _ = parts.append(contact.address_lines | join(", ")) %}{% endif %}
+{% if contact.phone %}{% set _ = parts.append(contact.phone) %}{% endif %}
+{% if contact.email %}{% set _ = parts.append(contact.email) %}{% endif %}
+<header class="head">{{ parts | join("  ·  ") }}</header>
+
+<div class="placedate">{{ place_date }}</div>
+<div class="recipient">{% for line in recipient_lines %}<div>{{ line }}</div>{% endfor %}</div>
+
+<p class="subject">{{ letter.subject }}</p>
+<p>{{ letter.salutation }}</p>
+{% for p in letter.paragraphs %}<p class="body">{{ p }}</p>{% endfor %}
+<div class="closing">
+  <div>{{ letter.closing }}</div>
+  {% if assets.signature %}<img class="sig" src="{{ assets.signature }}" alt="">{% else %}<div class="sigspace"></div>{% endif %}
+  <div class="signame">{{ full_name }}</div>
+</div>
+{% if enclosures %}<p class="enclosures">{{ labels.enclosures }}: {{ enclosures | join(", ") }}</p>{% endif %}
+</body>
+</html>

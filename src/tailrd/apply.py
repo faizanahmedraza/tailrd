@@ -19,6 +19,7 @@ from tailrd.pipeline import (
     cv_layout_for,
     default_options,
     languages_of,
+    letter_layout_for,
 )
 from tailrd.profile.answers import AnswersLog
 from tailrd.profile.views import ALL_PERSONAL
@@ -68,6 +69,7 @@ def make_options(
     *,
     language: LanguageChoice = "auto",
     layout: str | None = None,
+    letter_layout: str | None = None,
     photo: bool | None = None,
     signature: bool | None = None,
     place: str | None = None,
@@ -92,6 +94,7 @@ def make_options(
         else DEFAULT_CV_LAYOUT[first]
     )
     layout_id = cv_layout_for(registry, chosen, first).manifest.id
+    letter_id = letter_layout_for(registry, first, letter_layout).manifest.id
     m = registry.get("cv", layout_id).manifest
     photo_default = (
         m.photo.supported
@@ -109,6 +112,7 @@ def make_options(
     return ApplicationOptions(
         language=lang_choice,
         layout=layout_id,
+        letter_layout=letter_id,
         include_photo=bool(use_photo and m.photo.supported),
         include_signature=bool(use_signature and m.signature.supported),
         place=base.place if place is None else place.strip()[:80],

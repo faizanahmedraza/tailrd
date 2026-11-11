@@ -35,6 +35,10 @@ def renderer():  # type: ignore[no-untyped-def]
 @pytest.mark.parametrize(("layout_id", "lang", "unit", "cv", "jd_file"), [
     ("din5008_de", "de", SENTENCE, "cv_de.txt", "jd_de.txt"),
     ("standard_en", "en", SENTENCE_EN, "cv_en.txt", "jd_en.txt"),
+    ("modern_letter", "de", SENTENCE, "cv_de.txt", "jd_de.txt"),
+    ("modern_letter", "en", SENTENCE_EN, "cv_en.txt", "jd_en.txt"),
+    ("minimal_letter", "de", SENTENCE, "cv_de.txt", "jd_de.txt"),
+    ("minimal_letter", "en", SENTENCE_EN, "cv_en.txt", "jd_en.txt"),
 ])  # fmt: skip
 def test_a_350_word_letter_fits_one_page(renderer, layout_id, lang, unit, cv, jd_file) -> None:  # type: ignore[no-untyped-def]
     profile = parse_with_rules((ROOT / "tests/fixtures" / cv).read_text(encoding="utf-8"))

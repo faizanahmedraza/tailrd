@@ -9,8 +9,9 @@ from tailrd.render.preview import layout_preview_png
 
 registry = TemplateRegistry()
 folder = Path(sys.argv[1])
-for manifest in registry.list("cv"):
-    for lang in ("de", "en"):
-        start = time.time()
-        png = layout_preview_png(registry, manifest.id, lang, folder)  # type: ignore[arg-type]
-        print(manifest.id, lang, f"{len(png) // 1024} KB", f"{time.time() - start:.1f}s")
+for kind in ("cv", "letter"):
+    for manifest in registry.list(kind):  # type: ignore[arg-type]
+        for lang in manifest.languages:
+            start = time.time()
+            png = layout_preview_png(registry, manifest.id, lang, folder, kind)  # type: ignore[arg-type]
+            print(kind, manifest.id, lang, f"{len(png) // 1024} KB", f"{time.time() - start:.1f}s")

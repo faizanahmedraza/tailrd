@@ -1,17 +1,25 @@
-{% macro layout_picker(layouts, selected, lang, field="layout") %}
-{# Cards with a real preview of each layout, filled with made-up sample data. The selected card is highlighted. #}
-<div class="layout-grid" role="radiogroup" aria-label="CV layout">
-  {% for m in layouts %}
-  <label class="layout-card">
-    <input type="radio" name="{{ field }}" value="{{ m.id }}"{% if selected == m.id %} checked{% endif %}{% if m.ats_safe %} data-ats-safe="1"{% endif %}>
-    <span class="layout-thumb">
-      <img src="/layouts/{{ m.id }}/preview.png?lang={{ lang }}" alt="Sample of the {{ m.name }} layout" loading="lazy" width="210" height="297" onerror="this.closest('.layout-thumb').classList.add('layout-thumb-missing')">
-      <span class="layout-missing-text" aria-hidden="true">No preview</span>
-    </span>
-    <span class="layout-name">{{ m.name }}{% if m.ats_safe %} <span class="badge badge-success">ATS-safe</span>{% endif %}</span>
-    <span class="layout-note">{{ m.description }}</span>
-    <a class="layout-zoom" href="/layouts/{{ m.id }}/preview.png?lang={{ lang }}" target="_blank" rel="noopener">Enlarge sample</a>
-  </label>
-  {% endfor %}
-</div>
+{% macro layout_picker(layouts, selected, lang, field="layout", title="CV layout", base="/layouts", empty_label="Automatic") %}
+{# Collapsed by default. The summary names the current choice; the cards show a sample of each layout. #}
+{% set current = layouts | selectattr("id", "equalto", selected) | list %}
+<details class="layout-details">
+  <summary>
+    <span class="layout-summary-title">{{ title }}:</span>
+    <strong class="layout-current" data-empty="{{ empty_label }}">{{ current[0].name if current else empty_label }}</strong>
+    <span class="layout-summary-hint">Show layouts</span>
+  </summary>
+  <div class="layout-grid" role="radiogroup" aria-label="{{ title }}">
+    {% for m in layouts %}
+    <label class="layout-card">
+      <input type="radio" name="{{ field }}" value="{{ m.id }}"{% if selected == m.id %} checked{% endif %}{% if m.ats_safe %} data-ats-safe="1"{% endif %}>
+      <span class="layout-thumb">
+        <img src="{{ base }}/{{ m.id }}/preview.png?lang={{ lang }}" alt="Sample of the {{ m.name }} layout" loading="lazy" width="210" height="297" onerror="this.closest('.layout-thumb').classList.add('layout-thumb-missing')">
+        <span class="layout-missing-text" aria-hidden="true">No preview</span>
+      </span>
+      <span class="layout-name">{{ m.name }}{% if m.ats_safe %} <span class="badge badge-success">ATS-safe</span>{% endif %}{% if m.languages | length == 1 %} <span class="badge badge-muted">{{ m.languages[0] | upper }} only</span>{% endif %}</span>
+      <span class="layout-note">{{ m.description }}</span>
+      <a class="layout-zoom" href="{{ base }}/{{ m.id }}/preview.png?lang={{ lang }}" target="_blank" rel="noopener">Enlarge sample</a>
+    </label>
+    {% endfor %}
+  </div>
+</details>
 {% endmacro %}

@@ -1,0 +1,17 @@
+{
+  "id": "minimal_letter",
+  "kind": "letter",
+  "name": "Minimal letter",
+  "description": "Quiet and spacious: a single contact line on top, generous line spacing. German and English.",
+  "languages": ["de", "en"],
+  "page": {"size": "A4", "margin_mm": {"top": 22, "right": 26, "bottom": 20, "left": 26}},
+  "font": {"family": "Source Sans 3", "size_pt": 11, "min_size_pt": 10},
+  "photo": {"supported": false, "default": false, "size_mm": [35, 45], "position": ""},
+  "signature": {"supported": true, "default": true, "size_mm": [45, 15], "position": "end"},
+  "images_allowed": ["signature"],
+  "ats_safe": false,
+  "sections": ["sender", "recipient", "place_date", "subject", "salutation", "body", "closing", "signature", "enclosures"],
+  "personal_fields_allowed": [],
+  "max_pages": 1,
+  "fold_marks": false
+}

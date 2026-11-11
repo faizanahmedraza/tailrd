@@ -1,0 +1,5 @@
+Die Isarwerk Software GmbH entwickelt Software für Speditionen und Lagerbetriebe, und die Stelle als Backend-Entwickler passt zu meiner Arbeit an der Sendungsverfolgung der letzten fünf Jahre.
+
+Bei der Rheinwerk Logistik GmbH entwickle ich REST-Schnittstellen mit Python und FastAPI. Durch eine neue Indexierung habe ich die Antwortzeit einer Kernabfrage von 1,8 s auf 0,4 s gesenkt und automatisierte Tests mit pytest und GitLab CI eingeführt.
+
+Ich freue mich darauf, in einem Gespräch zu erläutern, wie ich Ihr Team unterstützen kann.

@@ -85,6 +85,8 @@ async def settings_page(request: Request) -> Response:
         "chosen_font": s.doc_font,
         "chosen_spacing": s.doc_line_spacing,
         "chosen_layout": s.default_layout or "auto",
+        "letter_layouts": request.app.state.registry.list("letter"),
+        "chosen_letter_layout": s.default_letter_layout or "auto",
         "data_dir": str(s.data_dir),
         "output_dir": str(s.output_dir),
     }
@@ -103,6 +105,7 @@ async def settings_save(
     doc_font: str = Form("Source Sans 3"),
     doc_line_spacing: str = Form("1.3"),
     default_layout: str = Form("auto"),
+    default_letter_layout: str = Form("auto"),
 ) -> Response:
     try:
         if provider not in PROVIDERS:
@@ -123,6 +126,12 @@ async def settings_save(
         )
 
         chosen_provider = provider
+        valid_letters = {"auto", *(m.id for m in request.app.state.registry.list("letter"))}
+        chosen_letter = (
+            default_letter_layout.strip()
+            if default_letter_layout.strip() in valid_letters
+            else "auto"
+        )
         key_updates: dict[str, str] = {}
         g_key = gemini_api_key.strip()
         o_key = openai_api_key.strip()
@@ -152,6 +161,7 @@ async def settings_save(
             "TAILRD_DOC_FONT": chosen_font,
             "TAILRD_DOC_LINE_SPACING": str(chosen_spacing),
             "TAILRD_DEFAULT_LAYOUT": chosen_layout,
+            "TAILRD_DEFAULT_LETTER_LAYOUT": chosen_letter,
             **key_updates,
         }
         update_env_file(request.app.state.env_path, env_updates)
@@ -163,6 +173,7 @@ async def settings_save(
         s.doc_font = chosen_font
         s.doc_line_spacing = chosen_spacing
         s.default_layout = chosen_layout
+        s.default_letter_layout = chosen_letter
         if g_key:
             s.gemini_api_key = SecretStr(g_key)
         if o_key:

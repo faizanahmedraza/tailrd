@@ -1,0 +1,5 @@
+Northwind Analytics helps retailers understand what their customers buy and why, and the Senior Data Analyst role puts that work in front of grocery clients. That is close to what I have done for the last four years at BrightMart.
+
+At BrightMart I built weekly sales dashboards in Power BI that 12 store managers use every week. Using SQL and Python scripts, I cut report preparation from 6 hours to 1 hour, so the team could spend that time answering questions from the stores.
+
+I would be glad to talk about how this experience can help your team.

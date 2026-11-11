@@ -9,6 +9,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Resp
 
 from tailrd.api.routes_jobs import job_error, job_sessions, llm_for, render_job_page
 from tailrd.apply import build_preview, collect_answers, make_options
+from tailrd.config import Settings
 from tailrd.errors import ProfileValidationError, TailrdError
 from tailrd.models.analysis import Analysis
 from tailrd.pipeline import assets_for, run_application
@@ -33,6 +34,11 @@ PERSONAL_LABELS: dict[str, str] = {
 def _registry(request: Request) -> TemplateRegistry:
     registry: TemplateRegistry = request.app.state.registry
     return registry
+
+
+def _default_letter(settings: Settings) -> str | None:
+    chosen = settings.default_letter_layout
+    return chosen if chosen and chosen != "auto" else None
 
 
 def _parse_date(text: str, fallback: date) -> date:
@@ -65,6 +71,7 @@ def _options_context(
         assets,
         date.today(),
         layout=default_lay,
+        letter_layout=_default_letter(settings),
         font_family=settings.doc_font,
         line_spacing=settings.doc_line_spacing,
     )
@@ -76,6 +83,7 @@ def _options_context(
         "jd": session.jd,
         "options": options,
         "layouts": layouts,
+        "letter_layouts": registry.list("letter"),
         "doc_fonts": DOC_FONT_CHOICES,
         "line_spacings": LINE_SPACING_CHOICES,
         "default_layout": settings.default_layout or "auto",
@@ -106,6 +114,7 @@ def generate(
     sid: str,
     language: str = Form("auto"),
     layout: str = Form(""),
+    letter_layout: str = Form(""),
     font_family: str = Form(""),
     line_spacing: str = Form(""),
     photo: str = Form(""),
@@ -147,6 +156,7 @@ def generate(
             profile, session.jd, registry, assets, today,
             language=language,  # type: ignore[arg-type]
             layout=chosen_layout,
+            letter_layout=letter_layout or _default_letter(settings),
             photo=bool(photo), signature=bool(signature), place=place,
             on_date=_parse_date(on_date, today),
             personal={p for p in personal if p in PERSONAL_LABELS},  # type: ignore[misc]

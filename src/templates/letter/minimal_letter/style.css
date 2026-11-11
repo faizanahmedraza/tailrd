@@ -1,0 +1,10 @@
+body { font-family: 'Source Sans 3', Arial, sans-serif; color: #1a1a1a; line-height: 1.4; margin: 0; }
+.head { text-align: center; font-size: 9pt; letter-spacing: 0.04em; color: #444444; padding-bottom: 3mm; margin-bottom: 12mm; border-bottom: 0.4pt solid #999999; overflow-wrap: anywhere; }
+.placedate { text-align: right; color: #444444; margin-bottom: 8mm; }
+.recipient { margin-bottom: 12mm; }
+p { margin: 0 0 7pt; }
+.subject { font-weight: 600; margin-bottom: 10pt; }
+.closing { margin-top: 10pt; break-inside: avoid; }
+.sig { display: block; width: 45mm; height: 15mm; object-fit: contain; margin: 2mm 0 0.5mm; }
+.sigspace { height: 10mm; }
+.enclosures { margin-top: 10pt; font-size: 9.5pt; color: #444444; }

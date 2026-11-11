@@ -436,3 +436,58 @@ def test_full_run_with_ollama_needs_no_internet(
     assert attempts == [] and res.warnings == []
     assert (s.output_dir / "CV_Alex_Morgan.pdf").is_file()
     assert res.runs[0].letter.source == "llm" and res.runs[0].cv.source == "llm"
+
+
+def test_letter_layout_choice_and_fallback(tmp_path: Path) -> None:
+    from tailrd.pipeline import letter_layout_for
+
+    assert letter_layout_for(REGISTRY, "en").manifest.id == "standard_en"
+    assert letter_layout_for(REGISTRY, "de").manifest.id == "din5008_de"
+    assert letter_layout_for(REGISTRY, "en", "modern_letter").manifest.id == "modern_letter"
+    assert letter_layout_for(REGISTRY, "de", "minimal_letter").manifest.id == "minimal_letter"
+    assert (
+        letter_layout_for(REGISTRY, "en", "din5008_de").manifest.id == "standard_en"
+    )  # German only
+    assert letter_layout_for(REGISTRY, "de", "standard_en").manifest.id == "din5008_de"
+    assert letter_layout_for(REGISTRY, "en", "nope").manifest.id == "standard_en"
+
+
+def test_run_uses_the_chosen_letter_layout_per_language(tmp_path: Path) -> None:
+    s = settings_for(tmp_path)
+    profile, _ = save_profile(s, "cv_de.txt")
+    res = run_application(
+        s, profile, jd("jd_de.txt"), options(language="both", layout="lebenslauf_de", letter_layout="din5008_de"),
+        None, now=lambda: CLOCK,
+    )  # fmt: skip
+    assert [r.letter_layout for r in res.runs] == ["din5008_de", "standard_en"]  # EN falls back
+    res = run_application(
+        s, profile, jd("jd_de.txt"), options(language="both", layout="lebenslauf_de", letter_layout="modern_letter"),
+        None, now=lambda: CLOCK,
+    )  # fmt: skip
+    assert [r.letter_layout for r in res.runs] == ["modern_letter", "modern_letter"]
+    for name in ("CoverLetter_Lena_Schneider_DE.pdf", "CoverLetter_Lena_Schneider_EN.pdf"):
+        report = analyse_pdf((s.output_dir / name).read_bytes())
+        assert report.pages == 1 and "Lena Schneider" in report.text
+
+
+def test_make_options_resolves_the_letter_layout(tmp_path: Path) -> None:
+    from tailrd.apply import make_options
+    from tailrd.render.context import Assets
+
+    s = settings_for(tmp_path)
+    profile, _ = save_profile(s, "cv_en.txt", with_assets=False)
+    base = make_options(profile, jd("jd_en.txt"), REGISTRY, Assets(), date(2026, 11, 7))
+    assert base.letter_layout == "standard_en"
+    chosen = make_options(
+        profile,
+        jd("jd_en.txt"),
+        REGISTRY,
+        Assets(),
+        date(2026, 11, 7),
+        letter_layout="minimal_letter",
+    )
+    assert chosen.letter_layout == "minimal_letter"
+    odd = make_options(
+        profile, jd("jd_en.txt"), REGISTRY, Assets(), date(2026, 11, 7), letter_layout="x"
+    )
+    assert odd.letter_layout == "standard_en"

@@ -76,9 +76,11 @@
 
   <fieldset class="card" style="margin-top:16px">
     <legend><strong>Default layout, typeface &amp; line spacing</strong></legend>
-    <p class="hint" style="margin-top:0">Pick the CV layout used by default for new applications. Leave all unselected to let Tailrd choose by language.</p>
-    {{ layout_picker(layouts, chosen_layout, "en", field="default_layout") }}
+    <p class="hint" style="margin-top:0">Pick the layouts used by default for new applications (CV and cover letter). Leave all unselected to let Tailrd choose by language.</p>
+    {{ layout_picker(layouts, chosen_layout, "en", field="default_layout", title="CV layout") }}
     <p class="hint"><button type="button" class="sm" data-clear-radios="default_layout">Clear choice</button></p>
+    {{ layout_picker(letter_layouts, chosen_letter_layout, "en", field="default_letter_layout", title="Cover letter layout", base="/layouts/letter") }}
+    <p class="hint"><button type="button" class="sm" data-clear-radios="default_letter_layout">Clear choice</button></p>
     <div class="two-col" style="margin-top:10px">
       <div>
         <label for="doc_font" style="margin-top:0">Document Font Style (embedded in PDF)</label>

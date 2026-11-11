@@ -60,7 +60,12 @@ def cv_layout_for(registry: TemplateRegistry, chosen: str, lang: Lang) -> Layout
     return registry.get("cv", pick)
 
 
-def letter_layout_for(registry: TemplateRegistry, lang: Lang) -> Layout:
+def letter_layout_for(registry: TemplateRegistry, lang: Lang, chosen: str | None = None) -> Layout:
+    """The chosen letter layout if it supports the language, otherwise the standard one."""
+    if chosen and ("letter", chosen) in registry.layouts:
+        layout = registry.get("letter", chosen)
+        if lang in layout.manifest.languages:
+            return layout
     return registry.get("letter", DEFAULT_LETTER_LAYOUT[lang])
 
 
@@ -160,7 +165,7 @@ def run_application(
         for lang in languages_of(options.language):
             tag = f" ({lang.upper()})" if options.language == "both" else ""
             cv_layout = cv_layout_for(registry, options.layout, lang)
-            letter_layout = letter_layout_for(registry, lang)
+            letter_layout = letter_layout_for(registry, lang, options.letter_layout)
             lang_options = options.model_copy(update={"language": lang})
 
             progress(f"Writing CV{tag}")

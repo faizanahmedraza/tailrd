@@ -71,6 +71,7 @@ class Settings(BaseSettings):
     doc_font: str = Field("Source Sans 3", validation_alias="TAILRD_DOC_FONT")
     doc_line_spacing: float = Field(1.3, validation_alias="TAILRD_DOC_LINE_SPACING")
     default_layout: str = Field("auto", validation_alias="TAILRD_DEFAULT_LAYOUT")
+    default_letter_layout: str = Field("auto", validation_alias="TAILRD_DEFAULT_LETTER_LAYOUT")
 
     max_cv_upload_bytes: int = 10 * 1024 * 1024
     max_photo_upload_bytes: int = 5 * 1024 * 1024

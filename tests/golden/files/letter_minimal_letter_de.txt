@@ -1,0 +1,16 @@
+Lena Schneider · Lindenstraße 12, 80331 München · +49 151 2345678 · lena.schneider@example.de
+München, 07.11.2026
+Isarwerk Software GmbH
+Frau Katharina Brandt
+Bewerbung als Backend-Entwickler (m/w/d) Logistiksoftware (Kennziffer IW-2026-118)
+Sehr geehrte Frau Brandt,
+Ihre Ausschreibung für die Position Backend-Entwickler Logistiksoftware bei Isarwerk Software
+GmbH nennt unter anderem Python, PostgreSQL, FastAPI.
+Aus meiner Arbeit als Softwareentwicklerin bei Rheinwerk Logistik GmbH: Entwicklung von REST-
+Schnittstellen mit Python und FastAPI für die Sendungsverfolgung.
+Aus meiner Arbeit als Werkstudentin bei Alpenbyte Software: Pflege eines internen
+Verwaltungswerkzeugs in Java.
+Ich erläutere Ihnen gern in einem Gespräch, wie diese Erfahrung zu Ihrem Team passt.
+Mit freundlichen Grüßen
+Lena Schneider
+Anlagen: Lebenslauf, Zeugnisse

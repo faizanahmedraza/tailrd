@@ -16,6 +16,7 @@ PersonalField = Literal["birth_date", "birth_place", "nationality", "marital_sta
 class ApplicationOptions(TailrdModel):
     language: Literal["de", "en", "both"]
     layout: str
+    letter_layout: str | None = None  # None: the standard letter layout of each language
     include_photo: bool
     include_signature: bool
     letter_signature: bool | None = None  # None follows include_signature

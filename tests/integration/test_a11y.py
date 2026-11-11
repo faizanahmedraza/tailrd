@@ -145,23 +145,35 @@ def test_pages_fit_the_screen_without_sideways_scrolling(base_url: str, width: i
     assert not overflowing, "\n".join(overflowing)
 
 
-def test_layout_pictures_load_on_the_settings_page(base_url: str) -> None:
+def test_layout_pickers_are_collapsed_and_show_samples_when_opened(base_url: str) -> None:
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
         page = browser.new_page(viewport={"width": 1100, "height": 900})
         page.goto(base_url + "/settings")
-        images = page.locator(".layout-thumb img")
-        assert images.count() == 8
-        for i in range(images.count()):
-            images.nth(i).scroll_into_view_if_needed()
+        pickers = page.locator("details.layout-details")
+        assert pickers.count() == 2  # CV and cover letter
+        assert page.locator("details.layout-details[open]").count() == 0  # collapsed by default
+        assert page.locator(".layout-thumb img").count() == 12  # 8 CV + 4 cover letter layouts
+        assert "Automatic" in pickers.nth(0).locator(".layout-current").inner_text()
+
+        pickers.nth(0).locator("summary").click()
         page.wait_for_function(
-            "Array.from(document.querySelectorAll('.layout-thumb img')).every(i => i.complete && i.naturalWidth > 0)",
-            timeout=60000,
+            "Array.from(document.querySelectorAll('details.layout-details')[0].querySelectorAll('img'))"
+            ".every(i => i.complete && i.naturalWidth > 0)",
+            timeout=90000,
         )
-        assert page.locator(".layout-card input:checked").count() == 0  # nothing chosen: automatic
-        page.locator(".layout-card").nth(1).click()
-        assert page.locator(".layout-card input:checked").count() == 1
-        assert page.locator(".layout-card:has(input:checked)").count() == 1
-        page.get_by_role("button", name="Clear choice").click()
-        assert page.locator(".layout-card input:checked").count() == 0
+        cards = pickers.nth(0).locator(".layout-card")
+        assert cards.count() == 8 and page.locator(".layout-card input:checked").count() == 0
+        cards.nth(1).click()
+        assert page.locator("details.layout-details").nth(0).locator("input:checked").count() == 1
+        name = (
+            cards.nth(1).locator(".layout-name").evaluate("e => e.childNodes[0].textContent.trim()")
+        )
+        assert name in pickers.nth(0).locator(".layout-current").inner_text()  # summary follows
+        page.get_by_role("button", name="Clear choice").first.click()
+        assert pickers.nth(0).locator("input:checked").count() == 0
+        assert "Automatic" in pickers.nth(0).locator(".layout-current").inner_text()
+
+        pickers.nth(1).locator("summary").click()
+        assert pickers.nth(1).locator(".layout-card").count() == 4
         browser.close()

@@ -4,6 +4,17 @@
   const tokenMeta = document.querySelector('meta[name="tailrd-token"]');
   const token = tokenMeta ? tokenMeta.content : "";
 
+  // The collapsed picker names the current choice.
+  document.addEventListener("change", (ev) => {
+    const radio = ev.target;
+    if (!(radio instanceof HTMLInputElement) || radio.type !== "radio") return;
+    const details = radio.closest(".layout-details");
+    const card = radio.closest(".layout-card");
+    const current = details && details.querySelector(".layout-current");
+    const name = card && card.querySelector(".layout-name");
+    if (current && name) current.textContent = name.childNodes[0].textContent.trim();
+  });
+
   // ATS-safe layouts never contain images, so untick photo and signature when one is chosen.
   document.addEventListener("change", (ev) => {
     const radio = ev.target;
@@ -175,6 +186,9 @@
       document.querySelectorAll('input[type=radio]').forEach((r) => {
         if (r instanceof HTMLInputElement && r.name === name) r.checked = false;
       });
+      const group = document.querySelector('.layout-details:has(input[name="' + name + '"])');
+      const label = group ? group.querySelector(".layout-current") : null;
+      if (label) label.textContent = label.dataset.empty || "";
       return;
     }
 

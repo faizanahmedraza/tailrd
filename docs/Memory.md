@@ -10,6 +10,8 @@ Update after every work session. Newest entries on top within each section.
 
 ## Completed tasks
 
+- 2026-11-11: Cover letter layout choice: four letter layouts (`din5008_de`, `standard_en`, new `modern_letter` and `minimal_letter`), `ApplicationOptions.letter_layout` (falls back to the language standard when a layout does not support the letter language), default in Settings (`TAILRD_DEFAULT_LETTER_LAYOUT`), `--letter-layout` in `tailrd apply`, previews at `/layouts/letter/<id>/preview.png`. Layout pickers are collapsed by default and the summary names the current choice (images load only when opened).
+
 - 2026-11-11: Several profiles (`profile/registry.py`, `data/profiles.json`; the first profile keeps `data/profile` so nothing migrates; `Settings.profile_dir` follows the active one; UI card under Profile and CLI `profile list/use/new/remove`). Layout cards have no radio dot (whole card is the control, the selected one is highlighted); Settings has no Auto card, a short hint and a Clear choice button. Three new layouts as folders only: `executive_banner`, `dark_sidebar`, `minimal_centered`. Settings moved to the header, Demo & Guide to the footer, footer made smaller.
 
 - 2026-11-11: Responsive and navigation pass. Layouts are chosen from picture cards (sample CV rendered from made-up data by `render/preview.py`, served at `/layouts/<id>/preview.png?lang=`, cached under `data/cache/layout-previews`; each manifest has a `description`). The Profile page always shows a Photo and signature card with direct JPEG/PNG/WebP upload. Theme picker moved from the header to Settings; the footer links only to Settings. CSS now avoids sideways scrolling at 320 px (browser test at 320, 375 and 768 px).

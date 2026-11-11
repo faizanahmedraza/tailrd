@@ -28,7 +28,9 @@
     <fieldset class="card" style="margin:0">
       <legend><strong>CV layout &amp; typography</strong></legend>
       <p class="hint" style="margin-top:0">Pick the look of your CV. Each picture is a sample filled with made-up data. Use ATS-Safe for strict online portals or when the job says no photo.</p>
-      {{ layout_picker(layouts, options.layout, jd.language) }}
+      {{ layout_picker(layouts, options.layout, jd.language, title="CV layout") }}
+      {{ layout_picker(letter_layouts, options.letter_layout, jd.language, field="letter_layout", title="Cover letter layout", base="/layouts/letter") }}
+      <p class="hint">A letter layout that does not support the letter's language is replaced by the standard one for that language.</p>
 
       {% if doc_fonts is defined %}
       <label for="font_family">Document Font Style</label>

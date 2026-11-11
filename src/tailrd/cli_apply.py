@@ -165,6 +165,9 @@ def apply(
     yes: bool = typer.Option(False, "--yes", "-y", help="Do not ask for confirmation."),
     lang: str = typer.Option("auto", "--lang", help="auto (same as the job), de, en or both."),
     layout: str | None = typer.Option(None, "--layout", help="CV layout id."),
+    letter_layout: str | None = typer.Option(
+        None, "--letter-layout", help="Cover letter layout id."
+    ),
     photo: bool | None = typer.Option(None, "--photo/--no-photo", help="Put your photo on the CV."),
     signature: bool | None = typer.Option(None, "--signature/--no-signature"),
     place: str | None = typer.Option(None, "--place", help="Place for the date line."),
@@ -202,7 +205,7 @@ def apply(
     def build(personal_fields: set[PersonalField]) -> ApplicationOptions:
         return make_options(
             profile, jd, registry, assets, today,
-            language=choice, layout=layout, photo=photo, signature=signature, place=place,
+            language=choice, layout=layout, letter_layout=letter_layout, photo=photo, signature=signature, place=place,
             on_date=chosen_date, personal=personal_fields, interests=interests, docx=docx,
             attachments=attach, start_date=start_date,
         )  # fmt: skip
@@ -214,7 +217,7 @@ def apply(
     options = build(consented)
 
     typer.echo(
-        f"\nLanguage: {options.language}  Layout: {options.layout}  "
+        f"\nLanguage: {options.language}  Layout: {options.layout}  Letter: {options.letter_layout}  "
         f"Photo: {'yes' if options.include_photo else 'no'}  "
         f"Signature: {'yes' if options.include_signature else 'no'}  "
         f"Date line: {options.place}, {options.date.isoformat()}"

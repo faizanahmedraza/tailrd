@@ -55,7 +55,7 @@ def test_theme_lives_on_the_settings_page(client: TestClient) -> None:
 def test_settings_offers_layouts_as_pictures(client: TestClient) -> None:
     page = client.get("/settings").text
     assert page.count('name="default_layout"') == len(LAYOUTS)
-    assert "Automatic" not in page and "data-clear-radios" in page
+    assert "data-clear-radios" in page and "Automatic card" not in page
     for layout in LAYOUTS:
         assert f"/layouts/{layout}/preview.png" in page
     assert "Sample of the ATS-Safe layout" in page and "Enlarge sample" in page
@@ -100,10 +100,33 @@ def test_layout_preview_images(client: TestClient, tmp_path: Path) -> None:
     assert r.content.startswith(b"\x89PNG")
     width, height = Image.open(io.BytesIO(r.content)).size
     assert width > 400 and height > width  # portrait page
-    cached = list((tmp_path / "data" / "cache" / "layout-previews").glob("ats_safe-de-*.png"))
+    cached = list((tmp_path / "data" / "cache" / "layout-previews").glob("cv-ats_safe-de-*.png"))
     assert len(cached) == 1
     again = client.get("/layouts/ats_safe/preview.png", params={"lang": "de"})
     assert again.content == r.content
     assert client.get("/layouts/nope/preview.png").status_code == 404
     assert client.get("/layouts/ats_safe/preview.png", params={"lang": "fr"}).status_code == 404
     assert client.get("/layouts/..%2F..%2Fetc/preview.png").status_code == 404
+
+
+def test_letter_layout_previews(client: TestClient) -> None:
+    for layout in ("din5008_de", "modern_letter", "minimal_letter", "standard_en"):
+        r = client.get(f"/layouts/letter/{layout}/preview.png", params={"lang": "de"})
+        assert r.status_code == 200 and r.content.startswith(b"\x89PNG"), layout
+    assert client.get("/layouts/letter/ats_safe/preview.png").status_code == 404  # a CV layout
+    assert client.get("/layouts/modern_letter/preview.png").status_code == 404  # a letter layout
+
+
+def test_settings_has_a_collapsed_letter_picker(client: TestClient) -> None:
+    page = client.get("/settings").text
+    assert page.count('name="default_letter_layout"') == 4
+    assert (
+        page.count('<details class="layout-details"') == 2
+        and '<details class="layout-details" open' not in page
+    )
+    assert "DE only" in page and "EN only" in page
+    saved = client.post(
+        "/settings", data={"provider": "ollama", "default_letter_layout": "modern_letter"}
+    )
+    assert saved.status_code == 200
+    assert 'value="modern_letter" checked' in client.get("/settings").text

@@ -293,3 +293,29 @@ def test_unsupported_claims_stop_the_run_with_a_plain_message(client: TestClient
     assert "could not be backed by your facts" in r.text and "250" in r.text
     assert f'href="/jobs/{sid}/options"' in r.text  # a way back to try again
     assert not list((Path(client.app.state.settings.output_dir)).glob("*.pdf"))  # type: ignore[attr-defined]
+
+
+def test_options_offer_collapsed_cv_and_letter_pickers_and_use_the_choice(
+    client: TestClient, tmp_path: Path
+) -> None:
+    sid = start(client)
+    page = client.get(f"/jobs/{sid}/options").text
+    assert page.count('<details class="layout-details"') == 2 and 'layout-details" open' not in page
+    assert page.count('name="layout"') == 8 and page.count('name="letter_layout"') == 4
+    assert "Cover letter layout:" in page and "/layouts/letter/modern_letter/preview.png" in page
+    assert 'value="din5008_de" checked' in page  # German job: the standard German letter
+
+    r = client.post(
+        f"/jobs/{sid}/generate",
+        data={
+            "language": "de",
+            "layout": "",
+            "letter_layout": "minimal_letter",
+            "date": "2026-11-07",
+        },
+    )
+    assert r.status_code == 200, r.text[:300]
+    from tailrd.render.pdf import analyse_pdf
+
+    letter = analyse_pdf((tmp_path / "out" / "CoverLetter_Lena_Schneider.pdf").read_bytes())
+    assert letter.pages == 1 and "·" in letter.text  # the minimal letter's one-line sender header

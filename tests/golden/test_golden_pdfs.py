@@ -52,7 +52,10 @@ CV_CASES = [
     )
     for lang in ("de", "en")
 ]
-LETTER_CASES = [("din5008_de", "de"), ("standard_en", "en")]
+LETTER_CASES = [
+    ("din5008_de", "de"), ("standard_en", "en"),
+    ("modern_letter", "de"), ("modern_letter", "en"), ("minimal_letter", "de"), ("minimal_letter", "en"),
+]  # fmt: skip
 ANCHORS = {
     "de": ["Lena", "Profil", "Berufserfahrung", "München,", "Bewerbung", "Sehr"],
     "en": ["Alex", "Summary", "Experience", "Munich,", "Application", "Dear"],
