@@ -43,9 +43,9 @@ def base_url(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
-    server = uvicorn.Server(
-        uvicorn.Config(create_app(settings), host="127.0.0.1", port=port, log_level="error")
-    )
+    app = create_app(settings)
+    app.state.env_path = tmp / ".env"
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="error"))
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
     for _ in range(100):
@@ -101,4 +101,24 @@ def test_error_message_appears_under_the_header_closes_and_fades(base_url: str) 
         page.locator("#toast-tray .toast-close").click()
         page.clock.run_for(600)
         assert page.locator("#toast-tray .toast").count() == 0  # closed by hand
+        browser.close()
+
+
+def test_saving_settings_works_even_if_a_field_is_named_action(base_url: str) -> None:
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        page = browser.new_page()
+        errors: list[str] = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        page.goto(base_url + "/settings")
+        # A control named "action" shadows form.action in the DOM; the script must not trip on it.
+        page.evaluate(
+            "document.querySelector('form[action=\"/settings\"]').insertAdjacentHTML("
+            '\'beforeend\', \'<input type="hidden" name="action" value="x">\')'
+        )
+        page.get_by_role("button", name="Save settings").click()
+        page.wait_for_selector("#toast-tray .toast-info")
+        assert page.url.endswith("/settings") and errors == []
+        assert "Saved" in page.locator("#toast-tray .toast-info").inner_text()
+        assert page.get_by_role("button", name="Save settings").is_enabled()
         browser.close()

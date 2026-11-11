@@ -257,9 +257,11 @@
   // Form submission with session token and live step progress
   document.addEventListener("submit", async (ev) => {
     const form = ev.target;
-    if (!(form instanceof HTMLFormElement) || form.method.toLowerCase() !== "post") return;
+    if (!(form instanceof HTMLFormElement) || (form.getAttribute("method") || "get").toLowerCase() !== "post") return;
     ev.preventDefault();
     if (form.dataset.confirm && !window.confirm(form.dataset.confirm)) return;
+    // A field named "action" would shadow form.action, so read the attribute.
+    const formUrl = new URL(form.getAttribute("action") || window.location.href, window.location.href).href;
     const button = ev.submitter || form.querySelector("[type=submit]");
     // Capture FormData BEFORE disabling the submitter button so its name/value (e.g. action=confirm) is included!
     const formData = new FormData(form, ev.submitter || undefined);
@@ -290,7 +292,7 @@
     row.appendChild(spinner);
     row.appendChild(title);
     note.appendChild(row);
-    if (form.action.endsWith("/generate")) {
+    if (formUrl.endsWith("/generate")) {
       const steps = [
         "1. Preparing allow-listed profile facts & confirmed answers...",
         "2. Tailoring CV and cover letter to job requirements...",
@@ -319,7 +321,7 @@
     const abortTimer = window.setTimeout(() => controller.abort(), 300000);
     try {
       const activeToken = document.querySelector('meta[name="tailrd-token"]')?.content || token;
-      let res = await fetch(form.action, {
+      let res = await fetch(formUrl, {
         method: "POST",
         body: formData,
         headers: { "x-tailrd-token": activeToken },
@@ -333,7 +335,7 @@
         const freshToken = homeDoc.querySelector('meta[name="tailrd-token"]')?.content || "";
         if (freshToken) {
           if (tokenMeta) tokenMeta.content = freshToken;
-          res = await fetch(form.action, {
+          res = await fetch(formUrl, {
             method: "POST",
             body: formData,
             headers: { "x-tailrd-token": freshToken },
