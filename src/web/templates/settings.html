@@ -4,41 +4,152 @@
 <h1>Settings</h1>
 {% if flash %}<p class="notice" role="status">{{ flash }}</p>{% endif %}
 
-<form method="post" action="/settings">
-  <fieldset class="card">
-    <legend><strong>AI model</strong></legend>
-    <label for="provider">Provider</label>
-    <select id="provider" name="provider">
-      {% for p in providers %}<option value="{{ p }}"{% if p == chosen %} selected{% endif %}>{{ p }}{% if p in ("ollama", "fake") %} (stays on this computer){% endif %}</option>{% endfor %}
-    </select>
-    <label for="write_model">Model for writing (empty: {{ default_write }})</label>
-    <input id="write_model" name="write_model" type="text" value="{{ write_model }}" maxlength="100" list="installed-models">
-    <label for="extract_model">Model for reading jobs (empty: {{ default_extract }})</label>
-    <input id="extract_model" name="extract_model" type="text" value="{{ extract_model }}" maxlength="100" list="installed-models">
-    <datalist id="installed-models">{% for m in installed %}<option value="{{ m }}">{% endfor %}</datalist>
-    {% if chosen == "ollama" %}
-    {% if ollama_error %}<p class="alert" role="alert">{{ ollama_error }}</p>
-    {% else %}<p class="hint">Installed in Ollama: {{ installed | join(", ") or "none yet (run: ollama pull qwen3:14b)" }}. Everything stays on this computer.</p>{% endif %}
-    {% endif %}
-    <p class="hint">Changes are saved to the <code>.env</code> file and apply after a restart.</p>
+<form method="post" action="/settings" data-busy="Saving AI provider settings and credentials...">
+  <div class="two-col">
+    <fieldset class="card" style="margin:0">
+      <legend><strong>AI model &amp; provider</strong></legend>
+      <p class="hint" style="margin-top:0">By default, <strong>ollama</strong> (runs locally on this computer) is selected. If you enter an API key on the right, that provider and its default model are selected automatically.</p>
+      <label for="provider" style="margin-top:8px">Active provider</label>
+      <select id="provider" name="provider">
+        {% for p in providers %}
+        <option value="{{ p }}"{% if p == chosen %} selected{% endif %}>
+          {{ p }}{% if p == "ollama" %} (default &mdash; stays on this computer){% elif p == "fake" %} (stays on this computer){% else %} (remote API){% endif %}
+        </option>
+        {% endfor %}
+      </select>
+      <label for="write_model">Model for writing (empty: <span id="default-write-label">{{ default_write }}</span>)</label>
+      <input id="write_model" name="write_model" type="text" value="{{ write_model }}" maxlength="100" list="installed-models" placeholder="{{ default_write }}">
+      <label for="extract_model">Model for reading jobs &amp; CVs (empty: <span id="default-extract-label">{{ default_extract }}</span>)</label>
+      <input id="extract_model" name="extract_model" type="text" value="{{ extract_model }}" maxlength="100" list="installed-models" placeholder="{{ default_extract }}">
+      <datalist id="installed-models">{% for m in installed %}<option value="{{ m }}">{% endfor %}</datalist>
+      {% if chosen == "ollama" %}
+      {% if ollama_error %}
+      <div class="notice" role="status" style="margin-top:10px;margin-bottom:0">
+        {{ ollama_error }}
+      </div>
+      {% else %}
+      <p class="hint">Installed in Ollama: {{ installed | join(", ") or "none yet (run: ollama pull qwen3:14b)" }}. Everything stays on this computer.</p>
+      {% endif %}
+      {% endif %}
+    </fieldset>
+
+    <fieldset class="card" style="margin:0">
+      <legend><strong>AI provider credentials</strong></legend>
+      <p class="hint" style="margin-top:0">
+        Active key for {{ chosen }}: <strong>{{ key_status }}</strong>{% if chosen in ("ollama", "fake") %} (no key needed for local Ollama){% endif %}.
+        Paste an API key below to save it to <code>.env</code> and automatically switch to that provider. Existing keys are never shown in the browser.
+      </p>
+
+      <label for="gemini_api_key">
+        Gemini API key (Google AI Studio)
+        {% if key_statuses is defined %}<span class="badge {% if key_statuses.gemini == 'set' %}badge-success{% else %}badge-muted{% endif %}">{{ key_statuses.gemini }}</span>{% endif %}
+      </label>
+      <input id="gemini_api_key" name="gemini_api_key" type="password" autocomplete="new-password" data-cred-provider="gemini" data-write-model="gemini-3.5-flash" data-extract-model="gemini-3.1-flash-lite" placeholder="Leave empty to keep current ({{ key_statuses.gemini if key_statuses is defined else key_status }})">
+
+      <label for="openai_api_key">
+        OpenAI API key
+        {% if key_statuses is defined %}<span class="badge {% if key_statuses.openai == 'set' %}badge-success{% else %}badge-muted{% endif %}">{{ key_statuses.openai }}</span>{% endif %}
+      </label>
+      <input id="openai_api_key" name="openai_api_key" type="password" autocomplete="new-password" data-cred-provider="openai" data-write-model="gpt-4.1" data-extract-model="gpt-4.1-mini" placeholder="Leave empty to keep current ({{ key_statuses.openai if key_statuses is defined else 'missing' }})">
+
+      <label for="anthropic_api_key">
+        Anthropic API key
+        {% if key_statuses is defined %}<span class="badge {% if key_statuses.anthropic == 'set' %}badge-success{% else %}badge-muted{% endif %}">{{ key_statuses.anthropic }}</span>{% endif %}
+      </label>
+      <input id="anthropic_api_key" name="anthropic_api_key" type="password" autocomplete="new-password" data-cred-provider="anthropic" data-write-model="claude-sonnet-4-5" data-extract-model="claude-haiku-4-5" placeholder="Leave empty to keep current ({{ key_statuses.anthropic if key_statuses is defined else 'missing' }})">
+
+      <p class="hint" style="margin-bottom:0">Active provider API key is <strong>{{ key_status }}</strong>. Network proxy: {{ "set" if proxy_set else "not set" }}.</p>
+    </fieldset>
+  </div>
+
+  <fieldset class="card" style="margin-top:16px">
+    <legend><strong>Document Typography, Line Spacing &amp; Preferred Layout</strong></legend>
+    <p class="hint" style="margin-top:0">Choose your preferred CV layout, non-generic document typeface (classic serif or editorial/humanist sans), and line spacing. Standard defaults are pre-selected and can be changed anytime.</p>
+    <div class="two-col" style="margin-top:10px">
+      <div>
+        <label for="default_layout" style="margin-top:0">Preferred CV Layout</label>
+        <select id="default_layout" name="default_layout">
+          <option value="auto"{% if chosen_layout == "auto" %} selected{% endif %}>Standard (Auto: Lebenslauf DE for German / International EN for English)</option>
+          {% if layouts is defined %}
+          {% for m in layouts %}
+          <option value="{{ m.id }}"{% if chosen_layout == m.id %} selected{% endif %}>{{ m.name }}{% if m.ats_safe %} (Strict ATS portal safe &mdash; no images){% endif %}</option>
+          {% endfor %}
+          {% endif %}
+        </select>
+        <p class="hint">5 built-in layouts available. Your preferred layout is selected by default when generating applications.</p>
+      </div>
+
+      <div>
+        <label for="doc_font" style="margin-top:0">Document Font Style (embedded in PDF)</label>
+        <select id="doc_font" name="doc_font">
+          {% if doc_fonts is defined %}
+          {% for val, label in doc_fonts %}
+          <option value="{{ val }}"{% if chosen_font == val %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+          {% else %}
+          <option value="Source Sans 3" selected>Source Sans 3 (Standard &mdash; Clean Editorial Sans)</option>
+          {% endif %}
+        </select>
+
+        <label for="doc_line_spacing">Line Spacing</label>
+        <select id="doc_line_spacing" name="doc_line_spacing">
+          {% if line_spacings is defined %}
+          {% for val, label in line_spacings %}
+          <option value="{{ val }}"{% if (chosen_spacing | default(1.3)) == val %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+          {% else %}
+          <option value="1.3" selected>1.30 &mdash; Standard (recommended default)</option>
+          {% endif %}
+        </select>
+      </div>
+    </div>
   </fieldset>
-  <div class="actions"><button type="submit" class="primary">Save</button></div>
+
+  <div class="actions">
+    <button type="submit" class="primary">Save settings, typography &amp; credentials</button>
+  </div>
 </form>
 
-<section class="card" aria-labelledby="theme-title">
-  <h2 id="theme-title">Appearance</h2>
-  <label for="theme">Theme</label>
-  <select id="theme" data-theme-select>
-    <option value="system">Same as my system</option>
-    <option value="light">Light</option>
-    <option value="dark">Dark</option>
-  </select>
-  <p class="hint">Saved in this browser only.</p>
-</section>
+<div class="two-col" style="margin-top:20px">
+  <section class="card" aria-labelledby="theme-title" style="margin:0">
+    <h2 id="theme-title" style="margin-top:0">Appearance</h2>
+    <label for="theme" style="margin-top:4px">Theme</label>
+    <select id="theme" data-theme-select>
+      <option value="system">Same as my system</option>
+      <option value="light">Light</option>
+      <option value="dark">Dark</option>
+    </select>
+    <p class="hint" style="margin-bottom:0">Saved in this browser only. You can also switch themes from the top bar.</p>
+  </section>
 
-<section class="card" aria-labelledby="key-title">
-  <h2 id="key-title">API key</h2>
-  <p>Key for {{ chosen }}: <strong>{{ key_status }}</strong>{% if chosen in ("ollama", "fake") %} (not needed){% endif %}.</p>
-  <p class="hint">Keys are never shown here. Put them in the <code>.env</code> file. Network proxy: {{ "set" if proxy_set else "not set" }}.</p>
-</section>
+  {% if layouts is defined %}
+  <section class="card" aria-labelledby="env-title" style="margin:0">
+    <h2 id="env-title" style="margin-top:0">Environment &amp; Capabilities</h2>
+    <dl>
+      <div class="row">
+        <dt>Bundled fonts</dt>
+        <dd><span class="badge badge-success">{{ font_count }} font files ready</span> (Source Sans 3 &amp; Inter)</dd>
+      </div>
+      <div class="row">
+        <dt>Scanned CV OCR</dt>
+        <dd>
+          {% if has_ocr %}
+          <span class="badge badge-success">Tesseract installed</span> (local OCR available)
+          {% else %}
+          <span class="badge badge-muted">Optional</span> (install Tesseract for scanned PDFs)
+          {% endif %}
+        </dd>
+      </div>
+      <div class="row">
+        <dt>CV layouts</dt>
+        <dd>{{ layouts | map(attribute="name") | join(", ") }}</dd>
+      </div>
+      <div class="row">
+        <dt>Local storage</dt>
+        <dd>Data: <code>{{ data_dir }}</code> &middot; Output: <code>{{ output_dir }}</code></dd>
+      </div>
+    </dl>
+  </section>
+  {% endif %}
+</div>
 {% endblock %}

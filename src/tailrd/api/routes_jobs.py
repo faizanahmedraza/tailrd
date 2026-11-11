@@ -18,6 +18,7 @@ from tailrd.jd.extractor import ExtractResult, complete_jd, extract_jd
 from tailrd.jd.intake import get_job_text
 from tailrd.llm.base import LlmClient
 from tailrd.llm.factory import try_create_client
+from tailrd.llm.ollama import is_ollama_reachable
 from tailrd.models.application import Application
 from tailrd.models.gaps import Gap
 from tailrd.models.jd import JobDescription
@@ -63,13 +64,21 @@ def llm_for(request: Request) -> LlmClient | None:
     override: LlmClient | None = getattr(request.app.state, "llm", None)
     if override is not None:
         return override
-    client, _reason = try_create_client(request.app.state.settings)
+    settings = request.app.state.settings
+    if settings.llm_provider == "ollama" and not is_ollama_reachable(settings.llm_base_url):
+        return None
+    client, _reason = try_create_client(settings)
     return client
 
 
 @router.get("/jobs/new", response_class=HTMLResponse)
 async def new_job(request: Request) -> Response:
-    return render_job_page(request, "jobs_new.html", {})
+    store = ProfileStore(request.app.state.settings.profile_dir)
+    return render_job_page(
+        request,
+        "jobs_new.html",
+        {"has_profile": store.exists()},
+    )
 
 
 @router.post("/jobs/analyze")

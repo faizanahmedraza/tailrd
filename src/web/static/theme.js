@@ -1,4 +1,4 @@
-// Applies the saved theme before the page paints, and handles the theme picker on the settings page.
+// Applies the saved theme before the page paints, and syncs all theme pickers on the page.
 (() => {
   const KEY = "tailrd-theme";
   const root = document.documentElement;
@@ -11,15 +11,19 @@
   };
   apply(read());
 
-  const sync = () => {
-    const select = document.querySelector("[data-theme-select]");
-    if (select) select.value = read();
+  const syncAll = () => {
+    const current = read();
+    document.querySelectorAll("[data-theme-select]").forEach((el) => {
+      if (el instanceof HTMLSelectElement) el.value = current;
+    });
   };
-  document.addEventListener("DOMContentLoaded", sync);
+  document.addEventListener("DOMContentLoaded", syncAll);
+  document.addEventListener("tailrd:page-updated", syncAll);
   document.addEventListener("change", (ev) => {
     const select = ev.target;
     if (!(select instanceof HTMLSelectElement) || !select.hasAttribute("data-theme-select")) return;
     try { localStorage.setItem(KEY, select.value); } catch (_) { /* private mode: not saved */ }
     apply(select.value);
+    syncAll();
   });
 })();

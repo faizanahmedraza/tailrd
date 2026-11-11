@@ -29,15 +29,15 @@
 <section class="card" aria-labelledby="facts-title">
   <h2 id="facts-title" style="margin-top:0">What the job says</h2>
   <dl>
-    <div class="row"><dt>Company</dt><dd>{{ jd.company }}</dd><span></span></div>
-    <div class="row"><dt>Job title</dt><dd>{{ jd.role_title }}</dd><span></span></div>
-    <div class="row"><dt>Reference</dt><dd>{{ jd.job_id }}{% if jd.job_id_generated %} (made up by Tailrd, not shown in documents){% endif %}</dd><span></span></div>
-    <div class="row"><dt>Location</dt><dd>{{ jd.location or "-" }}</dd><span></span></div>
-    <div class="row"><dt>Language</dt><dd>{{ "German" if jd.language == "de" else "English" }}</dd><span></span></div>
-    <div class="row"><dt>Seniority</dt><dd>{{ jd.seniority }}</dd><span></span></div>
-    <div class="row"><dt>Contact</dt><dd>{{ jd.contact_person or "-" }}</dd><span></span></div>
-    <div class="row"><dt>Photo</dt><dd>{% if jd.no_photo_requested %}The job asks for no photo.{% else %}No restriction found.{% endif %}</dd><span></span></div>
-    <div class="row"><dt>Keywords</dt><dd>{{ jd.keywords | join(", ") or "-" }}</dd><span></span></div>
+    <div class="row"><dt>Company</dt><dd>{{ jd.company }}</dd></div>
+    <div class="row"><dt>Job title</dt><dd>{{ jd.role_title }}</dd></div>
+    <div class="row"><dt>Reference</dt><dd>{{ jd.job_id }}{% if jd.job_id_generated %} (made up by Tailrd, not shown in documents){% endif %}</dd></div>
+    <div class="row"><dt>Location</dt><dd>{{ jd.location or "-" }}</dd></div>
+    <div class="row"><dt>Language</dt><dd>{{ "German" if jd.language == "de" else "English" }}</dd></div>
+    <div class="row"><dt>Seniority</dt><dd>{{ jd.seniority }}</dd></div>
+    <div class="row"><dt>Contact</dt><dd>{{ jd.contact_person or "-" }}</dd></div>
+    <div class="row"><dt>Photo</dt><dd>{% if jd.no_photo_requested %}The job asks for no photo.{% else %}No restriction found.{% endif %}</dd></div>
+    <div class="row"><dt>Keywords</dt><dd>{{ jd.keywords | join(", ") or "-" }}</dd></div>
   </dl>
 </section>
 <section aria-labelledby="req-title">

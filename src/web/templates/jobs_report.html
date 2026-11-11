@@ -1,70 +1,186 @@
 {% extends "base.html" %}
 {% block title %}Report - Tailrd{% endblock %}
 {% block content %}
+<ol class="stepper" aria-label="Application steps">
+  <li class="step-item done"><span class="step-num">&#10003;</span> <a href="/jobs/new">Job description</a></li>
+  <li class="step-sep" aria-hidden="true">&rarr;</li>
+  <li class="step-item done"><span class="step-num">&#10003;</span> <a href="/jobs/{{ sid }}">Review &amp; questions</a></li>
+  <li class="step-sep" aria-hidden="true">&rarr;</li>
+  <li class="step-item done"><span class="step-num">&#10003;</span> <a href="/jobs/{{ sid }}/options">Options &amp; privacy</a></li>
+  <li class="step-sep" aria-hidden="true">&rarr;</li>
+  <li class="step-item active" aria-current="step"><span class="step-num">4</span> Fit report &amp; PDFs</li>
+</ol>
+
 <h1>{{ jd.role_title }} at {{ jd.company }}</h1>
 
-{% if run.application %}<p class="muted">Saved to your application list as #{{ run.application.id }} (draft).</p>{% endif %}
+{% if run.application %}
+<p class="muted">
+  Saved to your <a href="/tracker">application list</a> as #{{ run.application.id }} (draft).
+</p>
+{% endif %}
 {% if run.warnings %}
 <div class="notice" role="status"><strong>Please check:</strong>
   <ul>{% for w in run.warnings %}<li>{{ w }}</li>{% endfor %}</ul>
 </div>
 {% endif %}
 
-<section aria-labelledby="files-title">
-  <h2 id="files-title">Your files</h2>
-  <ul>
-    {% for index, name in files %}<li><a href="/jobs/{{ sid }}/files/{{ index }}" target="_blank" rel="noopener">{{ name }}</a></li>{% endfor %}
-  </ul>
-  <p>Upload-ready copies (overwritten on every run) are in <code>{{ output_dir }}</code>: {{ upload_ready | join(", ") }}.</p>
-  <p>Archive with the job text and analysis: <code>{{ archive_dir }}</code></p>
-</section>
+{% set pdf_files = [] %}
+{% for index, name in files %}
+  {% if name.endswith(".pdf") %}
+    {% set _ = pdf_files.append((index, name)) %}
+  {% endif %}
+{% endfor %}
+
+<div class="report-grid">
+  <div>
+    {% for lang, a in analyses %}
+    <section aria-labelledby="report-{{ loop.index }}">
+      <h2 id="report-{{ loop.index }}" style="margin-top:0">Job fit ({{ lang }})</h2>
+
+      <div class="card">
+        <div class="card-head">
+          <p style="font-size:1.35rem;margin:0">Apply recommendation: <strong>{{ a.recommendation }}</strong></p>
+          <span class="badge {% if a.recommendation == 'Strong Yes' %}badge-success{% elif a.recommendation == 'Yes' %}badge-primary{% elif a.recommendation == 'Maybe' %}badge-warning{% else %}badge-danger{% endif %}">
+            {{ a.recommendation }}
+          </span>
+        </div>
+        <ul>{% for r in a.reasons %}<li>{{ r }}</li>{% endfor %}</ul>
+      </div>
+
+      <div class="card">
+        <div class="score-header">
+          <div class="score-circle {% if a.ats.score >= 80 %}score-high{% elif a.ats.score >= 60 %}score-mid{% elif a.ats.score >= 40 %}score-warn{% else %}score-low{% endif %}" aria-hidden="true">
+            <span class="score-num">{{ a.ats.score }}</span>
+            <span class="score-max">/ 100</span>
+          </div>
+          <div>
+            <h3>ATS score: {{ a.ats.score }} / 100</h3>
+            <p class="muted" style="margin:0">
+              {% if a.ats.score >= 80 %}Strong keyword and structure alignment{% elif a.ats.score >= 60 %}Solid match with room to highlight missing terms{% elif a.ats.score >= 40 %}Partial match — review missing requirements{% else %}Low match against listed requirements{% endif %}
+            </p>
+          </div>
+        </div>
+
+        <div class="bar-row">
+          <div class="bar-label"><span>Keyword match</span><strong>{{ a.ats.breakdown.keywords }} / 45</strong></div>
+          <div class="bar-track" aria-hidden="true"><div class="bar-fill" style="width:{{ (a.ats.breakdown.keywords / 45 * 100) | round | int }}%"></div></div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-label"><span>Section structure</span><strong>{{ a.ats.breakdown.structure }} / 20</strong></div>
+          <div class="bar-track" aria-hidden="true"><div class="bar-fill" style="width:{{ (a.ats.breakdown.structure / 20 * 100) | round | int }}%"></div></div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-label"><span>Formatting</span><strong>{{ a.ats.breakdown.formatting }} / 15</strong></div>
+          <div class="bar-track" aria-hidden="true"><div class="bar-fill" style="width:{{ (a.ats.breakdown.formatting / 15 * 100) | round | int }}%"></div></div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-label"><span>Seniority and experience fit</span><strong>{{ a.ats.breakdown.experience_fit }} / 20</strong></div>
+          <div class="bar-track" aria-hidden="true"><div class="bar-fill" style="width:{{ (a.ats.breakdown.experience_fit / 20 * 100) | round | int }}%"></div></div>
+        </div>
+
+        <details style="margin-top:12px">
+          <summary>Score breakdown table</summary>
+          <table>
+            <thead><tr><th scope="col">Part</th><th scope="col">Points</th></tr></thead>
+            <tbody>
+              <tr><td>Keyword match</td><td>{{ a.ats.breakdown.keywords }} / 45</td></tr>
+              <tr><td>Section structure</td><td>{{ a.ats.breakdown.structure }} / 20</td></tr>
+              <tr><td>Formatting</td><td>{{ a.ats.breakdown.formatting }} / 15</td></tr>
+              <tr><td>Seniority and experience fit</td><td>{{ a.ats.breakdown.experience_fit }} / 20</td></tr>
+            </tbody>
+          </table>
+        </details>
+
+        <p style="margin-top:12px"><strong>Matched:</strong> {{ a.ats.matched | join(", ") or "none" }}</p>
+        <p style="margin-bottom:0"><strong>Missing:</strong> {{ a.ats.missing | join(", ") or "none" }}</p>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>Interview chance: {{ a.interview_chance }}</h3>
+          <span class="badge {% if a.interview_chance == 'High' %}badge-success{% elif a.interview_chance == 'Medium' %}badge-primary{% else %}badge-warning{% endif %}">
+            {{ a.chance_range[0] }}&ndash;{{ a.chance_range[1] }}% estimate
+          </span>
+        </div>
+        <p class="muted" style="margin:0">{{ a.chance_note }}</p>
+      </div>
+    </section>
+    {% endfor %}
+  </div>
+
+  <section aria-labelledby="files-title">
+    <h2 id="files-title" style="margin-top:0">Your files</h2>
+    <div class="card">
+      <h3>Download generated documents</h3>
+      <ul>
+        {% for index, name in files %}
+        <li><a href="/jobs/{{ sid }}/files/{{ index }}" target="_blank" rel="noopener">{{ name }}</a></li>
+        {% endfor %}
+      </ul>
+      <p class="hint">
+        Upload-ready copies (overwritten on every run) are in <code>{{ output_dir }}</code>: {{ upload_ready | join(", ") }}.
+        <button type="button" class="sm" data-copy-text="{{ output_dir }}">Copy folder path</button>
+      </p>
+      <p class="hint" style="margin-bottom:0">
+        Archive with the job text and analysis: <code>{{ archive_dir }}</code>
+        <button type="button" class="sm" data-copy-text="{{ archive_dir }}">Copy archive path</button>
+      </p>
+    </div>
+
+    {% if pdf_files %}
+    <div class="card">
+      <div class="card-head">
+        <h3>Interactive PDF preview</h3>
+        <a id="pdf-download-link" class="button sm" href="/jobs/{{ sid }}/files/{{ pdf_files[0][0] }}" target="_blank" rel="noopener">
+          Open {{ pdf_files[0][1] }} in new tab
+        </a>
+      </div>
+      {% if pdf_files | length > 1 %}
+      <div class="tabs" role="tablist" aria-label="Document preview tabs">
+        {% for index, name in pdf_files %}
+        <button type="button" role="tab" class="tab-btn" aria-selected="{{ 'true' if loop.first else 'false' }}" data-pdf-url="/jobs/{{ sid }}/files/{{ index }}" data-pdf-name="{{ name }}">
+          {{ "CV" if name.startswith("CV_") else "Cover Letter" }}{% if "_DE." in name %} (DE){% elif "_EN." in name %} (EN){% endif %}
+        </button>
+        {% endfor %}
+      </div>
+      {% endif %}
+      <object id="pdf-viewer" class="pdf-frame" data="/jobs/{{ sid }}/files/{{ pdf_files[0][0] }}" type="application/pdf" aria-label="Preview of {{ pdf_files[0][1] }}">
+        <p class="muted" style="padding:16px">Your browser does not display embedded PDFs. <a href="/jobs/{{ sid }}/files/{{ pdf_files[0][0] }}" target="_blank" rel="noopener">Open {{ pdf_files[0][1] }}</a>.</p>
+      </object>
+    </div>
+    {% endif %}
+  </section>
+</div>
 
 {% for lang, a in analyses %}
-<section aria-labelledby="report-{{ loop.index }}">
-  <h2 id="report-{{ loop.index }}">Job fit ({{ lang }})</h2>
-  <div class="card">
-    <p style="font-size:1.5rem;margin:0">Apply recommendation: <strong>{{ a.recommendation }}</strong></p>
-    <ul>{% for r in a.reasons %}<li>{{ r }}</li>{% endfor %}</ul>
+<div class="two-col" style="margin-top:16px">
+  <div class="card" style="margin:0">
+    <h3>Next steps{% if analyses | length > 1 %} ({{ lang }}){% endif %}</h3>
+    <ul class="checklist">
+      {% for s in a.next_steps %}
+      <li>
+        <input type="checkbox" id="step-{{ lang }}-{{ loop.index }}" aria-label="{{ s.text }}">
+        <span><label for="step-{{ lang }}-{{ loop.index }}" style="display:inline;font-weight:400;margin:0">{{ s.text }}</label>{% if s.due %} <span class="muted">(by {{ s.due.isoformat() }})</span>{% endif %}</span>
+      </li>
+      {% endfor %}
+    </ul>
   </div>
 
-  <div class="card">
-    <h3>ATS score: {{ a.ats.score }} / 100</h3>
-    <table>
-      <thead><tr><th scope="col">Part</th><th scope="col">Points</th></tr></thead>
-      <tbody>
-        <tr><td>Keyword match</td><td>{{ a.ats.breakdown.keywords }} / 45</td></tr>
-        <tr><td>Section structure</td><td>{{ a.ats.breakdown.structure }} / 20</td></tr>
-        <tr><td>Formatting</td><td>{{ a.ats.breakdown.formatting }} / 15</td></tr>
-        <tr><td>Seniority and experience fit</td><td>{{ a.ats.breakdown.experience_fit }} / 20</td></tr>
-      </tbody>
-    </table>
-    <p><strong>Matched:</strong> {{ a.ats.matched | join(", ") or "none" }}</p>
-    <p><strong>Missing:</strong> {{ a.ats.missing | join(", ") or "none" }}</p>
-  </div>
-
-  <div class="card">
-    <h3>Interview chance: {{ a.interview_chance }}</h3>
-    <p class="muted">{{ a.chance_note }}</p>
-  </div>
-
-  <div class="card">
-    <h3>Next steps</h3>
-    <ul>{% for s in a.next_steps %}<li>{{ s.text }}{% if s.due %} <span class="muted">(by {{ s.due.isoformat() }})</span>{% endif %}</li>{% endfor %}</ul>
-  </div>
-
-  <div class="card">
-    <h3>Interview preparation</h3>
-    <details><summary>Technical topics</summary><ul>{% for t in a.prep.technical_topics %}<li>{{ t }}</li>{% endfor %}</ul></details>
+  <div class="card" style="margin:0">
+    <h3>Interview preparation{% if analyses | length > 1 %} ({{ lang }}){% endif %}</h3>
+    <details open><summary>Technical topics</summary><ul>{% for t in a.prep.technical_topics %}<li>{{ t }}</li>{% endfor %}</ul></details>
     <details><summary>Likely behavioral questions (STAR)</summary><ul>{% for h in a.prep.behavioral %}<li>{{ h.question }}<br><span class="muted">{{ h.hint }}</span></li>{% endfor %}</ul></details>
     <details><summary>Company research</summary><ul>{% for t in a.prep.company_research %}<li>{{ t }}</li>{% endfor %}</ul></details>
     <details><summary>Questions to ask</summary><ul>{% for t in a.prep.questions_to_ask %}<li>{{ t }}</li>{% endfor %}</ul></details>
     <details><summary>Gaps to address honestly</summary><ul>{% for t in a.prep.gaps_to_address %}<li>{{ t }}</li>{% else %}<li class="muted">No gaps found.</li>{% endfor %}</ul></details>
   </div>
-</section>
+</div>
 {% endfor %}
 
 <div class="actions">
-  <a class="button" href="/jobs/new">Another job</a>
+  <a class="button primary" href="/jobs/new">Another job</a>
+  <a class="button" href="/jobs/{{ sid }}/options">Adjust options &amp; regenerate</a>
+  <a class="button" href="/tracker">View in tracker</a>
   <a class="button" href="/profile">My profile</a>
 </div>
 {% endblock %}

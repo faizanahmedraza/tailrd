@@ -1,79 +1,123 @@
 {% extends "base.html" %}
 {% block title %}Options - Tailrd{% endblock %}
 {% block content %}
+<ol class="stepper" aria-label="Application steps">
+  <li class="step-item done"><span class="step-num">&#10003;</span> <a href="/jobs/new">Job description</a></li>
+  <li class="step-sep" aria-hidden="true">&rarr;</li>
+  <li class="step-item done"><span class="step-num">&#10003;</span> <a href="/jobs/{{ sid }}">Review &amp; questions</a></li>
+  <li class="step-sep" aria-hidden="true">&rarr;</li>
+  <li class="step-item active" aria-current="step"><span class="step-num">3</span> Options &amp; privacy</li>
+  <li class="step-sep" aria-hidden="true">&rarr;</li>
+  <li class="step-item"><span class="step-num">4</span> Fit report &amp; PDFs</li>
+</ol>
+
 <h1>Options for {{ jd.role_title }} at {{ jd.company }}</h1>
 {% if error %}<p class="alert" role="alert"><strong>Problem.</strong> {{ error }}</p>{% endif %}
 
 <form method="post" action="/jobs/{{ sid }}/generate" data-busy="Writing and checking your documents. This can take a minute. Please keep this page open.">
-  <fieldset class="card">
-    <legend><strong>Language</strong></legend>
-    <p class="hint">The job text looks {{ "German" if jd.language == "de" else "English" }}. Headings, dates, the letter and its closing all follow the language you choose. Both languages are never mixed in one document.</p>
-    {% for value, label in [("auto", "Same as the job (" ~ ("German" if jd.language == "de" else "English") ~ ")"), ("de", "German"), ("en", "English"), ("both", "Both (two sets of files)")] %}
-    <label class="inline" style="font-weight:400;display:block;margin:4px 0"><input type="radio" name="language" value="{{ value }}"{% if loop.first %} checked{% endif %}> {{ label }}</label>
-    {% endfor %}
-  </fieldset>
+  <div class="two-col">
+    <fieldset class="card" style="margin:0">
+      <legend><strong>Language</strong></legend>
+      <p class="hint">The job text looks {{ "German" if jd.language == "de" else "English" }}. Headings, dates, the letter and its closing all follow the language you choose. Both languages are never mixed in one document.</p>
+      {% for value, label in [("auto", "Same as the job (" ~ ("German" if jd.language == "de" else "English") ~ ")"), ("de", "German"), ("en", "English"), ("both", "Both (two sets of files)")] %}
+      <label class="inline" style="font-weight:400;display:flex;margin:8px 0"><input type="radio" name="language" value="{{ value }}"{% if loop.first %} checked{% endif %}> {{ label }}</label>
+      {% endfor %}
+    </fieldset>
 
-  <fieldset class="card">
-    <legend><strong>CV layout</strong></legend>
-    <label for="layout">Layout</label>
-    <select id="layout" name="layout">
-      <option value="">Recommended for the language</option>
-      {% for m in layouts %}<option value="{{ m.id }}">{{ m.name }}{% if m.ats_safe %}: no photo, no signature, plain text{% endif %}</option>{% endfor %}
-    </select>
-    <p class="hint">Use ATS-Safe for strict online portals or when the job says no photo.</p>
-  </fieldset>
+    <fieldset class="card" style="margin:0">
+      <legend><strong>CV layout &amp; typography</strong></legend>
+      <label for="layout" style="margin-top:4px">Preferred Layout</label>
+      <select id="layout" name="layout" aria-describedby="layout-live-hint">
+        <option value=""{% if (default_layout | default('auto')) == 'auto' %} selected{% endif %}>Standard recommended ({{ options.layout }})</option>
+        {% for m in layouts %}<option value="{{ m.id }}"{% if (default_layout | default('auto')) == m.id or options.layout == m.id %} selected{% endif %}>{{ m.name }}{% if m.ats_safe %}: no photo, no signature, plain text{% endif %}</option>{% endfor %}
+      </select>
+      <p class="hint" id="layout-live-hint">Use ATS-Safe for strict online portals or when the job says no photo.</p>
 
-  <fieldset class="card">
-    <legend><strong>Photo and signature</strong></legend>
-    <p class="notice">In Germany a photo is optional. It is normal to leave it out for applications that go through online portals or to international companies. {% if jd.no_photo_requested %}<strong>This job asks for no photo.</strong>{% endif %}</p>
-    <label class="inline" style="font-weight:400;display:block;margin:6px 0"><input type="checkbox" name="photo" value="1"{% if options.include_photo %} checked{% endif %}{% if not has_photo %} disabled{% endif %}> Include my photo on the CV{% if not has_photo %} (no photo stored: <a href="/profile/assets">add one</a>){% endif %}</label>
-    <label class="inline" style="font-weight:400;display:block;margin:6px 0"><input type="checkbox" name="signature" value="1"{% if options.include_signature %} checked{% endif %}{% if not has_signature %} disabled{% endif %}> Include my signature (German CV and letter){% if not has_signature %} (no signature stored: <a href="/profile/assets">add one</a>){% endif %}</label>
-    <p class="hint">Both stay on this computer and are never sent to an AI model. The ATS-Safe layout never contains images.</p>
-  </fieldset>
+      {% if doc_fonts is defined %}
+      <label for="font_family">Document Font Style</label>
+      <select id="font_family" name="font_family">
+        {% for val, label in doc_fonts %}
+        <option value="{{ val }}"{% if options.font_family == val %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      {% endif %}
 
-  <fieldset class="card">
-    <legend><strong>Place and date line</strong></legend>
-    <label for="place">Place</label>
-    <input id="place" name="place" type="text" value="{{ options.place }}">
-    <label for="date">Date</label>
-    <input id="date" name="date" type="text" value="{{ options.date.isoformat() }}" inputmode="numeric" aria-describedby="date-hint">
-    <p class="hint" id="date-hint">Written as 07.11.2026 in German and 7 November 2026 in English. Format: 2026-11-07.</p>
-  </fieldset>
+      {% if line_spacings is defined %}
+      <label for="line_spacing">Line Spacing</label>
+      <select id="line_spacing" name="line_spacing">
+        {% for val, label in line_spacings %}
+        <option value="{{ val }}"{% if options.line_spacing == val %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      {% endif %}
+    </fieldset>
+  </div>
+
+  <div class="two-col" style="margin-top:16px">
+    <fieldset class="card" style="margin:0">
+      <legend><strong>Photo and signature</strong></legend>
+      <p class="notice" style="margin-top:4px">In Germany a photo is optional. It is normal to leave it out for applications that go through online portals or to international companies. {% if jd.no_photo_requested %}<strong>This job asks for no photo.</strong>{% endif %}</p>
+      <label class="inline" style="font-weight:400;display:flex;margin:8px 0"><input type="checkbox" name="photo" value="1"{% if options.include_photo %} checked{% endif %}{% if not has_photo %} disabled{% endif %}> <span>Include my photo on the CV{% if not has_photo %} (no photo stored: <a href="/profile/assets">add one</a>){% endif %}</span></label>
+      <label class="inline" style="font-weight:400;display:flex;margin:8px 0"><input type="checkbox" name="signature" value="1"{% if options.include_signature %} checked{% endif %}{% if not has_signature %} disabled{% endif %}> <span>Include my signature (German CV and letter){% if not has_signature %} (no signature stored: <a href="/profile/assets">add one</a>){% endif %}</span></label>
+      <p class="hint">Both stay on this computer and are never sent to an AI model. The ATS-Safe layout never contains images.</p>
+    </fieldset>
+
+    <fieldset class="card" style="margin:0">
+      <legend><strong>Place and date line</strong></legend>
+      <label for="place" style="margin-top:4px">Place</label>
+      <input id="place" name="place" type="text" value="{{ options.place }}">
+      <label for="date">Date</label>
+      <input id="date" name="date" type="text" value="{{ options.date.isoformat() }}" inputmode="numeric" aria-describedby="date-hint">
+      <p class="hint" id="date-hint">Written as 07.11.2026 in German and 7 November 2026 in English. Format: 2026-11-07.</p>
+    </fieldset>
+  </div>
 
   {% if personal %}
   <fieldset class="card">
     <legend><strong>Personal details</strong></legend>
     <p class="hint">These are optional and left out by default. Some employers do not want them, and they are never sent to an AI model. Tick only what you want on this CV. They appear only in layouts that have a "Persönliche Daten" section.</p>
     {% for key, label in personal %}
-    <label class="inline" style="font-weight:400;display:block;margin:6px 0"><input type="checkbox" name="personal" value="{{ key }}"> {{ label }}</label>
+    <label class="inline" style="font-weight:400;display:flex;margin:6px 0"><input type="checkbox" name="personal" value="{{ key }}"> {{ label }}</label>
     {% endfor %}
   </fieldset>
   {% endif %}
 
   <fieldset class="card">
     <legend><strong>More</strong></legend>
-    <label class="inline" style="font-weight:400;display:block;margin:6px 0"><input type="checkbox" name="interests" value="1"> Include my interests</label>
-    <label class="inline" style="font-weight:400;display:block;margin:6px 0"><input type="checkbox" name="docx" value="1"> Also create editable Word files (.docx, without photo or signature)</label>
-    <label for="attachments">Attachments (shown as "Anlagen" or "Enclosures", separated by commas)</label>
-    <input id="attachments" name="attachments" type="text" placeholder="Lebenslauf, Zeugnisse">
-    <label for="start_date">Earliest start date or notice period (optional)</label>
-    <input id="start_date" name="start_date" type="text" placeholder="1 January 2027">
+    <label class="inline" style="font-weight:400;display:flex;margin:6px 0"><input type="checkbox" name="interests" value="1"> Include my interests</label>
+    <label class="inline" style="font-weight:400;display:flex;margin:6px 0"><input type="checkbox" name="docx" value="1"> Also create editable Word files (.docx, without photo or signature)</label>
+    <div class="two-col" style="margin-top:8px">
+      <div>
+        <label for="attachments">Attachments (shown as "Anlagen" or "Enclosures", separated by commas)</label>
+        <input id="attachments" name="attachments" type="text" placeholder="Lebenslauf, Zeugnisse">
+      </div>
+      <div>
+        <label for="start_date">Earliest start date or notice period (optional)</label>
+        <input id="start_date" name="start_date" type="text" placeholder="1 January 2027">
+      </div>
+    </div>
   </fieldset>
 
   <fieldset class="card">
     <legend><strong>What is sent to the AI model</strong></legend>
     {% if ai_ready %}
     <p class="notice">Provider: <strong>{{ provider }}</strong> ({% if is_local %}runs on this computer{% else %}remote: the text below is sent over the internet{% endif %}). Never sent: your photo, signature, name, contact details, birth data, nationality and marital status.</p>
-    <label class="inline" style="font-weight:400"><input type="checkbox" name="use_ai" value="1" checked> Use the AI model to write the documents</label>
+    <label class="inline" style="font-weight:400;display:flex;margin:8px 0"><input type="checkbox" name="use_ai" value="1" checked> Use the AI model to write the documents</label>
     <details>
       <summary>Show exactly what is sent</summary>
-      <pre style="white-space:pre-wrap;overflow-wrap:anywhere" tabindex="0">{{ preview }}</pre>
+      <div class="actions" style="margin:8px 0">
+        <button type="button" class="sm" data-copy-target="payload-pre">Copy payload text</button>
+      </div>
+      <pre id="payload-pre" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow-y:auto" tabindex="0">{{ preview }}</pre>
     </details>
     {% else %}
     <p class="notice">No AI model is set up, so the documents are built from your own wording. Add a key in <code>.env</code> and restart to use one.</p>
     {% endif %}
   </fieldset>
 
-  <div class="actions"><button type="submit" class="primary">Create CV and cover letter</button></div>
+  <div class="actions">
+    <button type="submit" class="primary">Create CV and cover letter</button>
+    <a class="button" href="/jobs/{{ sid }}">Back to job review</a>
+  </div>
 </form>
 {% endblock %}

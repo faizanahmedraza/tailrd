@@ -1,54 +1,92 @@
-"""Settings page: provider, models and key status. Keys are never shown or edited here."""
+"""Settings page: provider, models and credentials. Stored secret keys are never echoed in HTML."""
 
 from __future__ import annotations
 
+import shutil
 from typing import get_args
 
 import httpx
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, Response
+from pydantic import SecretStr
 
-from tailrd.api.routes_profile import error_page, redirect, render_page, set_flash
-from tailrd.config import DEFAULT_EXTRACT_MODELS, DEFAULT_WRITE_MODELS, Provider
+from tailrd.api.routes_profile import error_page, profile_service, redirect, render_page, set_flash
+from tailrd.config import DEFAULT_EXTRACT_MODELS, DEFAULT_WRITE_MODELS, Provider, Settings
 from tailrd.errors import ConfigError, ProfileValidationError, TailrdError
 from tailrd.llm.ollama import list_models
+from tailrd.paths import FONTS_DIR
+from tailrd.profile.ocr import ocr_available
+from tailrd.render.fonts import DOC_FONT_CHOICES, LINE_SPACING_CHOICES
 from tailrd.settings_store import update_env_file
 
 router = APIRouter()
-PROVIDERS: tuple[str, ...] = get_args(Provider)
+PROVIDERS: tuple[str, ...] = ("ollama", *(p for p in get_args(Provider) if p != "ollama"))
 
 
-def _key_status(request: Request) -> str:
+def _key_status(settings: Settings) -> str:
     try:
-        request.app.state.settings.api_key()
+        settings.api_key()
     except ConfigError:
         return "missing"
     return "set"
 
 
+def _provider_key_statuses(s: Settings) -> dict[str, str]:
+    return {
+        "gemini": "set" if s.gemini_api_key.get_secret_value() else "missing",
+        "openai": "set" if s.openai_api_key.get_secret_value() else "missing",
+        "anthropic": "set" if s.anthropic_api_key.get_secret_value() else "missing",
+    }
+
+
 @router.get("/settings", response_class=HTMLResponse)
 async def settings_page(request: Request) -> Response:
-    s = request.app.state.settings
+    s: Settings = request.app.state.settings
     flash, request.app.state.flash = request.app.state.flash, None
     installed: list[str] = []
     ollama_error = ""
+    ollama_installed = shutil.which("ollama") is not None
     if s.llm_provider == "ollama":
         try:
             installed = list_models(s.llm_base_url)
         except httpx.HTTPError:
-            ollama_error = "Ollama is not reachable. Start it with: ollama serve"
+            if ollama_installed:
+                ollama_error = (
+                    "Local Ollama service is not running right now. Tailrd will automatically "
+                    "use its instant built-in rule engine, or you can start Ollama with: ollama serve"
+                )
+            else:
+                ollama_error = (
+                    "Ollama is not installed on this computer — no problem! Tailrd automatically "
+                    "uses its built-in offline engine with zero setup, or you can enter a Gemini, "
+                    "OpenAI, or Anthropic API key on the right."
+                )
     ctx = {
         "installed": installed,
         "ollama_error": ollama_error,
+        "ollama_installed": ollama_installed,
         "providers": PROVIDERS,
         "write_model": s.llm_write_model,
         "extract_model": s.llm_extract_model,
         "default_write": DEFAULT_WRITE_MODELS[s.llm_provider],
         "default_extract": DEFAULT_EXTRACT_MODELS[s.llm_provider],
-        "key_status": _key_status(request),
+        "all_default_write": DEFAULT_WRITE_MODELS,
+        "all_default_extract": DEFAULT_EXTRACT_MODELS,
+        "key_status": _key_status(s),
+        "key_statuses": _provider_key_statuses(s),
         "proxy_set": bool(s.http_proxy),
         "flash": flash,
         "chosen": s.llm_provider,
+        "has_ocr": ocr_available(),
+        "font_count": len(list(FONTS_DIR.glob("*.ttf"))) if FONTS_DIR.is_dir() else 0,
+        "layouts": request.app.state.registry.list("cv"),
+        "doc_fonts": DOC_FONT_CHOICES,
+        "line_spacings": LINE_SPACING_CHOICES,
+        "chosen_font": s.doc_font,
+        "chosen_spacing": s.doc_line_spacing,
+        "chosen_layout": s.default_layout or "auto",
+        "data_dir": str(s.data_dir),
+        "output_dir": str(s.output_dir),
     }
     return render_page(request, "settings.html", ctx)
 
@@ -56,25 +94,93 @@ async def settings_page(request: Request) -> Response:
 @router.post("/settings")
 async def settings_save(
     request: Request,
-    provider: str = Form(...),
+    provider: str = Form("ollama"),
     write_model: str = Form(""),
     extract_model: str = Form(""),
+    gemini_api_key: str = Form(""),
+    openai_api_key: str = Form(""),
+    anthropic_api_key: str = Form(""),
+    doc_font: str = Form("Source Sans 3"),
+    doc_line_spacing: str = Form("1.3"),
+    default_layout: str = Form("auto"),
 ) -> Response:
     try:
         if provider not in PROVIDERS:
             raise ProfileValidationError("Choose one of the listed providers.")
-        update_env_file(
-            request.app.state.env_path,
-            {
-                "TAILRD_LLM_PROVIDER": provider,
-                "TAILRD_LLM_WRITE_MODEL": write_model.strip(),
-                "TAILRD_LLM_EXTRACT_MODEL": extract_model.strip(),
-            },
+
+        valid_fonts = {f[0] for f in DOC_FONT_CHOICES}
+        chosen_font = doc_font.strip() if doc_font.strip() in valid_fonts else "Source Sans 3"
+        try:
+            chosen_spacing = float(doc_line_spacing.strip())
+            if not (1.0 <= chosen_spacing <= 2.0):
+                chosen_spacing = 1.3
+        except ValueError:
+            chosen_spacing = 1.3
+
+        valid_layouts = {"auto", *(m.id for m in request.app.state.registry.list("cv"))}
+        chosen_layout = (
+            default_layout.strip() if default_layout.strip() in valid_layouts else "auto"
         )
+
+        chosen_provider = provider
+        key_updates: dict[str, str] = {}
+        g_key = gemini_api_key.strip()
+        o_key = openai_api_key.strip()
+        a_key = anthropic_api_key.strip()
+
+        s: Settings = request.app.state.settings
+        prev_provider = s.llm_provider
+
+        # If credentials are provided, save them and auto-select the matching provider by default.
+        if g_key:
+            key_updates["GEMINI_API_KEY"] = g_key
+            if chosen_provider in ("ollama", prev_provider):
+                chosen_provider = "gemini"
+        if o_key:
+            key_updates["OPENAI_API_KEY"] = o_key
+            if chosen_provider in ("ollama", prev_provider):
+                chosen_provider = "openai"
+        if a_key:
+            key_updates["ANTHROPIC_API_KEY"] = a_key
+            if chosen_provider in ("ollama", prev_provider):
+                chosen_provider = "anthropic"
+
+        env_updates = {
+            "TAILRD_LLM_PROVIDER": chosen_provider,
+            "TAILRD_LLM_WRITE_MODEL": write_model.strip(),
+            "TAILRD_LLM_EXTRACT_MODEL": extract_model.strip(),
+            "TAILRD_DOC_FONT": chosen_font,
+            "TAILRD_DOC_LINE_SPACING": str(chosen_spacing),
+            "TAILRD_DEFAULT_LAYOUT": chosen_layout,
+            **key_updates,
+        }
+        update_env_file(request.app.state.env_path, env_updates)
+
+        # Apply changes immediately to the running app instance as well.
+        s.llm_provider = chosen_provider  # type: ignore[assignment]
+        s.llm_write_model = write_model.strip()
+        s.llm_extract_model = extract_model.strip()
+        s.doc_font = chosen_font
+        s.doc_line_spacing = chosen_spacing
+        s.default_layout = chosen_layout
+        if g_key:
+            s.gemini_api_key = SecretStr(g_key)
+        if o_key:
+            s.openai_api_key = SecretStr(o_key)
+        if a_key:
+            s.anthropic_api_key = SecretStr(a_key)
+
+        # Also sync preferred_layout into saved profile preferences if a profile exists.
+        store = profile_service(request).store
+        prof = store.load()
+        if prof is not None:
+            prof.preferences.preferred_layout = None if chosen_layout == "auto" else chosen_layout
+            store.save(prof)
     except TailrdError as exc:
         return error_page(request, exc, "/settings")
     set_flash(
         request,
-        "Saved to .env. Restart Tailrd (stop it and run tailrd serve) to use the new settings.",
+        f"Saved to .env and applied ({chosen_provider}, font: {chosen_font}, spacing: {chosen_spacing}, layout: {chosen_layout}). "
+        "Restart Tailrd if you also edited .env manually.",
     )
     return redirect("/settings")

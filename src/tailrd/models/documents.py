@@ -27,6 +27,8 @@ class ApplicationOptions(TailrdModel):
     start_date: str | None = None
     include_generated_ref: bool = False
     export_docx: bool = False
+    font_family: str = "Source Sans 3"
+    line_spacing: float = 1.3
 
 
 class CvItem(TailrdModel):

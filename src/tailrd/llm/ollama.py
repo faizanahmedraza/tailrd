@@ -20,9 +20,19 @@ def is_loopback(base_url: str) -> bool:
     return (urlparse(base_url or DEFAULT_BASE).hostname or "").lower() in LOOPBACK
 
 
+def is_ollama_reachable(base_url: str = "") -> bool:
+    """Fast check (<0.3s) whether a local/remote Ollama server is listening."""
+    try:
+        client = httpx.Client(timeout=0.3, trust_env=False)
+        reply = client.get(f"{(base_url or DEFAULT_BASE).rstrip('/')}/api/tags")
+        return reply.status_code == 200
+    except httpx.HTTPError:
+        return False
+
+
 def list_models(base_url: str = "", http: httpx.Client | None = None) -> list[str]:
     """Names of the models installed in Ollama. Raises httpx.HTTPError when it is not running."""
-    client = http or httpx.Client(timeout=3.0, trust_env=False)
+    client = http or httpx.Client(timeout=1.5, trust_env=False)
     reply = client.get(f"{(base_url or DEFAULT_BASE).rstrip('/')}/api/tags")
     reply.raise_for_status()
     return sorted(str(m.get("name", "")) for m in reply.json().get("models", []) if m.get("name"))
@@ -50,8 +60,10 @@ class OllamaClient(BaseLlmClient):
         )
         self._base = (base_url or DEFAULT_BASE).rstrip("/")
         self.is_local = is_loopback(base_url)  # a remote Ollama server is not "local"
-        # Local models can be slow on the first call while they load. No proxy for a local server.
-        self._http = http or httpx.Client(timeout=600.0, trust_env=not self.is_local)
+        # Fast connect timeout (1.5s) so an unreachable server fails immediately instead of hanging.
+        self._http = http or httpx.Client(
+            timeout=httpx.Timeout(120.0, connect=1.5), trust_env=not self.is_local
+        )
 
     def _send(self, req: LlmRequest, model: str, json_mode: bool) -> str:
         body: dict[str, object] = {

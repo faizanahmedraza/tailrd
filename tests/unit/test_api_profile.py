@@ -66,8 +66,13 @@ def test_file_upload_and_errors(client: TestClient) -> None:
     assert r.status_code == 400 and "PDF, DOCX, or TXT" in r.text
     r = client.post("/profile/import", data={"text": ""})
     assert r.status_code == 400 and "Choose a CV file" in r.text
-    r = client.post("/profile/import", files={"file": ("cv.txt", (FIX / "cv_de.txt").read_bytes())})
+    r = client.post(
+        "/profile/import",
+        files={"file": ("cv.txt", (FIX / "cv_de.txt").read_bytes())},
+        data={"text": "Skills: GraphQL, Terraform"},
+    )
     assert "Review before saving" in r.text and "Lena Schneider" in r.text
+    assert "GraphQL" in r.text
 
 
 def test_edit_field_and_validation_error(client: TestClient) -> None:
@@ -136,3 +141,42 @@ def test_use_ai_uses_injected_client(tmp_path: Path) -> None:
         r = c.post("/profile/import", data={"text": text, "use_ai": "1"})
     assert "the AI model" in r.text and len(llm.requests) == 1
     assert "alex.morgan@example.com" not in llm.requests[0].user
+
+
+def test_about_me_and_review_inline_edits_and_export(client: TestClient) -> None:
+    r = client.post(
+        "/profile/import",
+        data={
+            "about_me": "Alex Morgan\nalex.morgan@example.com\nBerlin\nSenior Python Engineer at BrightMart Ltd (2021 - present)\nSkills: Python, FastAPI, SQL"
+        },
+    )
+    assert r.status_code == 200 and "Review before saving" in r.text
+    pid = str(r.url).rsplit("/", 1)[-1]
+    # Submit without explicit action (simulating default confirm) + inline edits + adding a new role
+    r2 = client.post(
+        f"/profile/review/{pid}",
+        data={
+            "contact_full_name": "Alex M. Edited",
+            "contact_city": "Munich",
+            "skills_csv": "Python, FastAPI, Docker",
+            "new_exp_company": "AddedCorp",
+            "new_exp_title": "Staff Engineer",
+            "new_exp_start_year": "2024",
+            "new_exp_bullets": "Led architecture",
+        },
+    )
+    assert r2.status_code == 200 and "Profile saved" in r2.text
+    assert "Alex M. Edited" in r2.text and "AddedCorp" in r2.text and "Docker" in r2.text
+    exported = client.get("/profile/export.json")
+    assert exported.status_code == 200
+    assert exported.json()["contact"]["full_name"] == "Alex M. Edited"
+
+
+def test_no_sample_buttons_on_main_pages_and_demo_page_works(client: TestClient) -> None:
+    for path in ("/", "/jobs/new", "/profile"):
+        html = client.get(path).text
+        assert "Try with a sample job posting" not in html
+        assert "Load sample profile" not in html
+        assert "&copy; 2026 Tailrd" in html
+    demo_page = client.get("/demo")
+    assert demo_page.status_code == 200 and "Demo &amp; How to Use Tailrd" in demo_page.text

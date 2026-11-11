@@ -1,21 +1,43 @@
 {% extends "base.html" %}
 {% block title %}New job - Tailrd{% endblock %}
 {% block content %}
+<ol class="stepper" aria-label="Application steps">
+  <li class="step-item active" aria-current="step"><span class="step-num">1</span> Job description</li>
+  <li class="step-sep" aria-hidden="true">&rarr;</li>
+  <li class="step-item"><span class="step-num">2</span> Review &amp; questions</li>
+  <li class="step-sep" aria-hidden="true">&rarr;</li>
+  <li class="step-item"><span class="step-num">3</span> Options &amp; privacy</li>
+  <li class="step-sep" aria-hidden="true">&rarr;</li>
+  <li class="step-item"><span class="step-num">4</span> Fit report &amp; PDFs</li>
+</ol>
+
 <h1>New job</h1>
 <p>Paste the job description or give a link. Tailrd reads it, then checks it against your profile.</p>
-<form method="post" action="/jobs/analyze">
-  <label for="job-text">Job description</label>
-  <textarea id="job-text" name="text" rows="12"></textarea>
-  <label for="job-url">Or a link to the job posting</label>
-  <input id="job-url" name="url" type="text" inputmode="url" autocomplete="off">
-  <p class="hint">Some sites need a login or load their text with JavaScript. If a link does not work, paste the text instead.</p>
-  <p class="hint">
-    <label class="inline" style="font-weight:400">
-      <input type="checkbox" name="use_ai" value="1" checked>
-      Use the AI model ({{ provider }}) to read the job.
-    </label>
-    {% if is_local %}It runs on this computer.{% else %}The job text is sent to {{ provider }}. Your profile, photo and signature are not sent in this step.{% endif %}
-  </p>
-  <div class="actions"><button type="submit" class="primary">Read job</button></div>
-</form>
+
+{% if has_profile is defined and not has_profile %}
+<div class="notice" role="status">
+  <strong>Tip:</strong> You do not have a saved profile yet. You can <a href="/profile">set up your profile</a> first (by uploading a CV, pasting text, or telling us about yourself), or visit the <a href="/demo">Demo &amp; Guide</a> page to see how Tailrd works.
+</div>
+{% endif %}
+
+<section class="card" aria-label="Job intake">
+  <form method="post" action="/jobs/analyze" data-busy="Reading and extracting requirements from the job description...">
+    <label for="job-text">Job description</label>
+    <textarea id="job-text" name="text" rows="12" placeholder="Paste the job posting text here..."></textarea>
+    <label for="job-url">Or a link to the job posting</label>
+    <input id="job-url" name="url" type="text" inputmode="url" autocomplete="off" placeholder="https://example.com/jobs/123">
+    <p class="hint">Some sites need a login or load their text with JavaScript. If a link does not work, paste the text instead.</p>
+    <p class="hint">
+      <label class="inline" style="font-weight:400">
+        <input type="checkbox" name="use_ai" value="1" checked>
+        Use the AI model ({{ provider }}) to read the job.
+      </label>
+      {% if is_local %}It runs on this computer.{% else %}The job text is sent to {{ provider }}. Your profile, photo and signature are not sent in this step.{% endif %}
+    </p>
+    <div class="actions">
+      <button type="submit" class="primary">Read job</button>
+      <a class="button" href="/">Cancel</a>
+    </div>
+  </form>
+</section>
 {% endblock %}

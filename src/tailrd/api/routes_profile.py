@@ -1,9 +1,10 @@
-"""Profile pages: view, import with review, edit, add, delete, wipe."""
+"""Profile pages: view, import with editable review, edit, add, delete, wipe."""
 
 from __future__ import annotations
 
 import json
 import secrets
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -20,9 +21,19 @@ from tailrd.api.profile_view import (
 from tailrd.errors import ProfileValidationError, TailrdError
 from tailrd.llm.base import LlmClient
 from tailrd.llm.factory import try_create_client
-from tailrd.models.profile import Profile
+from tailrd.llm.ollama import is_ollama_reachable
+from tailrd.models.profile import (
+    Bullet,
+    Education,
+    Experience,
+    LanguageSkill,
+    PartialDate,
+    Profile,
+    Skill,
+)
 from tailrd.profile.diff import Change
 from tailrd.profile.edit import add_item, delete_value, get_value, set_value
+from tailrd.profile.ocr import ocr_available
 from tailrd.profile.service import ProfileService
 
 router = APIRouter()
@@ -44,7 +55,10 @@ def _llm(request: Request) -> LlmClient | None:
     override: LlmClient | None = getattr(request.app.state, "llm", None)
     if override is not None:
         return override
-    client, _reason = try_create_client(request.app.state.settings)
+    settings = request.app.state.settings
+    if settings.llm_provider == "ollama" and not is_ollama_reachable(settings.llm_base_url):
+        return None
+    client, _reason = try_create_client(settings)
     return client
 
 
@@ -67,6 +81,121 @@ def redirect(url: str) -> RedirectResponse:
     return RedirectResponse(url, status_code=303)
 
 
+def _apply_review_edits(profile: Profile, form: Mapping[str, Any]) -> Profile:
+    """Apply inline edits and additions submitted on the Review before saving screen."""
+    updated = profile.model_copy(deep=True)
+    if "contact_full_name" in form:
+        updated.contact.full_name = str(form.get("contact_full_name") or "").strip()
+        updated.contact.email = str(form.get("contact_email") or "").strip() or None
+        updated.contact.phone = str(form.get("contact_phone") or "").strip() or None
+        updated.contact.address.street = str(form.get("contact_street") or "").strip() or None
+        updated.contact.address.postal_code = (
+            str(form.get("contact_postal_code") or "").strip() or None
+        )
+        updated.contact.address.city = str(form.get("contact_city") or "").strip() or None
+        updated.contact.address.country = str(form.get("contact_country") or "").strip() or None
+    if "personal_nationality" in form:
+        updated.personal.nationality = str(form.get("personal_nationality") or "").strip() or None
+    if "summary" in form:
+        updated.summary = str(form.get("summary") or "").strip() or None
+    if "interests_csv" in form:
+        updated.interests = [
+            x.strip() for x in str(form.get("interests_csv") or "").split(",") if x.strip()
+        ]
+
+    kept_exp: list[Experience] = []
+    for i, exp in enumerate(updated.experience):
+        if form.get(f"exp_{i}_delete"):
+            continue
+        if f"exp_{i}_title" in form:
+            exp.title = str(form.get(f"exp_{i}_title") or exp.title).strip() or exp.title
+        if f"exp_{i}_company" in form:
+            exp.company = str(form.get(f"exp_{i}_company") or exp.company).strip() or exp.company
+        if f"exp_{i}_location" in form:
+            exp.location = str(form.get(f"exp_{i}_location") or "").strip() or None
+        if f"exp_{i}_technologies" in form:
+            exp.technologies = [
+                t.strip()
+                for t in str(form.get(f"exp_{i}_technologies") or "").split(",")
+                if t.strip()
+            ]
+        if f"exp_{i}_bullets" in form:
+            raw_bullets = str(form.get(f"exp_{i}_bullets") or "")
+            exp.bullets = [
+                Bullet(text=line.strip()) for line in raw_bullets.splitlines() if line.strip()
+            ]
+        kept_exp.append(exp)
+    updated.experience = kept_exp
+
+    new_exp_company = str(form.get("new_exp_company") or "").strip()
+    new_exp_title = str(form.get("new_exp_title") or "").strip()
+    if new_exp_company and new_exp_title:
+        try:
+            start_yr = int(str(form.get("new_exp_start_year") or "2024").strip() or "2024")
+        except ValueError:
+            start_yr = 2024
+        raw_b = str(form.get("new_exp_bullets") or "")
+        updated.experience.append(
+            Experience(
+                id=f"exp-{len(updated.experience) + 1}",
+                company=new_exp_company,
+                title=new_exp_title,
+                location=str(form.get("new_exp_location") or "").strip() or None,
+                start=PartialDate(year=max(1950, min(2100, start_yr))),
+                bullets=[Bullet(text=ln.strip()) for ln in raw_b.splitlines() if ln.strip()],
+            )
+        )
+
+    kept_edu: list[Education] = []
+    for i, edu in enumerate(updated.education):
+        if form.get(f"edu_{i}_delete"):
+            continue
+        if f"edu_{i}_degree" in form:
+            edu.degree = str(form.get(f"edu_{i}_degree") or edu.degree).strip() or edu.degree
+        if f"edu_{i}_institution" in form:
+            edu.institution = (
+                str(form.get(f"edu_{i}_institution") or edu.institution).strip() or edu.institution
+            )
+        if f"edu_{i}_field" in form:
+            edu.field = str(form.get(f"edu_{i}_field") or "").strip() or None
+        if f"edu_{i}_grade" in form:
+            edu.grade = str(form.get(f"edu_{i}_grade") or "").strip() or None
+        kept_edu.append(edu)
+    updated.education = kept_edu
+
+    new_edu_inst = str(form.get("new_edu_institution") or "").strip()
+    new_edu_deg = str(form.get("new_edu_degree") or "").strip()
+    if new_edu_inst and new_edu_deg:
+        updated.education.append(
+            Education(
+                id=f"edu-{len(updated.education) + 1}",
+                institution=new_edu_inst,
+                degree=new_edu_deg,
+                field=str(form.get("new_edu_field") or "").strip() or None,
+            )
+        )
+
+    if "skills_csv" in form:
+        names = [s.strip() for s in str(form.get("skills_csv") or "").split(",") if s.strip()]
+        existing_by_name = {s.name.lower(): s for s in updated.skills}
+        updated.skills = [existing_by_name.get(n.lower(), Skill(name=n)) for n in names]
+
+    if "languages_csv" in form:
+        langs: list[LanguageSkill] = []
+        for entry in str(form.get("languages_csv") or "").split(","):
+            entry = entry.strip()
+            if not entry:
+                continue
+            if ":" in entry:
+                lang_name, lvl = entry.split(":", 1)
+                langs.append(LanguageSkill(language=lang_name.strip(), level=lvl.strip() or "B2"))
+            else:
+                langs.append(LanguageSkill(language=entry, level="fluent"))
+        updated.languages = langs
+
+    return updated
+
+
 @router.get("/profile", response_class=HTMLResponse)
 async def profile_page(request: Request) -> Response:
     service = profile_service(request)
@@ -84,8 +213,22 @@ async def profile_page(request: Request) -> Response:
         "provider": settings.llm_provider,
         "is_local": settings.is_local_provider,
         "can_wipe": service.store.dir.exists(),
+        "has_ocr": ocr_available(),
+        "profile_path": str(service.store.profile_path),
     }
     return render_page(request, "profile.html", ctx)
+
+
+@router.get("/profile/export.json")
+async def export_profile_json(request: Request) -> Response:
+    profile = profile_service(request).store.load()
+    if profile is None:
+        return redirect("/profile")
+    return Response(
+        profile.model_dump_json(indent=2),
+        media_type="application/json; charset=utf-8",
+        headers={"Content-Disposition": 'inline; filename="profile.json"'},
+    )
 
 
 @router.post("/profile/import")
@@ -93,19 +236,25 @@ async def import_profile(
     request: Request,
     file: UploadFile | None = File(None),
     text: str = Form(""),
+    about_me: str = Form(""),
     use_ai: str = Form(""),
     ocr: str = Form(""),
 ) -> Response:
     service = profile_service(request)
     llm = _llm(request) if use_ai else None
+    pasted = "\n\n".join(part for part in (text.strip(), about_me.strip()) if part)
     try:
         if file is not None and file.filename:
             data = await file.read(service.settings.max_cv_upload_bytes + 1)
-            result = service.parse_upload(data, file.filename, llm, ocr=bool(ocr))
-        elif text.strip():
-            result = service.parse_pasted(text, llm)
+            result = service.parse_upload(
+                data, file.filename, llm, ocr=bool(ocr), extra_text=pasted
+            )
+        elif pasted:
+            result = service.parse_pasted(pasted, llm)
         else:
-            raise ProfileValidationError("Choose a CV file or paste its text.")
+            raise ProfileValidationError(
+                "Choose a CV file, add details, or tell us about yourself."
+            )
     except TailrdError as exc:
         return error_page(request, exc)
     pid = secrets.token_urlsafe(8)
@@ -137,18 +286,24 @@ async def review_page(request: Request, pid: str) -> Response:
 
 
 @router.post("/profile/review/{pid}")
-async def review_decision(request: Request, pid: str, action: str = Form(...)) -> Response:
+async def review_decision(request: Request, pid: str) -> Response:
     pending: PendingImport | None = request.app.state.pending.pop(pid, None)
     if pending is None:
         return redirect("/profile")
-    if action != "confirm":
+    form = await request.form()
+    chosen_action = str(form.get("action") or "confirm")
+    if chosen_action == "cancel":
         set_flash(request, "Import cancelled. Nothing was changed.")
         return redirect("/profile")
     try:
-        changes = profile_service(request).commit(pending.profile, confirm=True)
+        edited_profile = _apply_review_edits(pending.profile, form)
+        changes = profile_service(request).commit(edited_profile, confirm=True)
     except TailrdError as exc:
         return error_page(request, exc)
-    set_flash(request, f"Profile saved ({len(changes)} changes).")
+    set_flash(
+        request,
+        f"Profile saved ({len(changes)} changes). View or edit all your saved information below.",
+    )
     return redirect("/profile")
 
 

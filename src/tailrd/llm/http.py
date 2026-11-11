@@ -25,6 +25,11 @@ def post_json(
 ) -> dict[str, Any]:
     try:
         resp = client.post(url, headers=headers, json=body)
+    except httpx.ConnectError as exc:
+        raise LlmUnavailableError(
+            f"{provider} is not reachable. Check that the service is running or switch provider in Settings.",
+            detail=str(exc),
+        ) from exc
     except (httpx.TimeoutException, httpx.TransportError) as exc:
         raise TransientLlmError(f"{provider} network error: {type(exc).__name__}") from exc
 

@@ -1,4 +1,4 @@
-// Photo crop (3:4) and signature drawing. Runs only on the photo and signature page.
+// Photo crop (3:4) with pointer drag + keyboard arrows/zoom, and signature drawing with undo + clear.
 (() => {
   const FRAME_W = 240, FRAME_H = 320;
 
@@ -13,6 +13,10 @@
     const py = document.getElementById("crop-y");
     const out = { x: document.getElementById("cx"), y: document.getElementById("cy"), w: document.getElementById("cw"), h: document.getElementById("ch") };
     let iw = 0, ih = 0;
+
+    function clamp(val, min, max) {
+      return Math.min(max, Math.max(min, val));
+    }
 
     function update() {
       if (!iw) return;
@@ -45,33 +49,79 @@
     [zoom, px, py].forEach((el) => el.addEventListener("input", update));
 
     let drag = null;
-    frame.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, y: e.clientY, px: Number(px.value), py: Number(py.value) }; frame.setPointerCapture(e.pointerId); });
+    frame.addEventListener("pointerdown", (e) => {
+      drag = { x: e.clientX, y: e.clientY, px: Number(px.value), py: Number(py.value) };
+      frame.setPointerCapture(e.pointerId);
+    });
     frame.addEventListener("pointermove", (e) => {
       if (!drag || !iw) return;
       const cover = Math.max(FRAME_W / iw, FRAME_H / ih);
       const scale = cover * (Number(zoom.value) / 100);
       const spanX = (iw - FRAME_W / scale) * scale, spanY = (ih - FRAME_H / scale) * scale;
-      if (spanX > 0) px.value = Math.min(100, Math.max(0, drag.px - ((e.clientX - drag.x) / spanX) * 100));
-      if (spanY > 0) py.value = Math.min(100, Math.max(0, drag.py - ((e.clientY - drag.y) / spanY) * 100));
+      if (spanX > 0) px.value = clamp(drag.px - ((e.clientX - drag.x) / spanX) * 100, 0, 100);
+      if (spanY > 0) py.value = clamp(drag.py - ((e.clientY - drag.y) / spanY) * 100, 0, 100);
       update();
     });
     frame.addEventListener("pointerup", () => { drag = null; });
+
+    // Keyboard accessibility (arrows to move, +/- to zoom)
+    frame.addEventListener("keydown", (e) => {
+      if (!iw) return;
+      const step = e.shiftKey ? 10 : 4;
+      if (e.key === "ArrowLeft") { px.value = clamp(Number(px.value) - step, 0, 100); e.preventDefault(); update(); }
+      else if (e.key === "ArrowRight") { px.value = clamp(Number(px.value) + step, 0, 100); e.preventDefault(); update(); }
+      else if (e.key === "ArrowUp") { py.value = clamp(Number(py.value) - step, 0, 100); e.preventDefault(); update(); }
+      else if (e.key === "ArrowDown") { py.value = clamp(Number(py.value) + step, 0, 100); e.preventDefault(); update(); }
+      else if (e.key === "+" || e.key === "=") { zoom.value = clamp(Number(zoom.value) + 10, 100, 300); e.preventDefault(); update(); }
+      else if (e.key === "-" || e.key === "_") { zoom.value = clamp(Number(zoom.value) - 10, 100, 300); e.preventDefault(); update(); }
+    });
   }
 
-  // ---- signature pad ----
+  // ---- signature pad with undo & clear ----
   const pad = document.getElementById("sig-pad");
   if (pad) {
     const ctx = pad.getContext("2d");
     ctx.lineWidth = 3; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.strokeStyle = "#14146e";
     let drawing = false, inked = false;
+    const history = [];
     const pos = (e) => {
       const r = pad.getBoundingClientRect();
       return [(e.clientX - r.left) * (pad.width / r.width), (e.clientY - r.top) * (pad.height / r.height)];
     };
-    pad.addEventListener("pointerdown", (e) => { drawing = true; pad.setPointerCapture(e.pointerId); ctx.beginPath(); ctx.moveTo(...pos(e)); });
-    pad.addEventListener("pointermove", (e) => { if (!drawing) return; ctx.lineTo(...pos(e)); ctx.stroke(); inked = true; });
+    pad.addEventListener("pointerdown", (e) => {
+      history.push(ctx.getImageData(0, 0, pad.width, pad.height));
+      if (history.length > 25) history.shift();
+      drawing = true;
+      pad.setPointerCapture(e.pointerId);
+      ctx.beginPath();
+      ctx.moveTo(...pos(e));
+    });
+    pad.addEventListener("pointermove", (e) => {
+      if (!drawing) return;
+      ctx.lineTo(...pos(e));
+      ctx.stroke();
+      inked = true;
+    });
     pad.addEventListener("pointerup", () => { drawing = false; });
-    document.getElementById("sig-clear").addEventListener("click", () => { ctx.clearRect(0, 0, pad.width, pad.height); inked = false; });
+
+    const undoBtn = document.getElementById("sig-undo");
+    if (undoBtn) {
+      undoBtn.addEventListener("click", () => {
+        const prev = history.pop();
+        if (prev) {
+          ctx.putImageData(prev, 0, 0);
+          inked = history.length > 0;
+        } else {
+          ctx.clearRect(0, 0, pad.width, pad.height);
+          inked = false;
+        }
+      });
+    }
+    document.getElementById("sig-clear").addEventListener("click", () => {
+      history.length = 0;
+      ctx.clearRect(0, 0, pad.width, pad.height);
+      inked = false;
+    });
     document.getElementById("sig-draw-form").addEventListener("submit", (e) => {
       if (!inked) { e.preventDefault(); e.stopImmediatePropagation(); window.alert("Draw your signature first."); return; }
       document.getElementById("sig-drawn").value = pad.toDataURL("image/png");

@@ -3,39 +3,86 @@
 from __future__ import annotations
 
 from datetime import date
+from pathlib import Path
 from typing import get_args
 
 from fastapi import APIRouter, Form, Request
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, Response
 
 from tailrd.api.routes_profile import error_page, redirect, render_page, set_flash
-from tailrd.errors import ProfileValidationError, TailrdError
-from tailrd.models.application import Status
+from tailrd.errors import OutputPathError, ProfileValidationError, TailrdError
+from tailrd.fsutil import ensure_inside
+from tailrd.models.application import Application, Status
 from tailrd.tracker.compare import cv_lines, diff_lines
 from tailrd.tracker.export import to_csv
 from tailrd.tracker.repo import TrackerRepo
 
 router = APIRouter()
 STATUSES: tuple[str, ...] = get_args(Status)
+TRACKER_MEDIA = {
+    ".pdf": "application/pdf",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".md": "text/markdown; charset=utf-8",
+}
 
 
 def _repo(request: Request) -> TrackerRepo:
     return TrackerRepo(request.app.state.settings.data_dir / "tailrd.db")
 
 
+def _app_files(output_dir: Path, app: Application) -> list[str]:
+    if not app.run_dir:
+        return []
+    try:
+        folder = ensure_inside(output_dir, Path(app.run_dir))
+    except OutputPathError:
+        return []
+    if not folder.is_dir():
+        return []
+    return sorted(p.name for p in folder.iterdir() if p.is_file() and p.suffix in TRACKER_MEDIA)
+
+
 @router.get("/tracker", response_class=HTMLResponse)
 async def tracker_page(request: Request, status: str = "") -> Response:
     chosen: Status | None = status if status in STATUSES else None  # type: ignore[assignment]
     flash, request.app.state.flash = request.app.state.flash, None
+    repo = _repo(request)
+    rows = repo.list_all(chosen)
+    all_rows = repo.list_all()
+    out_dir = request.app.state.settings.output_dir
+    files_by_id = {a.id: _app_files(out_dir, a) for a in rows if a.id is not None}
+    counts = {s: sum(1 for a in all_rows if a.status == s) for s in STATUSES}
     ctx = {
-        "rows": _repo(request).list_all(chosen),
-        "all_rows": _repo(request).list_all(),
-        "due": _repo(request).due(date.today()),
+        "rows": rows,
+        "all_rows": all_rows,
+        "due": repo.due(date.today()),
         "statuses": STATUSES,
         "chosen": chosen or "",
         "flash": flash,
+        "files_by_id": files_by_id,
+        "counts": counts,
     }
     return render_page(request, "tracker.html", ctx)
+
+
+@router.get("/tracker/{app_id}/files/{filename}")
+async def tracker_file(request: Request, app_id: int, filename: str) -> Response:
+    app = _repo(request).get(app_id)
+    if app is None or not app.run_dir or "/" in filename or "\\" in filename:
+        return Response(status_code=404)
+    out_dir = request.app.state.settings.output_dir
+    try:
+        folder = ensure_inside(out_dir, Path(app.run_dir))
+        target = ensure_inside(folder, folder / filename)
+    except OutputPathError:
+        return Response(status_code=404)
+    if not target.is_file() or target.suffix not in TRACKER_MEDIA:
+        return Response(status_code=404)
+    return FileResponse(
+        target,
+        media_type=TRACKER_MEDIA[target.suffix],
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @router.get("/tracker/export.csv")

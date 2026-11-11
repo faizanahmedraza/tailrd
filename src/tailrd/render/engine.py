@@ -122,10 +122,31 @@ def render_html(layout: Layout, context: dict[str, Any]) -> str:
         lstrip_blocks=True,
     )
     m = layout.manifest
+    requested_font = str(context.get("font_family") or m.font.family)
+    try:
+        f_css = font_face_css(requested_font)
+        active_font = requested_font
+    except KeyError:
+        f_css = font_face_css(m.font.family)
+        active_font = m.font.family
+    line_spacing = context.get("line_spacing")
+    css_text = layout.css
+    overrides: list[str] = []
+    if active_font != m.font.family:
+        fallback = "serif" if "Serif" in active_font else "sans-serif"
+        overrides.append(f"font-family: '{active_font}', {fallback} !important;")
+    if (
+        isinstance(line_spacing, (int, float))
+        and 1.0 <= float(line_spacing) <= 2.2
+        and abs(float(line_spacing) - 1.3) > 1e-4
+    ):
+        overrides.append(f"line-height: {float(line_spacing):.2f} !important;")
+    if overrides:
+        css_text = f"{css_text}\nbody {{ {' '.join(overrides)} }}"
     base = {
         "manifest": m,
-        "css": layout.css,
-        "font_css": font_face_css(m.font.family),
+        "css": css_text,
+        "font_css": f_css,
         "font_pt": context.get("font_pt", m.font.size_pt),
     }
     try:

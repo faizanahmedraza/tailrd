@@ -12,14 +12,24 @@ def make(**env: str) -> Settings:
 
 def test_defaults_do_not_need_a_key() -> None:
     s = make()
-    assert s.llm_provider == "gemini"
+    assert s.llm_provider == "ollama"
+    assert s.is_local_provider
     assert s.write_model and s.extract_model
 
 
 def test_missing_key_raises_only_when_requested() -> None:
-    s = make()
+    s = make(TAILRD_LLM_PROVIDER="gemini")
     with pytest.raises(ConfigError, match="GEMINI_API_KEY"):
         s.api_key()
+
+
+def test_auto_selects_provider_when_creds_present() -> None:
+    s_anth = make(ANTHROPIC_API_KEY="sk-ant-123")
+    assert s_anth.llm_provider == "anthropic"
+    assert s_anth.write_model == "claude-sonnet-4-5"
+    s_oai = make(OPENAI_API_KEY="sk-proj-123")
+    assert s_oai.llm_provider == "openai"
+    assert s_oai.write_model == "gpt-4.1"
 
 
 def test_env_override(monkeypatch: pytest.MonkeyPatch) -> None:

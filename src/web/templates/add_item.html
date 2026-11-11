@@ -1,21 +1,26 @@
 {% extends "base.html" %}
 {% block title %}{{ spec.title }} - Tailrd{% endblock %}
 {% block content %}
-<h1>{{ spec.title }}</h1>
+<div class="card-head">
+  <h1 style="margin:0">{{ spec.title }}</h1>
+  <a class="button sm" href="/profile">Back to profile</a>
+</div>
 {% if error %}<p id="err" class="alert" role="alert"><strong>Could not save.</strong> {{ error }}</p>{% endif %}
-<form method="post" action="/profile/add/{{ list_path }}">
-  {% for f in spec.fields %}
-    <label for="f-{{ loop.index }}">{{ f.label }}{% if f.required %} (required){% endif %}</label>
-    {% if f.kind == "textarea" %}
-    <textarea id="f-{{ loop.index }}" name="{{ f.name }}"{% if f.hint %} aria-describedby="h-{{ loop.index }}"{% endif %}>{{ values.get(f.name, "") }}</textarea>
-    {% else %}
-    <input id="f-{{ loop.index }}" name="{{ f.name }}" type="{{ 'number' if f.kind == 'number' else 'text' }}" value="{{ values.get(f.name, '') }}"{% if f.required %} required{% endif %}{% if f.hint %} aria-describedby="h-{{ loop.index }}"{% endif %}>
-    {% endif %}
-    {% if f.hint %}<p class="hint" id="h-{{ loop.index }}">{{ f.hint }}</p>{% endif %}
-  {% endfor %}
-  <div class="actions">
-    <button type="submit" class="primary">Add</button>
-    <a class="button" href="/profile">Cancel</a>
-  </div>
-</form>
+<section class="card" aria-label="{{ spec.title }}">
+  <form method="post" action="/profile/add/{{ list_path }}">
+    {% for f in spec.fields %}
+      <label for="f-{{ loop.index }}"{% if loop.first %} style="margin-top:0"{% endif %}>{{ f.label }}{% if f.required %} (required){% endif %}</label>
+      {% if f.kind == "textarea" %}
+      <textarea id="f-{{ loop.index }}" name="{{ f.name }}"{% if f.hint %} aria-describedby="h-{{ loop.index }}"{% endif %}>{{ values.get(f.name, "") }}</textarea>
+      {% else %}
+      <input id="f-{{ loop.index }}" name="{{ f.name }}" type="{{ 'number' if f.kind == 'number' else 'text' }}" value="{{ values.get(f.name, '') }}"{% if f.required %} required{% endif %}{% if f.hint %} aria-describedby="h-{{ loop.index }}"{% endif %}>
+      {% endif %}
+      {% if f.hint %}<p class="hint" id="h-{{ loop.index }}">{{ f.hint }}</p>{% endif %}
+    {% endfor %}
+    <div class="actions">
+      <button type="submit" class="primary">Add</button>
+      <a class="button" href="/profile">Cancel</a>
+    </div>
+  </form>
+</section>
 {% endblock %}

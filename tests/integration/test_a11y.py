@@ -23,6 +23,7 @@ PAGES = [
     "/profile/assets",
     "/tracker",
     "/settings",
+    "/demo",
     "/tracker/compare?a=1&b=2",
 ]
 

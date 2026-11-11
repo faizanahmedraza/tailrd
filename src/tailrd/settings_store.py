@@ -9,12 +9,20 @@ from tailrd.errors import ProfileValidationError
 from tailrd.fsutil import write_atomic
 
 SAFE_VALUE = re.compile(r"^[A-Za-z0-9._:/\-]{0,100}$")
+SAFE_KEY_VALUE = re.compile(r"^[A-Za-z0-9._:/\-+=]{0,256}$")
+SAFE_FONT_VALUE = re.compile(r"^[A-Za-z0-9 ]{0,50}$")
 
 
 def update_env_file(path: Path, values: dict[str, str]) -> None:
     """Set KEY=value lines; existing lines for other keys are kept exactly."""
     for key, value in values.items():
-        if not re.fullmatch(r"[A-Z][A-Z0-9_]*", key) or not SAFE_VALUE.fullmatch(value):
+        if key.endswith("_API_KEY"):
+            pattern = SAFE_KEY_VALUE
+        elif key == "TAILRD_DOC_FONT":
+            pattern = SAFE_FONT_VALUE
+        else:
+            pattern = SAFE_VALUE
+        if not re.fullmatch(r"[A-Z][A-Z0-9_]*", key) or not pattern.fullmatch(value):
             raise ProfileValidationError(
                 "Use only letters, digits and . _ : / - in provider and model names."
             )

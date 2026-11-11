@@ -1,24 +1,46 @@
 {% macro import_form(provider, is_local, button="Read my CV") %}
-<form method="post" action="/profile/import" enctype="multipart/form-data">
-  <label for="cv-file">CV file (PDF, DOCX or TXT, up to 10 MB)</label>
-  <input id="cv-file" name="file" type="file" accept=".pdf,.docx,.txt">
-  <p class="hint">
-    <label class="inline" style="font-weight:400">
-      <input type="checkbox" name="ocr" value="1">
-      My PDF is a scan (read it with OCR).
-    </label>
-    OCR runs on this computer with Tesseract. The page images are never sent anywhere. Check the result carefully.
-  </p>
-  <label for="cv-text">Or paste the text of your CV</label>
-  <textarea id="cv-text" name="text" rows="8" lang="en"></textarea>
-  <p class="hint">
-    <label class="inline" style="font-weight:400">
-      <input type="checkbox" name="use_ai" value="1" checked>
-      Use the AI model ({{ provider }}) to read the CV.
-    </label>
-    {% if is_local %}It runs on this computer.{% else %}The CV text, without email, phone and street address, is sent to {{ provider }}. Photo and signature are never sent.{% endif %}
-    Without it, a simpler reader is used and you should check the result carefully.
-  </p>
+<form method="post" action="/profile/import" enctype="multipart/form-data" data-busy="Processing your information and building your structured profile... Please wait.">
+  <div class="card" style="margin-top:0;background:var(--surface-2)">
+    <h3 style="margin-top:0">Step 1: Provide your CV &amp; additional details</h3>
+
+    <label for="cv-file" style="margin-top:8px">Option A &mdash; Upload a CV file (PDF, DOCX or TXT, up to 10 MB)</label>
+    <input id="cv-file" name="file" type="file" accept=".pdf,.docx,.txt">
+    <p class="hint">
+      <label class="inline" style="font-weight:400">
+        <input type="checkbox" name="ocr" value="1">
+        My PDF is a scan (read it with OCR).
+      </label>
+      <br>
+      <span><strong>Can OCR and the AI model below both be checked? Yes!</strong> OCR (Tesseract) runs locally first to turn scanned page images into text; then Step 2 below structures that text into your profile fields. Leave OCR unchecked for normal digital PDFs or Word files.</span>
+    </p>
+
+    <details style="margin-top:12px">
+      <summary>Option B &mdash; Add additional details (extra skills, achievements, projects, or notes)</summary>
+      <label for="cv-text" style="margin-top:8px">Additional details to include in your profile</label>
+      <textarea id="cv-text" name="text" rows="5" lang="en" placeholder="Add any extra details not on your CV — e.g. recent projects, metrics, additional skills, certifications, languages, or extra work details..."></textarea>
+      <p class="hint">You can fill this alongside an uploaded CV file (both will be combined) or submit it on its own.</p>
+    </details>
+
+    <details style="margin-top:10px">
+      <summary>Option C &mdash; Don't have a CV? Tell us about yourself</summary>
+      <label for="cv-about" style="margin-top:8px">Describe your background in your own words</label>
+      <textarea id="cv-about" name="about_me" rows="6" placeholder="Write your full name, email/phone/city, work experience (job title, company, dates, achievements), education (degree, school, year), skills, and languages..."></textarea>
+      <p class="hint">Tailrd will turn your description into a complete structured profile that you can review and edit before saving.</p>
+    </details>
+  </div>
+
+  <div class="card" style="margin-top:12px">
+    <h3 style="margin-top:0">Step 2: How to structure your profile fields</h3>
+    <p class="hint" style="margin-top:4px">
+      <label class="inline" style="font-weight:600;color:var(--text)">
+        <input type="checkbox" name="use_ai" value="1" checked>
+        Use the AI model ({{ provider }}) to read the CV.
+      </label>
+      <br>
+      {% if is_local %}It runs on this computer (local). If Ollama is not running, Tailrd automatically uses its instant built-in rule reader with zero delay.{% else %}The CV text, without email, phone and street address, is sent to {{ provider }}. Photo and signature are never sent.{% endif %}
+    </p>
+  </div>
+
   <div class="actions"><button type="submit" class="primary">{{ button }}</button></div>
 </form>
 {% endmacro %}

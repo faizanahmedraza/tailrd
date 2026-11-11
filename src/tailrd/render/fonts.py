@@ -20,6 +20,22 @@ class FontFace:
     path: Path
 
 
+DOC_FONT_CHOICES: list[tuple[str, str]] = [
+    ("Source Sans 3", "Source Sans 3 (Standard — Clean Editorial Sans)"),
+    ("Liberation Serif", "Liberation Serif (Classic Executive Serif — Times/Georgia style)"),
+    ("DejaVu Serif", "DejaVu Serif (Traditional Academic & Book Serif)"),
+    ("Liberation Sans", "Liberation Sans (Swiss Corporate Sans — Helvetica style)"),
+    ("Ubuntu", "Ubuntu (Modern European Humanist Sans)"),
+]
+
+LINE_SPACING_CHOICES: list[tuple[float, str]] = [
+    (1.15, "1.15 — Compact (fits more on 1 page)"),
+    (1.25, "1.25 — Crisp business spacing"),
+    (1.3, "1.30 — Standard (recommended default)"),
+    (1.4, "1.40 — Comfortable (airy & easy to read)"),
+    (1.5, "1.50 — Relaxed (generous executive spacing)"),
+]
+
 _DOC_FONTS: dict[str, list[tuple[int, str, str]]] = {
     "Source Sans 3": [
         (400, "normal", "SourceSans3-Regular.ttf"),
@@ -27,8 +43,39 @@ _DOC_FONTS: dict[str, list[tuple[int, str, str]]] = {
         (700, "normal", "SourceSans3-Bold.ttf"),
         (400, "italic", "SourceSans3-Italic.ttf"),
     ],
+    "Liberation Serif": [
+        (400, "normal", "LiberationSerif-Regular.ttf"),
+        (600, "normal", "LiberationSerif-Bold.ttf"),
+        (700, "normal", "LiberationSerif-Bold.ttf"),
+        (400, "italic", "LiberationSerif-Italic.ttf"),
+    ],
+    "DejaVu Serif": [
+        (400, "normal", "DejaVuSerif.ttf"),
+        (600, "normal", "DejaVuSerif-Bold.ttf"),
+        (700, "normal", "DejaVuSerif-Bold.ttf"),
+        (400, "italic", "DejaVuSerif-Italic.ttf"),
+    ],
+    "Liberation Sans": [
+        (400, "normal", "LiberationSans-Regular.ttf"),
+        (600, "normal", "LiberationSans-Bold.ttf"),
+        (700, "normal", "LiberationSans-Bold.ttf"),
+        (400, "italic", "LiberationSans-Italic.ttf"),
+    ],
+    "Ubuntu": [
+        (400, "normal", "Ubuntu-R.ttf"),
+        (600, "normal", "Ubuntu-M.ttf"),
+        (700, "normal", "Ubuntu-B.ttf"),
+        (400, "italic", "Ubuntu-RI.ttf"),
+    ],
 }
-_LICENCES = {"Source Sans 3": "OFL-SourceSans3.txt", "Inter": "OFL-Inter.txt"}
+_LICENCES = {
+    "Source Sans 3": "OFL-SourceSans3.txt",
+    "Inter": "OFL-Inter.txt",
+    "Liberation Serif": "OFL-SourceSans3.txt",
+    "DejaVu Serif": "OFL-SourceSans3.txt",
+    "Liberation Sans": "OFL-SourceSans3.txt",
+    "Ubuntu": "OFL-SourceSans3.txt",
+}
 
 
 def document_faces(family: str = "Source Sans 3", fonts_dir: Path = FONTS_DIR) -> list[FontFace]:

@@ -1,29 +1,34 @@
 {% extends "base.html" %}
 {% block title %}Edit - Tailrd{% endblock %}
 {% block content %}
-<h1>Edit field</h1>
-<p class="muted">{{ path }}</p>
-<form method="post" action="/profile/edit">
-  <input type="hidden" name="path" value="{{ path }}">
-  {% if is_date %}
-    <label for="f-year">Year</label>
-    <input id="f-year" name="year" type="number" min="1950" max="2100" value="{{ year }}"{% if error %} aria-invalid="true" aria-describedby="err"{% endif %}>
-    <label for="f-month">Month (1-12, optional)</label>
-    <input id="f-month" name="month" type="number" min="1" max="12" value="{{ month }}">
-    <p class="hint">Leave the year empty for "present" (end dates) or no date.</p>
-  {% else %}
-    <label for="f-value">New value</label>
-    {% if multiline %}
-    <textarea id="f-value" name="value"{% if error %} aria-invalid="true" aria-describedby="err"{% endif %}>{{ value }}</textarea>
+<div class="card-head">
+  <h1 style="margin:0">Edit field</h1>
+  <a class="button sm" href="/profile">Back to profile</a>
+</div>
+<p class="muted"><code>{{ path }}</code></p>
+<section class="card" aria-label="Edit form">
+  <form method="post" action="/profile/edit">
+    <input type="hidden" name="path" value="{{ path }}">
+    {% if is_date %}
+      <label for="f-year" style="margin-top:0">Year</label>
+      <input id="f-year" name="year" type="number" min="1950" max="2100" value="{{ year }}"{% if error %} aria-invalid="true" aria-describedby="err"{% endif %}>
+      <label for="f-month">Month (1-12, optional)</label>
+      <input id="f-month" name="month" type="number" min="1" max="12" value="{{ month }}">
+      <p class="hint">Leave the year empty for "present" (end dates) or no date.</p>
     {% else %}
-    <input id="f-value" name="value" type="text" value="{{ value }}"{% if error %} aria-invalid="true" aria-describedby="err"{% endif %}>
+      <label for="f-value" style="margin-top:0">New value</label>
+      {% if multiline %}
+      <textarea id="f-value" name="value"{% if error %} aria-invalid="true" aria-describedby="err"{% endif %}>{{ value }}</textarea>
+      {% else %}
+      <input id="f-value" name="value" type="text" value="{{ value }}"{% if error %} aria-invalid="true" aria-describedby="err"{% endif %}>
+      {% endif %}
+      <p class="hint">Leave empty to clear this field.</p>
     {% endif %}
-    <p class="hint">Leave empty to clear this field.</p>
-  {% endif %}
-  {% if error %}<p id="err" class="error-text" role="alert">{{ error }}</p>{% endif %}
-  <div class="actions">
-    <button type="submit" class="primary">Save</button>
-    <a class="button" href="/profile">Cancel</a>
-  </div>
-</form>
+    {% if error %}<p id="err" class="error-text" role="alert">{{ error }}</p>{% endif %}
+    <div class="actions">
+      <button type="submit" class="primary">Save</button>
+      <a class="button" href="/profile">Cancel</a>
+    </div>
+  </form>
+</section>
 {% endblock %}

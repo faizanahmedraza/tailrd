@@ -18,10 +18,18 @@ class ProfileService:
         self.settings = settings
 
     def parse_upload(
-        self, data: bytes, filename: str, llm: LlmClient | None, *, ocr: bool = False
+        self,
+        data: bytes,
+        filename: str,
+        llm: LlmClient | None,
+        *,
+        ocr: bool = False,
+        extra_text: str = "",
     ) -> ParseResult:
         """Read a CV file and keep the raw upload. Nothing is saved to the profile yet."""
         text = extract_text(data, filename, max_bytes=self.settings.max_cv_upload_bytes, ocr=ocr)
+        if extra_text.strip():
+            text = f"{text}\n\n{normalize_text(extra_text)}"
         self.store.save_source(data, filename)
         return parse_profile(text, llm)
 

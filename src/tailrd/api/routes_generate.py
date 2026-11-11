@@ -15,6 +15,7 @@ from tailrd.pipeline import assets_for, run_application
 from tailrd.profile.answers import AnswersLog
 from tailrd.profile.store import ProfileStore
 from tailrd.render.engine import TemplateRegistry
+from tailrd.render.fonts import DOC_FONT_CHOICES, LINE_SPACING_CHOICES
 
 router = APIRouter()
 MEDIA_TYPES = {
@@ -52,7 +53,21 @@ def _options_context(
         return None
     registry = _registry(request)
     assets = assets_for(profile, store)
-    options = make_options(profile, session.jd, registry, assets, date.today())
+    default_lay = (
+        settings.default_layout
+        if settings.default_layout and settings.default_layout != "auto"
+        else None
+    )
+    options = make_options(
+        profile,
+        session.jd,
+        registry,
+        assets,
+        date.today(),
+        layout=default_lay,
+        font_family=settings.doc_font,
+        line_spacing=settings.doc_line_spacing,
+    )
     inputs = collect_answers(AnswersLog(store.answers_path), session.answers)
     shown, _ = build_preview(profile, session.jd, options, inputs.answers)
     layouts = registry.list("cv")
@@ -61,6 +76,9 @@ def _options_context(
         "jd": session.jd,
         "options": options,
         "layouts": layouts,
+        "doc_fonts": DOC_FONT_CHOICES,
+        "line_spacings": LINE_SPACING_CHOICES,
+        "default_layout": settings.default_layout or "auto",
         "has_photo": assets.photo is not None,
         "has_signature": assets.signature is not None,
         "personal": [
@@ -88,6 +106,8 @@ def generate(
     sid: str,
     language: str = Form("auto"),
     layout: str = Form(""),
+    font_family: str = Form(""),
+    line_spacing: str = Form(""),
     photo: str = Form(""),
     signature: str = Form(""),
     place: str = Form(""),
@@ -111,15 +131,28 @@ def generate(
             raise ProfileValidationError("Choose German, English or both.")
         today = date.today()
         assets = assets_for(profile, store)
+        chosen_layout = layout or (
+            settings.default_layout
+            if settings.default_layout and settings.default_layout != "auto"
+            else None
+        )
+        chosen_font = font_family.strip() or settings.doc_font
+        try:
+            chosen_spacing = (
+                float(line_spacing.strip()) if line_spacing.strip() else settings.doc_line_spacing
+            )
+        except ValueError:
+            chosen_spacing = settings.doc_line_spacing
         options = make_options(
             profile, session.jd, registry, assets, today,
             language=language,  # type: ignore[arg-type]
-            layout=layout or None,
+            layout=chosen_layout,
             photo=bool(photo), signature=bool(signature), place=place,
             on_date=_parse_date(on_date, today),
             personal={p for p in personal if p in PERSONAL_LABELS},  # type: ignore[misc]
             interests=bool(interests), docx=bool(docx),
             attachments=attachments.split(","), start_date=start_date,
+            font_family=chosen_font, line_spacing=chosen_spacing,
         )  # fmt: skip
         inputs = collect_answers(AnswersLog(store.answers_path), session.answers)
         result = run_application(

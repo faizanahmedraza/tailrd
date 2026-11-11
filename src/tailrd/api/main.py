@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import secrets
 from collections.abc import Awaitable, Callable
+from datetime import date
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -14,6 +15,7 @@ from fastapi.templating import Jinja2Templates
 
 from tailrd import __version__
 from tailrd.api.routes_assets import router as assets_router
+from tailrd.api.routes_demo import router as demo_router
 from tailrd.api.routes_generate import router as generate_router
 from tailrd.api.routes_jobs import router as jobs_router
 from tailrd.api.routes_profile import router as profile_router
@@ -22,10 +24,11 @@ from tailrd.api.routes_tracker import router as tracker_router
 from tailrd.config import Settings, get_settings
 from tailrd.errors import TailrdError
 from tailrd.llm.base import LlmClient
-from tailrd.paths import WEB_STATIC_DIR, WEB_TEMPLATES_DIR
+from tailrd.paths import FONTS_DIR, WEB_STATIC_DIR, WEB_TEMPLATES_DIR
 from tailrd.profile.service import ProfileService
 from tailrd.profile.store import ProfileStore
 from tailrd.render.engine import TemplateRegistry
+from tailrd.tracker.repo import TrackerRepo
 
 TOKEN_HEADER = "x-tailrd-token"  # noqa: S105
 MUTATING = {"POST", "PUT", "PATCH", "DELETE"}
@@ -36,11 +39,26 @@ def _host_of(value: str) -> str:
     return (urlparse(value if "//" in value else f"//{value}").hostname or "").lower()
 
 
+def _load_or_create_token(data_dir: Path) -> str:
+    try:
+        data_dir.mkdir(parents=True, exist_ok=True)
+        token_file = data_dir / ".ui_token"
+        if token_file.is_file():
+            existing = token_file.read_text(encoding="utf-8").strip()
+            if len(existing) >= 20:
+                return existing
+        token = secrets.token_urlsafe(32)
+        token_file.write_text(token, encoding="utf-8")
+        return token
+    except OSError:
+        return secrets.token_urlsafe(32)
+
+
 def create_app(settings: Settings | None = None, llm: LlmClient | None = None) -> FastAPI:
     settings = settings or get_settings()
     app = FastAPI(title="Tailrd", version=__version__, docs_url=None, redoc_url=None)
     app.state.settings = settings
-    app.state.token = secrets.token_urlsafe(32)
+    app.state.token = _load_or_create_token(settings.data_dir)
     app.state.llm = llm
     app.state.pending = {}
     app.state.jobs = {}
@@ -53,8 +71,9 @@ def create_app(settings: Settings | None = None, llm: LlmClient | None = None) -
         context_processors=[
             lambda request: {
                 "token": request.app.state.token,
-                "provider": settings.llm_provider,
-                "is_local": settings.is_local_provider,
+                "provider": request.app.state.settings.llm_provider,
+                "is_local": request.app.state.settings.is_local_provider,
+                "current_path": request.url.path,
             }
         ],
     )
@@ -65,9 +84,13 @@ def create_app(settings: Settings | None = None, llm: LlmClient | None = None) -
     app.include_router(jobs_router)
     app.include_router(tracker_router)
     app.include_router(settings_router)
+    app.include_router(demo_router)
 
     if WEB_STATIC_DIR.is_dir():
         app.mount("/static", StaticFiles(directory=str(WEB_STATIC_DIR)), name="static")
+    ui_fonts = FONTS_DIR / "ui"
+    if ui_fonts.is_dir():
+        app.mount("/fonts", StaticFiles(directory=str(ui_fonts)), name="fonts")
 
     @app.middleware("http")
     async def local_only_guard(
@@ -83,7 +106,10 @@ def create_app(settings: Settings | None = None, llm: LlmClient | None = None) -
             sent = request.headers.get(TOKEN_HEADER, "")
             if not secrets.compare_digest(sent, request.app.state.token):
                 return JSONResponse({"error": "Missing or invalid session token."}, status_code=403)
-        return await call_next(request)
+        response = await call_next(request)
+        if request.url.path.startswith("/static/"):
+            response.headers["Cache-Control"] = "no-cache"
+        return response
 
     @app.exception_handler(TailrdError)
     async def handle_tailrd_error(_request: Request, exc: TailrdError) -> JSONResponse:
@@ -95,6 +121,23 @@ def create_app(settings: Settings | None = None, llm: LlmClient | None = None) -
 
     @app.get("/", response_class=HTMLResponse)
     async def home(request: Request) -> Response:
-        return templates.TemplateResponse(request, "home.html", {})
+        store = app.state.profile_service.store
+        try:
+            profile = store.load()
+        except TailrdError:
+            profile = None
+        repo = TrackerRepo(settings.data_dir / "tailrd.db")
+        all_apps = repo.list_all()
+        due_apps = repo.due(date.today())
+        ctx = {
+            "has_profile": profile is not None,
+            "profile_name": profile.contact.full_name if profile else "",
+            "exp_count": len(profile.experience) if profile else 0,
+            "skill_count": len(profile.skills) if profile else 0,
+            "recent_apps": all_apps[:5],
+            "total_apps": len(all_apps),
+            "due_apps": due_apps,
+        }
+        return templates.TemplateResponse(request, "home.html", ctx)
 
     return app

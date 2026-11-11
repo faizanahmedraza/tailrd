@@ -70,3 +70,37 @@ def test_save_writes_env_and_confirms(client: TestClient, tmp_path: Path) -> Non
     assert client.post("/settings", data={"provider": "skynet"}).status_code == 400
     bad = client.post("/settings", data={"provider": "gemini", "write_model": "a b"})
     assert bad.status_code == 400 and "letters, digits" in bad.text
+
+
+def test_adding_api_key_auto_selects_provider(client: TestClient, tmp_path: Path) -> None:
+    done = client.post(
+        "/settings",
+        data={
+            "provider": "ollama",
+            "write_model": "",
+            "extract_model": "",
+            "anthropic_api_key": "sk-ant-api03-testkey123",
+        },
+    )
+    assert done.status_code == 200
+    text = (tmp_path / ".env").read_text(encoding="utf-8")
+    assert "ANTHROPIC_API_KEY=sk-ant-api03-testkey123" in text
+    assert "TAILRD_LLM_PROVIDER=anthropic" in text
+    assert "sk-ant-api03-testkey123" not in done.text
+
+
+def test_saving_font_line_spacing_and_preferred_layout(client: TestClient, tmp_path: Path) -> None:
+    done = client.post(
+        "/settings",
+        data={
+            "provider": "ollama",
+            "doc_font": "Liberation Serif",
+            "doc_line_spacing": "1.4",
+            "default_layout": "modern_two_column",
+        },
+    )
+    assert done.status_code == 200
+    text = (tmp_path / ".env").read_text(encoding="utf-8")
+    assert "TAILRD_DOC_FONT=Liberation Serif" in text
+    assert "TAILRD_DOC_LINE_SPACING=1.4" in text
+    assert "TAILRD_DEFAULT_LAYOUT=modern_two_column" in text

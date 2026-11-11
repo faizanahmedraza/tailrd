@@ -113,6 +113,8 @@ def cv_context(
         "place_date": place_date_line(options.place, options.date, lang),
         "full_name": profile.contact.full_name,
         "font_pt": font_pt or layout.manifest.font.size_pt,
+        "font_family": options.font_family,
+        "line_spacing": options.line_spacing,
     }
 
 
@@ -148,4 +150,6 @@ def letter_context(
         "start_date": options.start_date,
         "full_name": profile.contact.full_name,
         "font_pt": font_pt or layout.manifest.font.size_pt,
+        "font_family": options.font_family,
+        "line_spacing": options.line_spacing,
     }

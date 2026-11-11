@@ -194,3 +194,8 @@ def test_page_reminders_csv_and_compare(client: TestClient, tmp_path: Path) -> N
     assert "same text" in same
     assert client.get("/tracker/compare", params={"a": 1, "b": 99}).status_code == 400
     assert "Compare two CVs" in client.get("/tracker").text
+
+    served = client.get(f"/tracker/{one.id}/files/CV_Acme_J1.pdf")
+    assert served.status_code == 200 and served.headers["content-type"] == "application/pdf"
+    assert client.get(f"/tracker/{one.id}/files/missing.pdf").status_code == 404
+    assert client.get("/tracker/999/files/CV_Acme_J1.pdf").status_code == 404

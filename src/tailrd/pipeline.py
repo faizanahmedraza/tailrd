@@ -208,7 +208,6 @@ def run_application(
             letter = write_letter(
                 profile, jd, guarded, lang, answers=answers, start_date=options.start_date,
                 include_ref=options.include_generated_ref,
-                on_unresolved="fallback",
             )  # fmt: skip
             lm = letter_layout.manifest
 

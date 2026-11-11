@@ -78,6 +78,8 @@ def make_options(
     attachments: list[str] | None = None,
     start_date: str | None = None,
     include_generated_ref: bool = False,
+    font_family: str = "Source Sans 3",
+    line_spacing: float = 1.3,
 ) -> ApplicationOptions:
     """Proposed defaults with the user's choices on top. Personal fields are always opt-in."""
     base = default_options(profile, jd, registry, assets, today)
@@ -117,6 +119,8 @@ def make_options(
         attachments=[a.strip() for a in (attachments or []) if a.strip()],
         start_date=(start_date or "").strip() or None,
         include_generated_ref=include_generated_ref,
+        font_family=font_family or "Source Sans 3",
+        line_spacing=line_spacing,
     )
 
 

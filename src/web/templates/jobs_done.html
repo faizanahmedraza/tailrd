@@ -1,6 +1,16 @@
 {% extends "base.html" %}
 {% block title %}Answers saved - Tailrd{% endblock %}
 {% block content %}
+<ol class="stepper" aria-label="Application steps">
+  <li class="step-item done"><span class="step-num">&#10003;</span> <a href="/jobs/new">Job description</a></li>
+  <li class="step-sep" aria-hidden="true">&rarr;</li>
+  <li class="step-item done"><span class="step-num">&#10003;</span> <a href="/jobs/{{ sid }}">Review &amp; questions</a></li>
+  <li class="step-sep" aria-hidden="true">&rarr;</li>
+  <li class="step-item active" aria-current="step"><span class="step-num">3</span> Options &amp; privacy</li>
+  <li class="step-sep" aria-hidden="true">&rarr;</li>
+  <li class="step-item"><span class="step-num">4</span> Fit report &amp; PDFs</li>
+</ol>
+
 <h1>Answers saved</h1>
 <p class="notice" role="status">
   {{ answered }} answered, {{ skipped }} skipped{% if saved %}, {{ saved }} remembered for future jobs{% endif %}.
@@ -8,6 +18,7 @@
 <p>The job "{{ jd.role_title }}" at {{ jd.company }} is ready for the next step.</p>
 <div class="actions">
   <a class="button primary" href="/jobs/{{ sid }}/options">Continue to options</a>
+  <a class="button" href="/jobs/{{ sid }}">Back to job review</a>
   <a class="button" href="/jobs/new">Another job</a>
   <a class="button" href="/profile">My profile</a>
 </div>

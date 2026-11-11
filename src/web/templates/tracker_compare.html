@@ -3,20 +3,42 @@
 {% block head %}
 <style>
   .diff { font-family: ui-monospace, Consolas, monospace; font-size: 0.875rem; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; padding: 0; list-style: none; }
-  .diff li { padding: 1px 8px; border-left: 4px solid transparent; }
+  .diff li { padding: 4px 10px; border-left: 4px solid transparent; border-top: 1px solid var(--border); }
+  .diff li:first-child { border-top: none; }
   .diff .added { background: var(--surface-2); border-left-color: var(--success); }
   .diff .removed { background: var(--surface-2); border-left-color: var(--danger); text-decoration: line-through; }
 </style>
 {% endblock %}
 {% block content %}
-<h1>Compare CVs</h1>
-<p>Removed from #{{ first.id }} ({{ first.company }}) and added in #{{ second.id }} ({{ second.company }}).</p>
+<div class="card-head">
+  <h1 style="margin:0">Compare CVs</h1>
+  <a class="button sm" href="/tracker">Back to applications</a>
+</div>
+<p>Removed from <strong>#{{ first.id }} ({{ first.company }}, {{ first.role }})</strong> and added in <strong>#{{ second.id }} ({{ second.company }}, {{ second.role }})</strong>.</p>
+
+{% set added_count = lines | selectattr("kind", "equalto", "added") | list | length %}
+{% set removed_count = lines | selectattr("kind", "equalto", "removed") | list | length %}
+{% set same_count = lines | selectattr("kind", "equalto", "same") | list | length %}
+
 {% if lines | selectattr("kind", "ne", "same") | list %}
-<ul class="diff" aria-label="Changes">
-  {% for l in lines %}
-  <li class="{{ l.kind }}">{% if l.kind == "added" %}<span class="muted">Added: </span>{% elif l.kind == "removed" %}<span class="muted">Removed: </span>{% else %}<span class="muted">&nbsp;&nbsp;</span>{% endif %}{{ l.text }}</li>
-  {% endfor %}
-</ul>
+<div class="card">
+  <div class="card-head">
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <span class="badge badge-success">+{{ added_count }} added</span>
+      <span class="badge badge-danger">&minus;{{ removed_count }} removed</span>
+      <span class="badge badge-muted">{{ same_count }} unchanged</span>
+    </div>
+    <div>
+      <button type="button" class="sm" data-diff-toggle="all" aria-pressed="true">Show all lines</button>
+      <button type="button" class="sm" data-diff-toggle="changes" aria-pressed="false">Changes only</button>
+    </div>
+  </div>
+  <ul class="diff" aria-label="Changes">
+    {% for l in lines %}
+    <li class="{{ l.kind }}">{% if l.kind == "added" %}<span class="muted">Added: </span>{% elif l.kind == "removed" %}<span class="muted">Removed: </span>{% else %}<span class="muted">&nbsp;&nbsp;</span>{% endif %}{{ l.text }}</li>
+    {% endfor %}
+  </ul>
+</div>
 {% else %}
 <p class="notice">The two CVs have the same text.</p>
 {% endif %}

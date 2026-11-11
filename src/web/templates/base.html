@@ -6,25 +6,54 @@
   <meta name="tailrd-token" content="{{ token }}">
   <title>{% block title %}Tailrd{% endblock %}</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="/static/app.css">
-  <script src="/static/theme.js"></script>
-  <script src="/static/app.js" defer></script>
+  <link rel="stylesheet" href="/static/app.css?v=2">
+  <script src="/static/theme.js?v=2"></script>
+  <script src="/static/app.js?v=2" defer></script>
   {% block head %}{% endblock %}
 </head>
 <body>
   <a class="skip" href="#main">Skip to main content</a>
-  <header>
-    <strong>Tailrd</strong>
-    <nav aria-label="Main">
-      <a href="/">Home</a>
-      <a href="/jobs/new">New job</a>
-      <a href="/profile">Profile</a>
-      <a href="/tracker">Applications</a>
-      <a href="/settings">Settings</a>
-    </nav>
+  <header class="site-header">
+    <div class="header-left">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true">T</span>
+        <strong>Tailrd</strong>
+      </a>
+      <nav aria-label="Main">
+        <a href="/"{% if current_path == "/" %} aria-current="page"{% endif %}>Home</a>
+        <a href="/jobs/new"{% if current_path and current_path.startswith("/jobs") %} aria-current="page"{% endif %}>New job</a>
+        <a href="/profile"{% if current_path and current_path.startswith("/profile") %} aria-current="page"{% endif %}>Profile</a>
+        <a href="/tracker"{% if current_path and current_path.startswith("/tracker") %} aria-current="page"{% endif %}>Applications</a>
+        <a href="/settings"{% if current_path and current_path.startswith("/settings") %} aria-current="page"{% endif %}>Settings</a>
+        <a href="/demo"{% if current_path and current_path.startswith("/demo") %} aria-current="page"{% endif %}>Demo &amp; Guide</a>
+      </nav>
+    </div>
+    <div class="header-right">
+      <span class="badge {% if is_local %}badge-success{% else %}badge-primary{% endif %}" title="Configured AI provider">
+        {{ provider }} &middot; {% if is_local %}local{% else %}remote{% endif %}
+      </span>
+      <div class="theme-Quick">
+        <label for="header-theme">Theme</label>
+        <select id="header-theme" data-theme-select>
+          <option value="system">Auto</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
+      </div>
+    </div>
   </header>
   <main id="main">
     {% block content %}{% endblock %}
   </main>
+  <footer class="site-footer" role="contentinfo">
+    <div class="footer-inner">
+      <span>&copy; 2026 Tailrd. All rights reserved. Local-first &amp; privacy-first.</span>
+      <nav aria-label="Footer">
+        <a href="/demo">Demo &amp; How to Use</a>
+        <a href="/profile">Saved Profile</a>
+        <a href="/settings">AI &amp; Privacy Settings</a>
+      </nav>
+    </div>
+  </footer>
 </body>
 </html>

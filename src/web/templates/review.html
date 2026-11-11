@@ -1,55 +1,240 @@
 {% extends "base.html" %}
+{% from "_import_form.html" import import_form %}
 {% block title %}Review import - Tailrd{% endblock %}
 {% block content %}
 <h1>Review before saving</h1>
 <p>
-  Read with {% if pending.source == "llm" %}the AI model{% else %}simple rules{% endif %}.
-  {% if existing %}Your profile already exists. These are the changes that would be made.{% else %}This is what was found in your CV.{% endif %}
-  Nothing is saved until you confirm. You can edit every field afterwards.
+  Read with {% if pending.source == "llm" %}the AI model{% else %}built-in rules{% endif %}.
+  Nothing is saved until you confirm. Review, edit, modify, or add any details in the interactive form below before saving.
 </p>
 
 {% if pending.warnings %}
 <div class="notice" role="status">
-  <strong>Please check:</strong>
+  <strong>Note:</strong>
   <ul>{% for w in pending.warnings %}<li>{{ w }}</li>{% endfor %}</ul>
 </div>
 {% endif %}
 
-{% if not existing %}
-  {% for section in sections %}{% if section.cards %}
-  <h2>{{ section.title }}</h2>
-  {% for card in section.cards %}
-  <div class="card">
-    <h3>{{ card.title }}</h3>
-    <dl>
-      {% for row in card.rows %}{% if row.value != "-" %}
-      <div class="row" style="grid-template-columns: 200px 1fr"><dt>{{ row.label }}</dt><dd>{{ row.value }}</dd></div>
-      {% endif %}{% endfor %}
-    </dl>
+<details class="card">
+  <summary>Want to upload your CV again, add additional details, or tell us about yourself instead?</summary>
+  <p class="muted" style="margin-top:8px">Upload another file, add extra details, or describe yourself below to re-read from scratch.</p>
+  {{ import_form(provider, is_local, "Read again") }}
+</details>
+
+{% if existing and changes %}
+<details class="card">
+  <summary>View {{ changes | length }} difference(s) compared to your currently saved profile</summary>
+  <div class="table-wrap" style="margin-top:10px">
+    <table>
+      <caption class="muted">{{ changes | length }} changes</caption>
+      <thead><tr><th scope="col">Change</th><th scope="col">Field</th><th scope="col">Value</th></tr></thead>
+      <tbody>
+      {% for c in changes %}
+        <tr>
+          <td>{% if c.kind == "added" %}+ Added{% elif c.kind == "removed" %}&minus; Removed{% else %}~ Changed{% endif %}</td>
+          <td>{{ c.path }}</td>
+          <td>
+            {% if c.kind == "changed" %}{{ c.old }} &rarr; {{ c.new }}{% elif c.kind == "added" %}{{ c.new }}{% else %}{{ c.old }}{% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
   </div>
-  {% endfor %}
-  {% endif %}{% endfor %}
-{% elif changes %}
-<table>
-  <caption class="muted">{{ changes | length }} changes</caption>
-  <thead><tr><th scope="col">Change</th><th scope="col">Field</th><th scope="col">Value</th></tr></thead>
-  <tbody>
-  {% for c in changes %}
-    <tr>
-      <td>{% if c.kind == "added" %}+ Added{% elif c.kind == "removed" %}&minus; Removed{% else %}~ Changed{% endif %}</td>
-      <td>{{ c.path }}</td>
-      <td>
-        {% if c.kind == "changed" %}{{ c.old }} &rarr; {{ c.new }}{% elif c.kind == "added" %}{{ c.new }}{% else %}{{ c.old }}{% endif %}
-      </td>
-    </tr>
-  {% endfor %}
-  </tbody>
-</table>
-{% else %}
+</details>
+{% elif existing %}
 <p class="notice">No differences from your saved profile.</p>
 {% endif %}
 
-<form method="post" action="/profile/review/{{ pid }}">
+{% set p = pending.profile %}
+<form method="post" action="/profile/review/{{ pid }}" data-busy="Saving your profile...">
+  <input type="hidden" name="action" value="confirm" id="review-action-input">
+
+  <section class="card" aria-labelledby="edit-before-save-title">
+    <div class="card-head">
+      <h2 id="edit-before-save-title" style="margin:0">Edit, modify, or add details before saving</h2>
+      <span class="badge badge-primary">Interactive Editor</span>
+    </div>
+    <p class="muted" style="margin-top:4px">Every extracted field is editable below. You can change any value, remove items, or add new roles, education, and skills before saving.</p>
+
+    <div class="two-col" style="margin-top:16px">
+      <div class="card" style="margin:0;background:var(--surface-2)">
+        <h3 style="margin-top:0">Contact &amp; Personal Details</h3>
+        <label for="rev-name">Full name</label>
+        <input id="rev-name" name="contact_full_name" type="text" value="{{ p.contact.full_name or '' }}" placeholder="Your full name">
+        <div class="two-col" style="gap:10px">
+          <div>
+            <label for="rev-email">Email</label>
+            <input id="rev-email" name="contact_email" type="text" value="{{ p.contact.email or '' }}" placeholder="you@example.com">
+          </div>
+          <div>
+            <label for="rev-phone">Phone</label>
+            <input id="rev-phone" name="contact_phone" type="text" value="{{ p.contact.phone or '' }}" placeholder="+49 ...">
+          </div>
+        </div>
+        <label for="rev-street">Street address</label>
+        <input id="rev-street" name="contact_street" type="text" value="{{ p.contact.address.street or '' }}">
+        <div class="two-col" style="gap:10px">
+          <div>
+            <label for="rev-postal">Postal code</label>
+            <input id="rev-postal" name="contact_postal_code" type="text" value="{{ p.contact.address.postal_code or '' }}">
+          </div>
+          <div>
+            <label for="rev-city">City</label>
+            <input id="rev-city" name="contact_city" type="text" value="{{ p.contact.address.city or '' }}">
+          </div>
+        </div>
+        <div class="two-col" style="gap:10px">
+          <div>
+            <label for="rev-country">Country</label>
+            <input id="rev-country" name="contact_country" type="text" value="{{ p.contact.address.country or '' }}">
+          </div>
+          <div>
+            <label for="rev-nationality">Nationality (optional)</label>
+            <input id="rev-nationality" name="personal_nationality" type="text" value="{{ p.personal.nationality or '' }}">
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin:0;background:var(--surface-2)">
+        <h3 style="margin-top:0">Summary, Skills &amp; Languages</h3>
+        <label for="rev-summary">Professional summary</label>
+        <textarea id="rev-summary" name="summary" rows="4" placeholder="Brief overview of your experience and strengths...">{{ p.summary or '' }}</textarea>
+
+        <label for="rev-skills">Skills (comma-separated &mdash; edit or add more)</label>
+        <input id="rev-skills" name="skills_csv" type="text" value="{{ p.skills | map(attribute='name') | join(', ') }}" placeholder="Python, SQL, FastAPI, Docker">
+
+        <label for="rev-langs">Languages (comma-separated, e.g. German: C1, English: C2)</label>
+        <input id="rev-langs" name="languages_csv" type="text" value="{% for l in p.languages %}{{ l.language }}: {{ l.level }}{% if not loop.last %}, {% endif %}{% endfor %}" placeholder="German: C1, English: B2">
+
+        <label for="rev-interests">Interests (comma-separated, optional)</label>
+        <input id="rev-interests" name="interests_csv" type="text" value="{{ p.interests | join(', ') }}" placeholder="Open source, Cycling, Photography">
+      </div>
+    </div>
+
+    <div class="card-head" style="margin-top:24px;margin-bottom:8px">
+      <h3 style="margin:0">Work Experience ({{ p.experience | length }})</h3>
+    </div>
+    <div id="review-exp-list">
+      {% for e in p.experience %}
+      {% set i = loop.index0 %}
+      <div class="card" style="background:var(--surface-2)">
+        <div class="card-head" style="margin-bottom:6px">
+          <strong>Role #{{ loop.index }}</strong>
+          <label class="inline" style="font-weight:400;font-size:0.88rem">
+            <input type="checkbox" name="exp_{{ i }}_delete" value="1"> Remove this role
+          </label>
+        </div>
+        <div class="two-col" style="gap:12px">
+          <div>
+            <label for="exp-{{ i }}-title" style="margin-top:0">Job title</label>
+            <input id="exp-{{ i }}-title" name="exp_{{ i }}_title" type="text" value="{{ e.title }}">
+          </div>
+          <div>
+            <label for="exp-{{ i }}-company" style="margin-top:0">Company</label>
+            <input id="exp-{{ i }}-company" name="exp_{{ i }}_company" type="text" value="{{ e.company }}">
+          </div>
+        </div>
+        <div class="two-col" style="gap:12px">
+          <div>
+            <label for="exp-{{ i }}-loc">Location</label>
+            <input id="exp-{{ i }}-loc" name="exp_{{ i }}_location" type="text" value="{{ e.location or '' }}">
+          </div>
+          <div>
+            <label for="exp-{{ i }}-tech">Technologies (comma-separated)</label>
+            <input id="exp-{{ i }}-tech" name="exp_{{ i }}_technologies" type="text" value="{{ e.technologies | join(', ') }}">
+          </div>
+        </div>
+        <label for="exp-{{ i }}-bullets">Achievements &amp; responsibilities (one bullet per line)</label>
+        <textarea id="exp-{{ i }}-bullets" name="exp_{{ i }}_bullets" rows="3">{{ e.bullets | map(attribute='text') | join('\n') }}</textarea>
+      </div>
+      {% endfor %}
+    </div>
+
+    <details class="card" style="background:var(--surface-2);margin-top:8px">
+      <summary>+ Add another experience role</summary>
+      <div style="margin-top:10px">
+        <div class="two-col" style="gap:12px">
+          <div>
+            <label for="new-exp-title" style="margin-top:0">Job title</label>
+            <input id="new-exp-title" name="new_exp_title" type="text" placeholder="e.g. Senior Software Engineer">
+          </div>
+          <div>
+            <label for="new-exp-company" style="margin-top:0">Company</label>
+            <input id="new-exp-company" name="new_exp_company" type="text" placeholder="e.g. Acme GmbH">
+          </div>
+        </div>
+        <div class="two-col" style="gap:12px">
+          <div>
+            <label for="new-exp-loc">Location</label>
+            <input id="new-exp-loc" name="new_exp_location" type="text" placeholder="Berlin">
+          </div>
+          <div>
+            <label for="new-exp-year">Start year</label>
+            <input id="new-exp-year" name="new_exp_start_year" type="number" min="1950" max="2100" placeholder="2023">
+          </div>
+        </div>
+        <label for="new-exp-bullets">Achievements (one per line)</label>
+        <textarea id="new-exp-bullets" name="new_exp_bullets" rows="3" placeholder="Built and maintained..."></textarea>
+      </div>
+    </details>
+
+    <div class="card-head" style="margin-top:24px;margin-bottom:8px">
+      <h3 style="margin:0">Education ({{ p.education | length }})</h3>
+    </div>
+    <div id="review-edu-list">
+      {% for d in p.education %}
+      {% set i = loop.index0 %}
+      <div class="card" style="background:var(--surface-2)">
+        <div class="card-head" style="margin-bottom:6px">
+          <strong>Education #{{ loop.index }}</strong>
+          <label class="inline" style="font-weight:400;font-size:0.88rem">
+            <input type="checkbox" name="edu_{{ i }}_delete" value="1"> Remove this entry
+          </label>
+        </div>
+        <div class="two-col" style="gap:12px">
+          <div>
+            <label for="edu-{{ i }}-deg" style="margin-top:0">Degree</label>
+            <input id="edu-{{ i }}-deg" name="edu_{{ i }}_degree" type="text" value="{{ d.degree }}">
+          </div>
+          <div>
+            <label for="edu-{{ i }}-inst" style="margin-top:0">Institution</label>
+            <input id="edu-{{ i }}-inst" name="edu_{{ i }}_institution" type="text" value="{{ d.institution }}">
+          </div>
+        </div>
+        <div class="two-col" style="gap:12px">
+          <div>
+            <label for="edu-{{ i }}-field">Field of study</label>
+            <input id="edu-{{ i }}-field" name="edu_{{ i }}_field" type="text" value="{{ d.field or '' }}">
+          </div>
+          <div>
+            <label for="edu-{{ i }}-grade">Grade</label>
+            <input id="edu-{{ i }}-grade" name="edu_{{ i }}_grade" type="text" value="{{ d.grade or '' }}">
+          </div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+
+    <details class="card" style="background:var(--surface-2);margin-top:8px">
+      <summary>+ Add another education entry</summary>
+      <div style="margin-top:10px">
+        <div class="two-col" style="gap:12px">
+          <div>
+            <label for="new-edu-deg" style="margin-top:0">Degree</label>
+            <input id="new-edu-deg" name="new_edu_degree" type="text" placeholder="M.Sc. Computer Science">
+          </div>
+          <div>
+            <label for="new-edu-inst" style="margin-top:0">Institution</label>
+            <input id="new-edu-inst" name="new_edu_institution" type="text" placeholder="TU Munich">
+          </div>
+        </div>
+        <label for="new-edu-field">Field of study</label>
+        <input id="new-edu-field" name="new_edu_field" type="text" placeholder="Software Engineering">
+      </div>
+    </details>
+  </section>
+
   <div class="actions">
     <button type="submit" name="action" value="confirm" class="primary">{% if existing %}Overwrite my profile{% else %}Save profile{% endif %}</button>
     <button type="submit" name="action" value="cancel">Cancel</button>

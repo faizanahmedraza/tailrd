@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}Demo & How to Use - Tailrd{% endblock %}
+{% block content %}
+<h1>Demo &amp; How to Use Tailrd</h1>
+<p>Learn how Tailrd works step by step, or run an isolated end-to-end demo below without touching your personal profile or applications.</p>
+
+<section class="card" aria-labelledby="howto-title">
+  <h2 id="howto-title" style="margin-top:0">How to use Tailrd (Step-by-Step Guide)</h2>
+  <div class="two-col">
+    <div>
+      <h3>1. Build your Profile once</h3>
+      <p class="muted">Go to <a href="/profile">Profile</a> and either upload your CV (PDF, DOCX, TXT), paste your CV text, or describe yourself in plain words. If your PDF is a scan, you can check both <strong>OCR</strong> (to read the scan locally) and <strong>Use the AI model</strong> (to organize your fields). Review and edit any field before saving.</p>
+
+      <h3 style="margin-top:16px">2. Add Photo &amp; Signature (Optional)</h3>
+      <p class="muted">On <a href="/profile/assets">Photo and signature</a>, crop your photo to 3:4 or draw/upload your signature. Both stay strictly on your computer and are never sent to any AI model.</p>
+
+      <h3 style="margin-top:16px">3. Paste a Job Description</h3>
+      <p class="muted">Go to <a href="/jobs/new">New job</a> and paste a job advertisement or URL. Tailrd extracts the required skills, language, and seniority, and asks short questions for any gaps. It never invents facts.</p>
+    </div>
+    <div>
+      <h3>4. Choose Options &amp; Preview Privacy</h3>
+      <p class="muted">Pick your output language (German, English, or Both), CV layout (<code>Lebenslauf (DE)</code>, <code>International (EN)</code>, <code>ATS-Safe</code>, <code>Modern Two-Column</code>, or <code>Academic Compact</code>), optional Word (<code>.docx</code>) export, and inspect the exact text sent to the AI model.</p>
+
+      <h3 style="margin-top:16px">5. View Fit Report &amp; Track Applications</h3>
+      <p class="muted">Review your ATS score breakdown, apply recommendation, interview chance estimate, next steps, and interview prep. Preview and download your tailored PDFs, and manage follow-up reminders or CV diffs in <a href="/tracker">Applications</a>.</p>
+
+      <h3 style="margin-top:16px">6. Configure Local or Remote AI</h3>
+      <p class="muted">In <a href="/settings">Settings</a>, <strong>ollama</strong> (local on your computer) is selected by default. Paste an API key for Gemini, OpenAI, or Anthropic to automatically switch to that provider.</p>
+    </div>
+  </div>
+</section>
+
+<section class="card" aria-labelledby="run-demo-title">
+  <div class="card-head">
+    <h2 id="run-demo-title" style="margin:0">Run an interactive demo</h2>
+    <span class="badge badge-primary">Isolated in output/demo/</span>
+  </div>
+  <p>Run a complete demonstration using a synthetic profile (<em>Lena Schneider</em>) and a realistic German or English job description. This generates both German and English CV and Cover Letter PDFs plus a full job-fit analysis in <code>{{ demo_out }}</code> without modifying your own profile.</p>
+
+  <div class="actions">
+    <form method="post" action="/demo/run" class="inline" data-busy="Running complete German job demo (generating DE & EN PDFs and fit report)...">
+      <input type="hidden" name="job_lang" value="de">
+      <button type="submit" class="primary">Run demo (German job &rarr; DE &amp; EN PDFs)</button>
+    </form>
+    <form method="post" action="/demo/run" class="inline" data-busy="Running complete English job demo (generating DE & EN PDFs and fit report)...">
+      <input type="hidden" name="job_lang" value="en">
+      <button type="submit">Run demo (English job &rarr; DE &amp; EN PDFs)</button>
+    </form>
+  </div>
+</section>
+
+{% if last_demo and last_demo.analysis %}
+{% set a = last_demo.analysis %}
+<section class="card" aria-labelledby="demo-result-title">
+  <div class="card-head">
+    <h2 id="demo-result-title" style="margin:0">Latest demo result: {{ last_demo.role }} at {{ last_demo.company }}</h2>
+    <span class="badge badge-success">ATS Score: {{ a.ats.score }} / 100</span>
+  </div>
+  <p><strong>Apply recommendation:</strong> {{ a.recommendation }} &middot; <strong>Interview chance:</strong> {{ a.interview_chance }} ({{ a.chance_range[0] }}&ndash;{{ a.chance_range[1] }}% estimate)</p>
+  <ul>
+    {% for r in a.reasons %}<li>{{ r }}</li>{% endfor %}
+  </ul>
+  <p class="hint">Archive written to: <code>{{ last_demo.archive_dir }}</code></p>
+</section>
+{% endif %}
+
+{% if demo_pdfs %}
+<section class="card" aria-labelledby="demo-files-title">
+  <h2 id="demo-files-title" style="margin-top:0">Generated demo PDFs</h2>
+  <p class="muted">Click any file below to open the generated demo PDF in a new tab:</p>
+  <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:12px">
+    {% for name in demo_pdfs %}
+    <a class="button sm" href="/demo/files/{{ name }}" target="_blank" rel="noopener">{{ name }}</a>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}
+

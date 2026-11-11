@@ -6,7 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import AliasChoices, Field, SecretStr
+from pydantic import AliasChoices, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from tailrd.errors import ConfigError
@@ -36,7 +36,7 @@ class Settings(BaseSettings):
         env_file=".env", env_file_encoding="utf-8", extra="ignore", populate_by_name=True
     )
 
-    llm_provider: Provider = Field("gemini", validation_alias="TAILRD_LLM_PROVIDER")
+    llm_provider: Provider = Field("ollama", validation_alias="TAILRD_LLM_PROVIDER")
     llm_write_model: str = Field("", validation_alias="TAILRD_LLM_WRITE_MODEL")
     llm_extract_model: str = Field("", validation_alias="TAILRD_LLM_EXTRACT_MODEL")
     llm_base_url: str = Field("", validation_alias="TAILRD_LLM_BASE_URL")
@@ -52,9 +52,24 @@ class Settings(BaseSettings):
     openai_api_key: SecretStr = Field(SecretStr(""), validation_alias="OPENAI_API_KEY")
     anthropic_api_key: SecretStr = Field(SecretStr(""), validation_alias="ANTHROPIC_API_KEY")
 
+    @model_validator(mode="after")
+    def _auto_select_provider_from_creds(self) -> Settings:
+        if "llm_provider" not in self.model_fields_set:
+            if self.gemini_api_key.get_secret_value():
+                self.llm_provider = "gemini"
+            elif self.openai_api_key.get_secret_value():
+                self.llm_provider = "openai"
+            elif self.anthropic_api_key.get_secret_value():
+                self.llm_provider = "anthropic"
+        return self
+
     data_dir: Path = Field(Path("data"), validation_alias="TAILRD_DATA_DIR")
     output_dir: Path = Field(Path("output"), validation_alias="TAILRD_OUTPUT_DIR")
     log_level: str = Field("INFO", validation_alias="TAILRD_LOG_LEVEL")
+
+    doc_font: str = Field("Source Sans 3", validation_alias="TAILRD_DOC_FONT")
+    doc_line_spacing: float = Field(1.3, validation_alias="TAILRD_DOC_LINE_SPACING")
+    default_layout: str = Field("auto", validation_alias="TAILRD_DEFAULT_LAYOUT")
 
     max_cv_upload_bytes: int = 10 * 1024 * 1024
     max_photo_upload_bytes: int = 5 * 1024 * 1024

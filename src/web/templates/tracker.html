@@ -1,7 +1,13 @@
 {% extends "base.html" %}
 {% block title %}Applications - Tailrd{% endblock %}
 {% block content %}
-<h1>Applications</h1>
+<div class="card-head">
+  <h1 style="margin:0">Applications</h1>
+  <div class="actions" style="margin:0">
+    <a class="button sm" href="/tracker/export.csv">Download all as CSV</a>
+    <a class="button sm primary" href="/jobs/new">New application</a>
+  </div>
+</div>
 {% if flash %}<p class="notice" role="status">{{ flash }}</p>{% endif %}
 
 {% if due %}
@@ -10,58 +16,107 @@
 </div>
 {% endif %}
 
-<p><a href="/tracker/export.csv">Download all as CSV</a></p>
-
-<form method="get" action="/tracker" class="inline">
-  <label for="status-filter">Show</label>
-  <select id="status-filter" name="status" onchange="this.form.submit()">
-    <option value="">All</option>
-    {% for s in statuses %}<option value="{{ s }}"{% if s == chosen %} selected{% endif %}>{{ s | capitalize }}</option>{% endfor %}
-  </select>
-  <noscript><button type="submit">Filter</button></noscript>
-</form>
+<div class="card" style="padding:14px 18px">
+  <div class="card-head" style="margin-bottom:0">
+    <ul class="pill-nav" aria-label="Filter by status" style="margin:0">
+      <li><a href="/tracker"{% if not chosen %} aria-current="true"{% endif %}>All ({{ all_rows | length }})</a></li>
+      {% for s in statuses %}
+      <li><a href="/tracker?status={{ s }}"{% if s == chosen %} aria-current="true"{% endif %}>{{ s | capitalize }}{% if counts is defined %} ({{ counts.get(s, 0) }}){% endif %}</a></li>
+      {% endfor %}
+    </ul>
+    <form method="get" action="/tracker" class="inline" style="display:inline-flex;align-items:center;gap:8px">
+      <label for="status-filter" style="margin:0">Show</label>
+      <select id="status-filter" name="status" onchange="this.form.submit()" style="width:auto;min-height:34px;padding:4px 8px">
+        <option value="">All</option>
+        {% for s in statuses %}<option value="{{ s }}"{% if s == chosen %} selected{% endif %}>{{ s | capitalize }}</option>{% endfor %}
+      </select>
+      <noscript><button type="submit" class="sm">Filter</button></noscript>
+    </form>
+  </div>
+</div>
 
 {% if rows %}
-<table>
-  <thead><tr><th scope="col">Company</th><th scope="col">Role</th><th scope="col">Applied</th><th scope="col">Status and note</th></tr></thead>
-  <tbody>
-  {% for a in rows %}
-    <tr>
-      <td>{{ a.company }}</td>
-      <td>{{ a.role }}<br><span class="muted">{{ a.job_id }}</span></td>
-      <td>{{ a.applied_on.isoformat() if a.applied_on else "-" }}</td>
-      <td>
-        <form method="post" action="/tracker/{{ a.id }}">
-          <label for="status-{{ a.id }}" class="muted">Status</label>
-          <select id="status-{{ a.id }}" name="status">
-            {% for s in statuses %}<option value="{{ s }}"{% if s == a.status %} selected{% endif %}>{{ s | capitalize }}</option>{% endfor %}
-          </select>
-          <label for="notes-{{ a.id }}" class="muted">Note</label>
-          <input id="notes-{{ a.id }}" name="notes" type="text" value="{{ a.notes }}" maxlength="2000">
-          <label for="follow-{{ a.id }}" class="muted">Remind me on</label>
-          <input id="follow-{{ a.id }}" name="follow_up" type="text" value="{{ a.follow_up_on.isoformat() if a.follow_up_on else '' }}" placeholder="2026-11-20" inputmode="numeric">
-          <button type="submit">Save</button>
-        </form>
-      </td>
-    </tr>
-  {% endfor %}
-  </tbody>
-</table>
+<div class="card table-wrap" style="padding:12px 16px">
+  <table>
+    <thead>
+      <tr>
+        <th scope="col">Company</th>
+        <th scope="col">Role &amp; files</th>
+        <th scope="col">Applied</th>
+        <th scope="col">Status and note</th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for a in rows %}
+      <tr>
+        <td>
+          <strong>{{ a.company }}</strong><br>
+          <span class="badge {% if a.status in ('offer', 'interview') %}badge-success{% elif a.status == 'applied' %}badge-primary{% elif a.status == 'rejected' %}badge-danger{% else %}badge-muted{% endif %}" style="margin-top:4px">
+            {{ a.status | capitalize }}
+          </span>
+        </td>
+        <td>
+          <strong>{{ a.role }}</strong><br>
+          <span class="muted">#{{ a.id }} &middot; {{ a.job_id }}</span>
+          {% if files_by_id is defined and files_by_id.get(a.id) %}
+          <div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:6px">
+            {% for fname in files_by_id.get(a.id, []) %}
+            <a class="chip" href="/tracker/{{ a.id }}/files/{{ fname }}" target="_blank" rel="noopener">{{ fname }}</a>
+            {% endfor %}
+          </div>
+          {% endif %}
+        </td>
+        <td>{{ a.applied_on.isoformat() if a.applied_on else "-" }}</td>
+        <td>
+          <form method="post" action="/tracker/{{ a.id }}">
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;align-items:end">
+              <div>
+                <label for="status-{{ a.id }}" class="muted" style="margin-top:0;font-size:0.8125rem">Status</label>
+                <select id="status-{{ a.id }}" name="status">
+                  {% for s in statuses %}<option value="{{ s }}"{% if s == a.status %} selected{% endif %}>{{ s | capitalize }}</option>{% endfor %}
+                </select>
+              </div>
+              <div>
+                <label for="follow-{{ a.id }}" class="muted" style="margin-top:0;font-size:0.8125rem">Remind me on</label>
+                <input id="follow-{{ a.id }}" name="follow_up" type="text" value="{{ a.follow_up_on.isoformat() if a.follow_up_on else '' }}" placeholder="2026-11-20" inputmode="numeric">
+              </div>
+            </div>
+            <label for="notes-{{ a.id }}" class="muted" style="margin-top:8px;font-size:0.8125rem">Note</label>
+            <div style="display:flex;gap:8px">
+              <input id="notes-{{ a.id }}" name="notes" type="text" value="{{ a.notes }}" maxlength="2000" placeholder="Add a note (e.g. contact person, portal link)...">
+              <button type="submit">Save</button>
+            </div>
+          </form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
 {% else %}
-<p class="muted">{% if chosen %}No applications with this status.{% else %}Nothing here yet. Each run creates a draft entry.{% endif %}</p>
+<div class="card">
+  <p class="muted" style="margin:0">{% if chosen %}No applications with this status.{% else %}Nothing here yet. Each run creates a draft entry.{% endif %}</p>
+</div>
 {% endif %}
 
 {% if not chosen and all_rows | length > 1 %}
 <section class="card" aria-labelledby="compare-title">
-  <h2 id="compare-title">Compare two CVs</h2>
+  <h2 id="compare-title" style="margin-top:0">Compare two CVs</h2>
+  <p class="muted">See line-by-line differences between two tailored CVs generated by Tailrd.</p>
   <form method="get" action="/tracker/compare">
-    <label for="cmp-a">First</label>
-    <select id="cmp-a" name="a">{% for a in all_rows %}<option value="{{ a.id }}">#{{ a.id }} {{ a.company }}, {{ a.role }}</option>{% endfor %}</select>
-    <label for="cmp-b">Second</label>
-    <select id="cmp-b" name="b">{% for a in all_rows %}<option value="{{ a.id }}">#{{ a.id }} {{ a.company }}, {{ a.role }}</option>{% endfor %}</select>
+    <div class="two-col">
+      <div>
+        <label for="cmp-a" style="margin-top:0">First</label>
+        <select id="cmp-a" name="a">{% for a in all_rows %}<option value="{{ a.id }}">#{{ a.id }} {{ a.company }}, {{ a.role }}</option>{% endfor %}</select>
+      </div>
+      <div>
+        <label for="cmp-b" style="margin-top:0">Second</label>
+        <select id="cmp-b" name="b">{% for a in all_rows %}<option value="{{ a.id }}"{% if loop.index == 2 %} selected{% endif %}>#{{ a.id }} {{ a.company }}, {{ a.role }}</option>{% endfor %}</select>
+      </div>
+    </div>
     <label for="cmp-lang">Language (when a run has both)</label>
-    <select id="cmp-lang" name="lang"><option value="">Any</option><option value="de">German</option><option value="en">English</option></select>
-    <button type="submit">Compare</button>
+    <select id="cmp-lang" name="lang" style="max-width:260px"><option value="">Any</option><option value="de">German</option><option value="en">English</option></select>
+    <div class="actions"><button type="submit" class="primary">Compare</button></div>
   </form>
 </section>
 {% endif %}
