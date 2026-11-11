@@ -1,5 +1,6 @@
 Lena Schneider
-lena.schneider@example.de · +49 151 2345678 · Lindenstraße 12, 80331 München · https://github.com/lenaschneider-example
+lena.schneider@example.de · +49 151 2345678 · Lindenstraße 12, 80331 München · https://github.com/lenaschneider-
+example
 Profil
 Softwareentwicklerin mit 5 Jahren Erfahrung in Backend-Entwicklung für Logistiksysteme.
 Berufserfahrung

@@ -2,8 +2,8 @@ Alex Morgan
 alex.morgan@example.com · +44 7700 900123 · London, United Kingdom · https://linkedin.com/in/alexmorgan-example ·
 https://github.com/alexmorgan-example
 Summary
-Data analyst with 4 years of experience in retail analytics. Builds reporting pipelines and dashboards for non-
-technical teams.
+Data analyst with 4 years of experience in retail analytics. Builds reporting pipelines and dashboards for non-technical
+teams.
 Experience
 Data Analyst Mar 2022 – Present
 BrightMart Ltd, London

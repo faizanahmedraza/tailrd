@@ -6,8 +6,8 @@ Email: alex.morgan@example.com
 LinkedIn: https://linkedin.com/in/alexmorgan-example
 GitHub: https://github.com/alexmorgan-example
 Summary
-Data analyst with 4 years of experience in retail analytics. Builds reporting pipelines and dashboards for non-
-technical teams.
+Data analyst with 4 years of experience in retail analytics. Builds reporting pipelines and dashboards for non-technical
+teams.
 Personal details
 Date of birth 31 January 1990
 Nationality deutsch
@@ -15,8 +15,7 @@ Experience
 Mar 2022 – Present Data Analyst
 BrightMart Ltd, London
 Built weekly sales dashboards in Power BI used by 12 store managers.
-Cut report preparation time from 6 hours to 1 hour by automating SQL and Python
-scripts.
+Cut report preparation time from 6 hours to 1 hour by automating SQL and Python scripts.
 Combined 3 source systems (POS, CRM, inventory) into one reporting model.
 Sep 2020 – Feb 2022 Junior Analyst
 Northfield Logistics, Manchester

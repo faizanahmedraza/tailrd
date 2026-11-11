@@ -1,6 +1,10 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.1 (2026-11-11)
+
+First release on `main` (the earlier `v0.1.0` tag points to a commit that is not on `main`). Full live demo verified with Gemini; golden text tests no longer depend on line wrapping.
+
+## 0.1.0
 
 First version.
 

@@ -19,9 +19,9 @@ Combined 3 source systems (POS, CRM, inventory) into one reporting
 model.
 Skills
 Junior Analyst Sep 2020 – Feb 2022
-Python, SQL, pandas, Power
+Python, SQL, pandas, Power BI,
 Northfield Logistics, Manchester
-BI, dbt, Excel, Git
+dbt, Excel, Git
 Prepared data in Python (pandas) for the forecasting team.
 Languages Maintained Excel and SQL reports on delivery performance.
 English Education
@@ -33,9 +33,9 @@ B1
 Grade: 2:1
 Certifications
 Projects
-Microsoft PL-300 Power BI
+Microsoft PL-300 Power BI Data
 Bike-share demand forecast
-Data Analyst
+Analyst
 personal project predicting daily rentals from public weather data. (Python,
 2023
 scikit-learn)

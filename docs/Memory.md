@@ -4,12 +4,13 @@ Update after every work session. Newest entries on top within each section.
 
 ## Current status
 
-- Date: 2026-11-10
-- Phase: all phases and the backlog are done. Remaining: first commit, push and the `v0.1.0` release.
+- Date: 2026-11-11
+- Phase: all phases and the backlog are done and merged with the UI work from `a98af27`. Live demo passed with Gemini on 2026-11-11 (see Completed tasks).
 - Code: everything above plus Word export, two more layouts, CV diff, reminders and CSV, Ollama health and offline run, optional OCR, axe scan. `scripts/check.ps1` green: ruff, format, mypy strict, about 390 tests including golden PDFs.
 
 ## Completed tasks
 
+- 2026-11-11: Full live demo (`tailrd demo`, Gemini, both languages): all four PDFs written, no unsupported claims (verifier green), DE letter 1 page, report shown (ATS 80 DE and 76 EN, Maybe because of the work-permit blocker). Gemini returned some 503s that the retry handled. Anthropic still unreachable through `proxy.muc` (SSL wrong version number: the filter answers the CONNECT with a plain-HTTP denied page). Golden text comparison now ignores line wrapping (`flow()` in `test_golden_pdfs.py`) because another machine rendered different wraps; goldens regenerated from the merged code.
 - 2026-11-10: UI/UX design system & interactive polish (Phase 7 + Backlog UI). Vendored `Inter-Variable.ttf` served from `/fonts/`, sticky header with active nav state, provider privacy badge and quick theme switcher (`Auto`/`Light`/`Dark`), wizard stepper across all job steps, dashboard overview cards on Home with one-click sample profile & sample JD loaders, interactive layout hints & payload copy on Options, ATS score ring gauge + visual breakdown bars + interactive tabbed PDF preview & checklist on Report, quick profile search/jump pills, keyboard-accessible photo crop (`Arrow` keys and `+`/`-`) and signature pad `Undo stroke`, tracker status filter pills with archived file links and interactive diff filter (`Show all lines` / `Changes only`), and Environment & Capabilities status card on Settings.
 - 2026-11-10: Backlog B-01 to B-06 and P7-03, P7-04. B-01 Word export (`render/docx_export.py`, `--docx`, options checkbox; no images). B-02 `tracker diff` and `/tracker/compare` (text of the archived CV PDFs). B-03 layouts `modern_two_column` and `academic_compact` (folders only; goldens added). B-04 Ollama `list_models`, doctor check, settings model picker, remote Ollama counts as remote, offline pipeline test with sockets blocked. B-05 follow-up date (auto +7 days when applied), `tracker due`, CSV export with formula protection. B-06 `profile/ocr.py` (Tesseract, opt-in, local, 6 pages max). P7-04 axe scan test and measured contrast in Design.md.
 - 2026-11-10: P5-07, P5-09, P6-01 to P6-06, P7-01, P7-02, P7-05, P7-06, P7-07, P8-07, P8-08. P7-01 note: the UI uses plain CSS tokens (light, dark, saved override), not Tailwind. P8-08 note: the live Gemini demo run hit free-tier 429/503 limits and fell back to templates with warnings; the `--no-ai` demo and the fake-LLM pipeline tests pass.
@@ -74,7 +75,7 @@ Update after every work session. Newest entries on top within each section.
 - [x] `pip-audit`: no known vulnerabilities (setuptools in the venv upgraded to 84.1.0; `pip-audit` added to dev dependencies)
 - [x] Licences: runtime dependencies are MIT, BSD, Apache-2.0 or MIT-CMU; fonts Source Sans 3 and Inter are OFL with licence files in `src/assets/fonts`; Chromium is downloaded by Playwright, not bundled
 - [x] README and CHANGELOG written
-- [x] Create the first git commit and tag `v0.1.0` (done in 90458f5)
+- [x] Create the first git commit (90458f5) and the release tag. `v0.1.0` points to the orphan commit f96c3fc, so the release is `v0.1.1` on `main`
 - [ ] Rotate the Gemini key that was pasted into chat
 
 ## Known issues and open questions
@@ -100,7 +101,8 @@ Update after every work session. Newest entries on top within each section.
 
 ## Next steps
 
-1. Phase 8: coverage at least 85 percent, `pip-audit`, licence check, CHANGELOG, tag `v0.1.0`.
+1. Rotate the Gemini key that was pasted into chat.
+2. To try Anthropic live, use a network the BMW web filter does not block (or ask IT to allow `api.anthropic.com`).
 2. P7-03 (state screenshots) and P7-04 (axe or a manual keyboard pass) if time allows.
 3. Rotate the Gemini key that was pasted into chat.
 4. After each task: tick it in `Tasks.md`, add an entry here.

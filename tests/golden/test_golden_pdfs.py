@@ -161,6 +161,14 @@ def snapshot(pdf: bytes, lang: str) -> tuple[list[str], dict]:  # type: ignore[t
     return lines, metrics
 
 
+def flow(lines: list[str]) -> str:
+    """Text without line breaks, so another machine's font metrics do not change the result."""
+    out = ""
+    for ln in lines:
+        out += ln if not out or out.endswith("-") else f" {ln}"
+    return out
+
+
 def compare(name: str, lines: list[str], metrics: dict, update: bool) -> None:  # type: ignore[type-arg]
     GOLDEN.mkdir(exist_ok=True)
     text_file, metric_file = GOLDEN / f"{name}.txt", GOLDEN / f"{name}.json"
@@ -172,7 +180,8 @@ def compare(name: str, lines: list[str], metrics: dict, update: bool) -> None:  
         return
     if not text_file.exists() or not metric_file.exists():
         pytest.fail(f"No golden files for {name}. Run: pytest tests/golden --update-golden")
-    assert lines == text_file.read_text(encoding="utf-8").splitlines(), f"text of {name} changed"
+    expected_lines = text_file.read_text(encoding="utf-8").splitlines()
+    assert flow(lines) == flow(expected_lines), f"text of {name} changed"
     expected = json.loads(metric_file.read_text(encoding="utf-8"))
     assert metrics["pages"] == expected["pages"] and metrics["page_mm"] == expected["page_mm"]
     assert len(metrics["images"]) == len(expected["images"])
