@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.0 (2026-11-11)
+
+- Several profiles: add, copy, rename, switch and delete; each keeps its own CV data, answers, photo and signature (CLI: `profile list/use/new/remove`).
+- Layouts: eight CV layouts and four cover letter layouts, chosen from collapsed pickers with sample pictures. Cover letter layout can be set per application, as a default in Settings, or with `tailrd apply --letter-layout`.
+- Photo and signature (JPEG or PNG) can be uploaded straight from the Profile page.
+- Messages appear in a tray under the header, fade out and can be closed; failures such as a slow AI model no longer leave the page stuck on "Processing".
+- Import: generic "Build my profile" button, AI status that explains a missing Ollama (with install steps in Settings), 90 second AI time limit with a fallback to the built-in reader.
+- Responsive pages down to 320 px; Settings in the header, Demo & Guide in the footer, theme choice in Settings.
+- Fix: forms with a field named `action` no longer break submission.
+
 ## 0.1.1 (2026-11-11)
 
 First release on `main` (the earlier `v0.1.0` tag points to a commit that is not on `main`). Full live demo verified with Gemini; golden text tests no longer depend on line wrapping.
