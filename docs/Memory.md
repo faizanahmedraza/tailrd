@@ -91,7 +91,6 @@ Update after every work session. Newest entries on top within each section.
 
 ## Known issues and open questions
 
-- Gemini free tier hits 429 after a few documents and 503 often; a full live demo with both languages needs a paid key or Ollama, or a rerun later. The fallbacks (own wording, template letter) always produce files and say so in warnings.
 - The generation UI blocks on one request (sync route, no streaming progress); the page shows a busy message. Fine for a single user; revisit if runs take longer than a minute.
 - Axe accessibility scan not run (no Node); manual and automated contrast checks only (P7-04 open).
 - Gemini free tier (verified 2026-11-09): `gemini-3.5-flash`, `gemini-3.1-flash-lite`, `gemini-3-flash-preview` work; pro models return 429 (no free quota); `gemini-2.5-*` are closed to new users; `gemini-3.8-flash` gave 503 (overloaded). Defaults now: extract `gemini-3.1-flash-lite`, write `gemini-3.5-flash`. Free-tier data may be used by Google to improve products.
@@ -111,9 +110,8 @@ Update after every work session. Newest entries on top within each section.
 
 ## Next steps
 
-1. Rotate the Gemini key that was pasted into chat.
-2. P7-03 (state screenshots) and P7-04 (axe or a manual keyboard pass) if time allows.
-3. After each task: tick it in `Tasks.md`, add an entry here.
+1. P7-03 (state screenshots) and P7-04 (axe or a manual keyboard pass) if time allows.
+2. After each task: tick it in `Tasks.md`, add an entry here.
 
 ## Session log
 
