@@ -56,6 +56,13 @@
 <section aria-labelledby="q-title">
   <h2 id="q-title">{{ gaps | length }} questions</h2>
   <p>Tailrd never invents facts. Answer what is true, or skip. A skipped question is remembered as a gap and not asked again.</p>
+  {% if ai_ready is defined and ai_ready %}
+  <form method="post" action="/jobs/{{ sid }}/suggest" class="card" data-busy="Asking the AI model for suggestions...">
+    <p style="margin-top:0"><strong>Optional:</strong> let the AI model suggest an answer for each question. It only uses facts already in your profile and leaves a question without a suggestion when your profile has nothing about it. You decide whether each suggestion is true.</p>
+    <p class="hint">{% if is_local %}Runs on this computer.{% else %}Sends your work history, education and skills (never your name or contact details) and these questions to {{ provider }}.{% endif %}</p>
+    <div class="actions"><button type="submit" class="sm">{{ "Suggest again" if suggested else "Suggest answers with AI" }}</button></div>
+  </form>
+  {% endif %}
   <form method="post" action="/jobs/{{ sid }}/answers">
     {% for g in gaps %}
     {% set i = loop.index0 %}
@@ -63,6 +70,15 @@
       <legend><strong>{{ loop.index }}.</strong> {{ g.question.text }}{% if not g.required %} <span class="muted">(nice to have)</span>{% endif %}</legend>
       <label for="a-{{ i }}">Your answer</label>
       <input id="a-{{ i }}" name="answer_{{ i }}" type="{{ 'number' if g.question.kind == 'number' else 'text' }}" autocomplete="off">
+      {% if suggested is defined and suggested %}
+      {% set tip = suggestions.get(g.question.key) %}
+      {% if tip %}
+      <p class="hint"><strong>AI suggestion</strong> from your profile. Check that it is true before using it: <q id="sug-{{ i }}">{{ tip }}</q>
+        <button type="button" class="sm" data-use-suggestion="a-{{ i }}" data-suggestion-source="sug-{{ i }}">Use this</button></p>
+      {% else %}
+      <p class="hint">No suggestion: your profile does not say anything about this.</p>
+      {% endif %}
+      {% endif %}
       <p class="hint">
         <label class="inline" style="font-weight:400"><input type="checkbox" name="skip_{{ i }}" value="1"> Skip this question</label>
         &nbsp;

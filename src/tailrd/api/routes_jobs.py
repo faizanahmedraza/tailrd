@@ -14,6 +14,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from tailrd.errors import JdIncompleteError, TailrdError
 from tailrd.gaps.detector import detect_gaps
 from tailrd.gaps.service import AnswerChoice, record_answers
+from tailrd.gaps.suggest import suggest_answers
 from tailrd.jd.drafts import DraftRecord, DraftStore
 from tailrd.jd.dupes import find_duplicate
 from tailrd.jd.extractor import ExtractResult, complete_jd, extract_jd
@@ -46,6 +47,8 @@ class JobSession:
     created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     step: Literal["review", "options"] = "review"
     generated: bool = False
+    suggestions: dict[str, str] = field(default_factory=dict)  # question key to AI suggestion
+    suggested: bool = False  # suggestions were asked for
 
 
 def job_sessions(request: Request) -> dict[str, JobSession]:
@@ -191,8 +194,33 @@ async def job_page(request: Request, sid: str) -> Response:
         "has_profile": has_profile,
         "gaps": session.gaps or [],
         "source": session.result.source,
+        "suggestions": session.suggestions,
+        "suggested": session.suggested,
+        "ai_ready": bool(session.gaps) and llm_for(request) is not None,
     }
     return render_job_page(request, "jobs_review.html", ctx)
+
+
+@router.post("/jobs/{sid}/suggest")
+def suggest(request: Request, sid: str) -> Response:
+    session = get_session(request, sid)
+    if session is None or session.jd is None:
+        return RedirectResponse("/jobs/new", status_code=303)
+    profile = ProfileStore(request.app.state.settings.profile_dir).load()
+    llm = llm_for(request)
+    if profile is None or llm is None:
+        return job_error(
+            request,
+            TailrdError("AI suggestions need a saved profile and a working AI model."),
+            f"/jobs/{sid}",
+        )
+    _ensure_gaps(request, session)
+    try:
+        session.suggestions = suggest_answers(profile, session.gaps or [], llm)
+    except TailrdError as exc:
+        return job_error(request, exc, f"/jobs/{sid}")
+    session.suggested = True
+    return RedirectResponse(f"/jobs/{sid}", status_code=303)
 
 
 @router.post("/jobs/{sid}/complete")

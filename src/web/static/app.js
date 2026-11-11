@@ -192,6 +192,17 @@
       return;
     }
 
+    // 0b. Copy an AI suggestion into its answer field
+    if (target.hasAttribute("data-use-suggestion")) {
+      const field = document.getElementById(target.getAttribute("data-use-suggestion") || "");
+      const source = document.getElementById(target.getAttribute("data-suggestion-source") || "");
+      if (field instanceof HTMLInputElement && source) {
+        field.value = (source.textContent || "").trim();
+        field.focus();
+      }
+      return;
+    }
+
     // 1. Sample JD filler
     if (target.hasAttribute("data-sample-source")) {
       const tplId = target.getAttribute("data-sample-source");

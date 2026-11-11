@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0 (2026-11-11)
+
+- Review & questions: when an AI model is available, an optional "Suggest answers with AI" button proposes an answer per question. Suggestions use only facts already in your profile, are dropped when they cannot be traced to those facts, and are never saved until you use and submit them.
+
 ## 0.3.0 (2026-11-11)
 
 - Importing a CV, pasted text or a description when a profile already exists now asks whether to update the current profile or save a new one (web review page; CLI prompt or `tailrd profile import --new-profile NAME`). The uploaded file is kept only after you confirm, in the profile it was saved to.
