@@ -1,0 +1,102 @@
+import io
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from tailrd import ai_status as ai_module
+from tailrd.api.main import create_app
+from tailrd.config import Settings
+
+LAYOUTS = ["academic_compact", "ats_safe", "international_en", "lebenslauf_de", "modern_two_column"]
+
+
+@pytest.fixture
+def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
+    monkeypatch.setattr(ai_module, "is_ollama_reachable", lambda _u: False)
+    settings = Settings(  # type: ignore[call-arg]
+        _env_file=None, TAILRD_LLM_PROVIDER="fake", TAILRD_DATA_DIR=str(tmp_path / "data")
+    )
+    app = create_app(settings)
+    app.state.env_path = tmp_path / ".env"
+    with TestClient(app, follow_redirects=True) as c:
+        c.headers["x-tailrd-token"] = app.state.token
+        yield c
+
+
+def image(fmt: str, size: tuple[int, int]) -> bytes:
+    buffer = io.BytesIO()
+    Image.new("RGB", size, (120, 130, 140)).save(buffer, fmt)
+    return buffer.getvalue()
+
+
+def test_footer_has_only_settings_and_the_header_has_no_theme_picker(client: TestClient) -> None:
+    page = client.get("/").text
+    footer = page.split("<footer")[1]
+    assert 'href="/settings"' in footer and "Demo" not in footer and "Saved Profile" not in footer
+    header = page.split("</header>")[0]
+    assert "data-theme-select" not in header and 'href="/demo"' in header
+    assert 'href="/settings"' not in header.split('class="header-right"')[0]  # not in the main nav
+
+
+def test_theme_lives_on_the_settings_page(client: TestClient) -> None:
+    page = client.get("/settings").text
+    assert page.count("data-theme-select") == 1 and "Appearance" in page
+
+
+def test_settings_offers_layouts_as_pictures(client: TestClient) -> None:
+    page = client.get("/settings").text
+    assert page.count('name="default_layout"') == len(LAYOUTS) + 1  # plus "Automatic"
+    for layout in LAYOUTS:
+        assert f"/layouts/{layout}/preview.png" in page
+    assert "Sample of the ATS-Safe layout" in page and "Enlarge sample" in page
+
+
+@pytest.mark.parametrize("with_profile", [False, True])
+def test_profile_page_lets_you_upload_photo_and_signature(
+    client: TestClient, with_profile: bool
+) -> None:
+    if with_profile:
+        client.post(
+            "/profile/import",
+            data={
+                "about_me": "Sam Doe, sam@example.com. Python developer at Acme Ltd, London from 2020 to 2024."
+            },
+        )
+        client.post("/profile/review/x", data={"action": "cancel"})
+    page = client.get("/profile").text
+    assert 'id="quick-photo"' in page and 'id="quick-signature"' in page
+    assert page.count("image/jpeg") >= 2 and page.count("image/png") >= 2
+    assert 'action="/profile/assets/photo"' in page and 'action="/profile/assets/signature"' in page
+
+
+def test_uploading_jpeg_photo_and_png_or_jpeg_signature_works(client: TestClient) -> None:
+    photo = client.post(
+        "/profile/assets/photo", files={"file": ("me.jpg", image("JPEG", (600, 800)), "image/jpeg")}
+    )
+    assert photo.status_code == 200 and "Photo saved" in photo.text
+    for name, fmt, mime in (("sig.png", "PNG", "image/png"), ("sig.jpg", "JPEG", "image/jpeg")):
+        done = client.post(
+            "/profile/assets/signature", files={"file": (name, image(fmt, (450, 150)), mime)}
+        )
+        assert done.status_code == 200 and "Signature saved" in done.text
+    page = client.get("/profile").text
+    assert "Replace photo" in page and "Replace signature" in page
+    assert client.get("/profile/assets/photo").status_code == 200
+
+
+def test_layout_preview_images(client: TestClient, tmp_path: Path) -> None:
+    r = client.get("/layouts/ats_safe/preview.png", params={"lang": "de"})
+    assert r.status_code == 200 and r.headers["content-type"] == "image/png"
+    assert r.content.startswith(b"\x89PNG")
+    width, height = Image.open(io.BytesIO(r.content)).size
+    assert width > 400 and height > width  # portrait page
+    cached = list((tmp_path / "data" / "cache" / "layout-previews").glob("ats_safe-de-*.png"))
+    assert len(cached) == 1
+    again = client.get("/layouts/ats_safe/preview.png", params={"lang": "de"})
+    assert again.content == r.content
+    assert client.get("/layouts/nope/preview.png").status_code == 404
+    assert client.get("/layouts/ats_safe/preview.png", params={"lang": "fr"}).status_code == 404
+    assert client.get("/layouts/..%2F..%2Fetc/preview.png").status_code == 404

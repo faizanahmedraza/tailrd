@@ -2,6 +2,7 @@
   "id": "lebenslauf_de",
   "kind": "cv",
   "name": "Lebenslauf (DE)",
+  "description": "Classic German CV with a date column. Photo and signature are optional. Jobs run from newest to oldest.",
   "languages": ["de", "en"],
   "page": {"size": "A4", "margin_mm": {"top": 18, "right": 18, "bottom": 18, "left": 20}},
   "font": {"family": "Source Sans 3", "size_pt": 10, "min_size_pt": 9},

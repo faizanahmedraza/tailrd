@@ -2,6 +2,7 @@
   "id": "ats_safe",
   "kind": "cv",
   "name": "ATS-Safe",
+  "description": "Plain text, one column, no images or tables. Best for strict online application portals.",
   "languages": ["de", "en"],
   "page": {"size": "A4", "margin_mm": {"top": 20, "right": 20, "bottom": 20, "left": 20}},
   "font": {"family": "Source Sans 3", "size_pt": 10.5, "min_size_pt": 9.5},

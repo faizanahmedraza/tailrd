@@ -19,6 +19,7 @@ from tailrd.api.routes_assets import router as assets_router
 from tailrd.api.routes_demo import router as demo_router
 from tailrd.api.routes_generate import router as generate_router
 from tailrd.api.routes_jobs import router as jobs_router
+from tailrd.api.routes_layouts import router as layouts_router
 from tailrd.api.routes_profile import router as profile_router
 from tailrd.api.routes_settings import router as settings_router
 from tailrd.api.routes_tracker import router as tracker_router
@@ -87,6 +88,7 @@ def create_app(settings: Settings | None = None, llm: LlmClient | None = None) -
     app.include_router(tracker_router)
     app.include_router(settings_router)
     app.include_router(demo_router)
+    app.include_router(layouts_router)
 
     if WEB_STATIC_DIR.is_dir():
         app.mount("/static", StaticFiles(directory=str(WEB_STATIC_DIR)), name="static")

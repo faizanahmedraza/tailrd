@@ -12,4 +12,5 @@ WEB_TEMPLATES_DIR = WEB_DIR / "templates"
 WEB_STATIC_DIR = WEB_DIR / "static"
 FONTS_DIR = SRC_DIR / "assets" / "fonts"
 HUMANIZER_DIR = SRC_DIR / "assets" / "humanizer"
+PREVIEW_DIR = SRC_DIR / "assets" / "preview"
 SAMPLES_DIR = SRC_DIR.parent / "samples"  # next to src/ in a source checkout

@@ -2,6 +2,7 @@
   "id": "international_en",
   "kind": "cv",
   "name": "International (EN)",
+  "description": "Clean single-column resume. The most relevant experience comes first. No photo by default.",
   "languages": ["de", "en"],
   "page": {"size": "A4", "margin_mm": {"top": 18, "right": 18, "bottom": 18, "left": 18}},
   "font": {"family": "Source Sans 3", "size_pt": 10, "min_size_pt": 9},

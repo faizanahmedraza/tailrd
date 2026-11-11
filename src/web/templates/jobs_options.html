@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_layout_picker.html" import layout_picker %}
 {% block title %}Options - Tailrd{% endblock %}
 {% block content %}
 <ol class="stepper" aria-label="Application steps">
@@ -26,12 +27,8 @@
 
     <fieldset class="card" style="margin:0">
       <legend><strong>CV layout &amp; typography</strong></legend>
-      <label for="layout" style="margin-top:4px">Preferred Layout</label>
-      <select id="layout" name="layout" aria-describedby="layout-live-hint">
-        <option value=""{% if (default_layout | default('auto')) == 'auto' %} selected{% endif %}>Standard recommended ({{ options.layout }})</option>
-        {% for m in layouts %}<option value="{{ m.id }}"{% if (default_layout | default('auto')) == m.id or options.layout == m.id %} selected{% endif %}>{{ m.name }}{% if m.ats_safe %}: no photo, no signature, plain text{% endif %}</option>{% endfor %}
-      </select>
-      <p class="hint" id="layout-live-hint">Use ATS-Safe for strict online portals or when the job says no photo.</p>
+      <p class="hint" style="margin-top:0">Pick the look of your CV. Each picture is a sample filled with made-up data. Use ATS-Safe for strict online portals or when the job says no photo.</p>
+      {{ layout_picker(layouts, options.layout, jd.language) }}
 
       {% if doc_fonts is defined %}
       <label for="font_family">Document Font Style</label>

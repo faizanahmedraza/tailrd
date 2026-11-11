@@ -122,3 +122,41 @@ def test_saving_settings_works_even_if_a_field_is_named_action(base_url: str) ->
         assert "Saved" in page.locator("#toast-tray .toast-info").inner_text()
         assert page.get_by_role("button", name="Save settings").is_enabled()
         browser.close()
+
+
+@pytest.mark.parametrize("width", [320, 375, 768])
+def test_pages_fit_the_screen_without_sideways_scrolling(base_url: str, width: int) -> None:
+    overflowing: list[str] = []
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        page = browser.new_page(viewport={"width": width, "height": 800})
+        for path in PAGES:
+            page.goto(base_url + path)
+            page.wait_for_load_state("load")
+            sizes = page.evaluate("[document.documentElement.scrollWidth, window.innerWidth]")
+            if sizes[0] > sizes[1]:
+                culprits = page.evaluate(
+                    "Array.from(document.querySelectorAll('body *'))"
+                    ".filter(e => e.getBoundingClientRect().right > window.innerWidth + 1)"
+                    ".slice(0, 6).map(e => e.tagName + '.' + e.className)"
+                )
+                overflowing.append(f"{path} at {width}px: content {sizes[0]}px wide: {culprits}")
+        browser.close()
+    assert not overflowing, "\n".join(overflowing)
+
+
+def test_layout_pictures_load_on_the_settings_page(base_url: str) -> None:
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        page = browser.new_page(viewport={"width": 1100, "height": 900})
+        page.goto(base_url + "/settings")
+        images = page.locator(".layout-thumb img")
+        assert images.count() == 5
+        for i in range(images.count()):
+            images.nth(i).scroll_into_view_if_needed()
+        page.wait_for_function(
+            "Array.from(document.querySelectorAll('.layout-thumb img')).every(i => i.complete && i.naturalWidth > 0)",
+            timeout=60000,
+        )
+        assert page.locator(".layout-card input:checked").count() == 1
+        browser.close()

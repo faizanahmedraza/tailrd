@@ -6,9 +6,9 @@
   <meta name="tailrd-token" content="{{ token }}">
   <title>{% block title %}Tailrd{% endblock %}</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="/static/app.css?v=4">
-  <script src="/static/theme.js?v=4"></script>
-  <script src="/static/app.js?v=4" defer></script>
+  <link rel="stylesheet" href="/static/app.css?v=5">
+  <script src="/static/theme.js?v=5"></script>
+  <script src="/static/app.js?v=5" defer></script>
   {% block head %}{% endblock %}
 </head>
 <body>
@@ -24,22 +24,13 @@
         <a href="/jobs/new"{% if current_path and current_path.startswith("/jobs") %} aria-current="page"{% endif %}>New job</a>
         <a href="/profile"{% if current_path and current_path.startswith("/profile") %} aria-current="page"{% endif %}>Profile</a>
         <a href="/tracker"{% if current_path and current_path.startswith("/tracker") %} aria-current="page"{% endif %}>Applications</a>
-        <a href="/settings"{% if current_path and current_path.startswith("/settings") %} aria-current="page"{% endif %}>Settings</a>
         <a href="/demo"{% if current_path and current_path.startswith("/demo") %} aria-current="page"{% endif %}>Demo &amp; Guide</a>
       </nav>
     </div>
     <div class="header-right">
-      <span class="badge {% if is_local %}badge-success{% else %}badge-primary{% endif %}" title="Configured AI provider">
+      <a class="badge {% if is_local %}badge-success{% else %}badge-primary{% endif %}" href="/settings" title="Configured AI provider. Open settings.">
         {{ provider }} &middot; {% if is_local %}local{% else %}remote{% endif %}
-      </span>
-      <div class="theme-Quick">
-        <label for="header-theme">Theme</label>
-        <select id="header-theme" data-theme-select>
-          <option value="system">Auto</option>
-          <option value="light">Light</option>
-          <option value="dark">Dark</option>
-        </select>
-      </div>
+      </a>
     </div>
   </header>
   <div id="toast-tray" class="toast-tray" aria-live="polite"></div>
@@ -50,9 +41,7 @@
     <div class="footer-inner">
       <span>&copy; 2026 Tailrd. All rights reserved. Local-first &amp; privacy-first.</span>
       <nav aria-label="Footer">
-        <a href="/demo">Demo &amp; How to Use</a>
-        <a href="/profile">Saved Profile</a>
-        <a href="/settings">AI &amp; Privacy Settings</a>
+        <a href="/settings"{% if current_path and current_path.startswith("/settings") %} aria-current="page"{% endif %}>Settings</a>
       </nav>
     </div>
   </footer>

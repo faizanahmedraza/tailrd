@@ -1,0 +1,30 @@
+Backend-Entwickler (m/w/d) Logistiksoftware
+Isarwerk Software GmbH, München
+Kennziffer: IW-2026-118
+Standort: München (hybrides Arbeiten möglich)
+
+Über uns
+Die Isarwerk Software GmbH entwickelt Software für Speditionen und Lagerbetriebe. Für unser Team in München suchen wir zum nächstmöglichen Zeitpunkt einen Backend-Entwickler (m/w/d).
+
+Deine Aufgaben
+- Du entwickelst und betreust REST-Schnittstellen für unsere Sendungsverfolgung.
+- Du sorgst für schnelle Datenbankabfragen und eine saubere Testabdeckung.
+- Du arbeitest eng mit Produktmanagement und Frontend-Team zusammen.
+- Du bringst Ideen für die Weiterentwicklung unserer Architektur ein.
+
+Dein Profil
+Das bringst du mit:
+- Mindestens 3 Jahre Berufserfahrung in der Backend-Entwicklung
+- Sehr gute Kenntnisse in Python und PostgreSQL
+- Erfahrung mit FastAPI oder Django
+- Erfahrung mit Docker und automatisierten Tests
+- Sehr gute Deutschkenntnisse (mindestens C1) und gute Englischkenntnisse
+- Arbeitserlaubnis für Deutschland
+
+Das wäre schön:
+- Erfahrung mit Kubernetes
+- Eine Cloud-Zertifizierung (zum Beispiel AWS)
+- Erfahrung in der Logistikbranche
+
+Bewerbung
+Wir freuen uns auf deine Bewerbung mit Lebenslauf und möglichem Eintrittstermin. Ansprechpartnerin ist Frau Katharina Brandt (bewerbung@isarwerk-software.example). Bitte bewirb dich ohne Foto, wir entscheiden anhand deiner Erfahrung.

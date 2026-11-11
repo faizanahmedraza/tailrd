@@ -31,6 +31,7 @@ from tailrd.models.profile import (
     Profile,
     Skill,
 )
+from tailrd.profile.assets import PHOTO_NAME, SIGNATURE_NAME
 from tailrd.profile.diff import Change
 from tailrd.profile.edit import add_item, delete_value, get_value, set_value
 from tailrd.profile.ocr import ocr_available
@@ -215,6 +216,8 @@ async def profile_page(request: Request) -> Response:
         "can_wipe": service.store.dir.exists(),
         "has_ocr": ocr_available(),
         "profile_path": str(service.store.profile_path),
+        "has_photo": (service.store.assets_dir / PHOTO_NAME).is_file(),
+        "has_signature": (service.store.assets_dir / SIGNATURE_NAME).is_file(),
     }
     return render_page(request, "profile.html", ctx)
 

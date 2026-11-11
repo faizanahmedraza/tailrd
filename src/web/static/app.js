@@ -4,14 +4,15 @@
   const tokenMeta = document.querySelector('meta[name="tailrd-token"]');
   const token = tokenMeta ? tokenMeta.content : "";
 
-  const LAYOUT_NOTES = {
-    "": "Recommended automatically: Lebenslauf (DE) for German jobs, International (EN) for English jobs.",
-    lebenslauf_de: "Classic German two-column tabular CV with date column, optional photo (35x45 mm) and signature line.",
-    international_en: "Single-column international resume ordering experience by job relevance. Photo off by default.",
-    ats_safe: "Strict ATS portal mode: single column, pure black on white, zero images (photo and signature are automatically left out).",
-    modern_two_column: "Modern two-column layout with a structured sidebar for contact, skills, languages, and certifications.",
-    academic_compact: "Dense chronological academic/technical CV supporting up to 3 pages with compact spacing.",
-  };
+  // ATS-safe layouts never contain images, so untick photo and signature when one is chosen.
+  document.addEventListener("change", (ev) => {
+    const radio = ev.target;
+    if (!(radio instanceof HTMLInputElement) || radio.type !== "radio" || radio.name !== "layout") return;
+    if (!radio.dataset.atsSafe) return;
+    document.querySelectorAll('input[name="photo"], input[name="signature"]').forEach((box) => {
+      if (box instanceof HTMLInputElement) box.checked = false;
+    });
+  });
 
   const TOAST_MS = { info: 7000, warning: 10000, error: 12000 };
   const TOAST_ORDER = ["error", "warning", "info"];
@@ -86,23 +87,6 @@
 
   function initInteractive() {
     collectToasts();
-    // Layout selector live hint on Options page
-    const layoutSelect = document.getElementById("layout");
-    const layoutHint = document.getElementById("layout-live-hint");
-    if (layoutSelect && layoutHint) {
-      const updateLayoutHint = () => {
-        const val = layoutSelect.value;
-        layoutHint.textContent = LAYOUT_NOTES[val] || LAYOUT_NOTES[""];
-        const photoBox = document.querySelector('input[name="photo"]');
-        const sigBox = document.querySelector('input[name="signature"]');
-        if (val === "ats_safe") {
-          if (photoBox) photoBox.checked = false;
-          if (sigBox) sigBox.checked = false;
-        }
-      };
-      layoutSelect.addEventListener("change", updateLayoutHint);
-      updateLayoutHint();
-    }
 
     // Profile quick filter
     const profileFilter = document.getElementById("profile-filter");

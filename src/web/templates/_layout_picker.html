@@ -1,0 +1,25 @@
+{% macro layout_picker(layouts, selected, lang, include_auto=False, auto_selected=False, field="layout") %}
+{# Radio cards with a real preview of each layout, filled with made-up sample data. #}
+<div class="layout-grid" role="radiogroup" aria-label="CV layout">
+  {% if include_auto %}
+  <label class="layout-card">
+    <input type="radio" name="{{ field }}" value="auto"{% if auto_selected %} checked{% endif %}>
+    <span class="layout-thumb layout-thumb-auto" aria-hidden="true"><span>Auto</span></span>
+    <span class="layout-name">Automatic</span>
+    <span class="layout-note">Lebenslauf for German jobs, International for English jobs.</span>
+  </label>
+  {% endif %}
+  {% for m in layouts %}
+  <label class="layout-card">
+    <input type="radio" name="{{ field }}" value="{{ m.id }}"{% if selected == m.id %} checked{% endif %}{% if m.ats_safe %} data-ats-safe="1"{% endif %}>
+    <span class="layout-thumb">
+      <img src="/layouts/{{ m.id }}/preview.png?lang={{ lang }}" alt="Sample of the {{ m.name }} layout" loading="lazy" width="210" height="297" onerror="this.closest('.layout-thumb').classList.add('layout-thumb-missing')">
+      <span class="layout-missing-text" aria-hidden="true">No preview</span>
+    </span>
+    <span class="layout-name">{{ m.name }}{% if m.ats_safe %} <span class="badge badge-success">ATS-safe</span>{% endif %}</span>
+    <span class="layout-note">{{ m.description }}</span>
+    <a class="layout-zoom" href="/layouts/{{ m.id }}/preview.png?lang={{ lang }}" target="_blank" rel="noopener">Enlarge sample</a>
+  </label>
+  {% endfor %}
+</div>
+{% endmacro %}

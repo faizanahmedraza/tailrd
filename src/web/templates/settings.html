@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_layout_picker.html" import layout_picker %}
 {% block title %}Settings - Tailrd{% endblock %}
 {% block content %}
 <h1>Settings</h1>
@@ -75,21 +76,11 @@
 
   <fieldset class="card" style="margin-top:16px">
     <legend><strong>Document Typography, Line Spacing &amp; Preferred Layout</strong></legend>
-    <p class="hint" style="margin-top:0">Choose your preferred CV layout, non-generic document typeface (classic serif or editorial/humanist sans), and line spacing. Standard defaults are pre-selected and can be changed anytime.</p>
+    <p class="hint" style="margin-top:0">Choose your preferred CV layout, document typeface and line spacing. The defaults can be changed anytime.</p>
+    <p class="label" style="margin:10px 0 6px;font-weight:600">Preferred CV layout</p>
+    {{ layout_picker(layouts, chosen_layout, "en", include_auto=True, auto_selected=(chosen_layout == "auto"), field="default_layout") }}
+    <p class="hint">Your preferred layout is selected by default when generating applications.</p>
     <div class="two-col" style="margin-top:10px">
-      <div>
-        <label for="default_layout" style="margin-top:0">Preferred CV Layout</label>
-        <select id="default_layout" name="default_layout">
-          <option value="auto"{% if chosen_layout == "auto" %} selected{% endif %}>Standard (Auto: Lebenslauf DE for German / International EN for English)</option>
-          {% if layouts is defined %}
-          {% for m in layouts %}
-          <option value="{{ m.id }}"{% if chosen_layout == m.id %} selected{% endif %}>{{ m.name }}{% if m.ats_safe %} (Strict ATS portal safe &mdash; no images){% endif %}</option>
-          {% endfor %}
-          {% endif %}
-        </select>
-        <p class="hint">5 built-in layouts available. Your preferred layout is selected by default when generating applications.</p>
-      </div>
-
       <div>
         <label for="doc_font" style="margin-top:0">Document Font Style (embedded in PDF)</label>
         <select id="doc_font" name="doc_font">
@@ -130,7 +121,7 @@
       <option value="light">Light</option>
       <option value="dark">Dark</option>
     </select>
-    <p class="hint" style="margin-bottom:0">Saved in this browser only. You can also switch themes from the top bar.</p>
+    <p class="hint" style="margin-bottom:0">Saved in this browser only.</p>
   </section>
 
   {% if layouts is defined %}

@@ -40,6 +40,7 @@ class Manifest(TailrdModel):
     id: str = Field(pattern=r"^[a-z][a-z0-9_]*$")
     kind: Kind
     name: str
+    description: str = ""
     languages: list[Literal["de", "en"]] = Field(min_length=1)
     page: PageSpec = Field(default_factory=PageSpec)
     font: FontSpec = Field(default_factory=FontSpec)

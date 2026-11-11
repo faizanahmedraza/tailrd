@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_import_form.html" import import_form with context %}
+{% from "_media_card.html" import media_card %}
 {% block title %}Profile - Tailrd{% endblock %}
 {% block content %}
 <div class="card-head">
@@ -20,6 +21,7 @@
   <p>Upload your CV, paste its text, or tell us about yourself. Tailrd reads it once and reuses it for every job. Your profile is stored on this computer.</p>
   {{ import_form(provider, is_local) }}
 </section>
+{{ media_card(has_photo, has_signature) }}
 {% else %}
 <section class="card" aria-labelledby="saved-overview-title">
   <div class="card-head">
@@ -38,6 +40,8 @@
     Scroll down to view, edit, add, or delete any field.
   </p>
 </section>
+
+{{ media_card(has_photo, has_signature) }}
 
 <details class="card">
   <summary>Import a new CV, paste text, or update from description</summary>

@@ -2,6 +2,7 @@
   "id": "academic_compact",
   "kind": "cv",
   "name": "Compact academic",
+  "description": "Dense and chronological with a date column. Fits up to three pages.",
   "languages": ["de", "en"],
   "page": {"size": "A4", "margin_mm": {"top": 15, "right": 16, "bottom": 15, "left": 16}},
   "font": {"family": "Source Sans 3", "size_pt": 9.5, "min_size_pt": 8.5},
