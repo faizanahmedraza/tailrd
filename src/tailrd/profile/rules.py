@@ -93,8 +93,19 @@ def _normalise_url(url: str) -> str:
     return url if url.lower().startswith("http") else f"https://{url.removeprefix('www.')}"
 
 
+def _clean_name(line: str) -> str:
+    """A header line is a name only if it looks like one; free text yields its leading name or nothing."""
+    line = line.strip()
+    if len(line) <= 50 and "@" not in line and not re.search(r"\d", line):
+        return line
+    match = re.match(r"(?:(?:Dr|Prof)\.?\s+)?[A-ZÄÖÜ][\w'’-]*(?:\s+[A-ZÄÖÜ][\w'’-]*){1,3}", line)
+    return match.group().strip() if match else ""
+
+
 def parse_contact(header: list[str]) -> Contact:
-    contact = Contact(full_name=header[0] if header else "")
+    contact = Contact(full_name=_clean_name(header[0]) if header else "")
+    if header and (m := EMAIL_RE.search(header[0])):
+        contact.email = m.group()
     for line in header[1:]:
         segments = [s.strip() for s in re.split(r"\s[|·•]\s", line) if s.strip()]
         for seg in segments:

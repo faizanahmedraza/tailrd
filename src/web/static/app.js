@@ -13,7 +13,79 @@
     academic_compact: "Dense chronological academic/technical CV supporting up to 3 pages with compact spacing.",
   };
 
+  const TOAST_MS = { info: 7000, warning: 10000, error: 12000 };
+  const TOAST_ORDER = ["error", "warning", "info"];
+
+  // Moves server-rendered messages (data-toast) into one tray just below the header.
+  function collectToasts() {
+    const tray = document.getElementById("toast-tray");
+    const header = document.querySelector("header.site-header");
+    if (header) document.documentElement.style.setProperty("--header-h", header.offsetHeight + "px");
+    if (!tray) return;
+    const found = Array.from(document.querySelectorAll("[data-toast]")).filter((el) => !tray.contains(el));
+    TOAST_ORDER.forEach((kind) => {
+      const els = found.filter((el) => el.dataset.toast === kind);
+      if (els.length) tray.appendChild(makeToast(kind, els));
+    });
+    found.forEach((el) => el.remove());
+  }
+
+  function makeToast(kind, els) {
+    const box = document.createElement("div");
+    box.className = "toast toast-" + kind;
+    box.setAttribute("role", kind === "error" ? "alert" : "status");
+    const body = document.createElement("div");
+    body.className = "toast-body";
+    const items = els.map((el) => {
+      const copy = document.createElement(els.length > 1 ? "li" : "p");
+      copy.innerHTML = el.innerHTML;
+      if (el.id) copy.id = el.id;
+      return copy;
+    });
+    if (els.length > 1) {
+      const list = document.createElement("ul");
+      items.forEach((li) => list.appendChild(li));
+      body.appendChild(list);
+    } else {
+      body.appendChild(items[0]);
+    }
+    const close = document.createElement("button");
+    close.type = "button";
+    close.className = "toast-close";
+    close.setAttribute("aria-label", "Dismiss message");
+    close.textContent = "\u00d7";
+    box.appendChild(body);
+    box.appendChild(close);
+
+    let timer = null;
+    const remove = () => {
+      window.clearTimeout(timer);
+      box.classList.add("toast-hide");
+      window.setTimeout(() => box.remove(), 420);
+    };
+    const start = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(remove, TOAST_MS[kind]);
+    };
+    close.addEventListener("click", remove);
+    box.addEventListener("mouseenter", () => window.clearTimeout(timer));
+    box.addEventListener("mouseleave", start);
+    box.addEventListener("focusin", () => window.clearTimeout(timer));
+    box.addEventListener("focusout", start);
+    start();
+    return box;
+  }
+
+  function showToast(kind, text) {
+    const tray = document.getElementById("toast-tray");
+    if (!tray) return;
+    const holder = document.createElement("p");
+    holder.textContent = text;
+    tray.appendChild(makeToast(kind, [holder]));
+  }
+
   function initInteractive() {
+    collectToasts();
     // Layout selector live hint on Options page
     const layoutSelect = document.getElementById("layout");
     const layoutHint = document.getElementById("layout-live-hint");
@@ -243,12 +315,15 @@
       }, 1800);
     }
     form.appendChild(note);
+    const controller = new AbortController();
+    const abortTimer = window.setTimeout(() => controller.abort(), 300000);
     try {
       const activeToken = document.querySelector('meta[name="tailrd-token"]')?.content || token;
       let res = await fetch(form.action, {
         method: "POST",
         body: formData,
         headers: { "x-tailrd-token": activeToken },
+        signal: controller.signal,
         redirect: "follow",
       });
       // If server restarted and generated a new token, refresh token once and retry automatically
@@ -262,17 +337,26 @@
             method: "POST",
             body: formData,
             headers: { "x-tailrd-token": freshToken },
+            signal: controller.signal,
             redirect: "follow",
           });
         }
       }
       if (timer) window.clearInterval(timer);
+      const type = res.headers.get("content-type") || "";
+      if (!type.includes("text/html")) {
+        let message = "Something went wrong (HTTP " + res.status + "). Please try again.";
+        if (type.includes("json")) {
+          try { message = (await res.json()).error || message; } catch (_) { /* keep default */ }
+        }
+        throw new Error(message);
+      }
       if (res.redirected && res.url) {
         window.history.pushState({}, "", res.url);
       }
       show(await res.text());
       window.scrollTo({ top: 0, behavior: "smooth" });
-    } catch (_) {
+    } catch (err) {
       if (timer) window.clearInterval(timer);
       if (button) {
         button.disabled = false;
@@ -280,7 +364,17 @@
         if (origButtonText) button.textContent = origButtonText;
       }
       note.remove();
-      window.alert("Could not reach Tailrd. Is it still running?");
+      const timedOut = err && err.name === "AbortError";
+      showToast(
+        "error",
+        timedOut
+          ? "This is taking too long, so Tailrd stopped waiting. Try again, or turn off the AI model for this step."
+          : err && err.message && err.message !== "Failed to fetch"
+            ? err.message
+            : "Could not reach Tailrd. Is it still running?"
+      );
+    } finally {
+      window.clearTimeout(abortTimer);
     }
   });
 

@@ -232,7 +232,7 @@ async def export_profile_json(request: Request) -> Response:
 
 
 @router.post("/profile/import")
-async def import_profile(
+def import_profile(
     request: Request,
     file: UploadFile | None = File(None),
     text: str = Form(""),
@@ -245,7 +245,7 @@ async def import_profile(
     pasted = "\n\n".join(part for part in (text.strip(), about_me.strip()) if part)
     try:
         if file is not None and file.filename:
-            data = await file.read(service.settings.max_cv_upload_bytes + 1)
+            data = file.file.read(service.settings.max_cv_upload_bytes + 1)
             result = service.parse_upload(
                 data, file.filename, llm, ocr=bool(ocr), extra_text=pasted
             )

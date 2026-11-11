@@ -14,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from tailrd import __version__
+from tailrd.ai_status import ai_status
 from tailrd.api.routes_assets import router as assets_router
 from tailrd.api.routes_demo import router as demo_router
 from tailrd.api.routes_generate import router as generate_router
@@ -74,6 +75,7 @@ def create_app(settings: Settings | None = None, llm: LlmClient | None = None) -
                 "provider": request.app.state.settings.llm_provider,
                 "is_local": request.app.state.settings.is_local_provider,
                 "current_path": request.url.path,
+                "ai_status": lambda: ai_status(request.app.state.settings),
             }
         ],
     )

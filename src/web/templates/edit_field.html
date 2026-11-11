@@ -24,7 +24,7 @@
       {% endif %}
       <p class="hint">Leave empty to clear this field.</p>
     {% endif %}
-    {% if error %}<p id="err" class="error-text" role="alert">{{ error }}</p>{% endif %}
+    {% if error %}<p id="err" class="error-text" role="alert" data-toast="error">{{ error }}</p>{% endif %}
     <div class="actions">
       <button type="submit" class="primary">Save</button>
       <a class="button" href="/profile">Cancel</a>

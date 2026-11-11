@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_import_form.html" import import_form %}
+{% from "_import_form.html" import import_form with context %}
 {% block title %}Profile - Tailrd{% endblock %}
 {% block content %}
 <div class="card-head">
@@ -12,14 +12,13 @@
   </div>
   {% endif %}
 </div>
-{% if flash %}<p class="notice" role="status">{{ flash }}</p>{% endif %}
+{% if flash %}<p class="notice" role="status" data-toast="info">{{ flash }}</p>{% endif %}
 
 {% if not profile %}
 <section aria-labelledby="empty-title" class="card">
   <h2 id="empty-title" style="margin-top:0">No profile yet</h2>
-  <p>Upload your CV, paste its text, or tell us about yourself. Tailrd reads it once and reuses it for every job. Everything stays on this computer.</p>
+  <p>Upload your CV, paste its text, or tell us about yourself. Tailrd reads it once and reuses it for every job. Your profile is stored on this computer.</p>
   {{ import_form(provider, is_local) }}
-  <p class="muted" style="margin-top:16px">Prefer to build item by item? <a href="/profile/add/experience">Add an experience</a> by hand.</p>
 </section>
 {% else %}
 <section class="card" aria-labelledby="saved-overview-title">
@@ -43,7 +42,7 @@
 <details class="card">
   <summary>Import a new CV, paste text, or update from description</summary>
   <p class="muted" style="margin-top:8px">You will see what changes and can edit everything before anything is overwritten.</p>
-  {{ import_form(provider, is_local, "Read CV and review changes") }}
+  {{ import_form(provider, is_local, "Update my profile") }}
 </details>
 
 <div class="card" style="padding:14px 18px">

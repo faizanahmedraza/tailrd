@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -27,6 +29,7 @@ from tailrd.profile.rules import mask_contact, parse_with_rules
 from tailrd.textutil import norm, present
 
 log = get_logger("profile.parser")
+AI_TIME_LIMIT_S = 90.0
 
 
 class _Date(TailrdModel):
@@ -194,8 +197,12 @@ def _to_profile(parsed: ParsedCv, text_norm: str, warnings: list[str], rules: Pr
     return profile
 
 
-def parse_profile(text: str, llm: LlmClient | None) -> ParseResult:
-    """Parse CV text. Contact details always come from rules; the LLM never sees them."""
+def parse_profile(
+    text: str, llm: LlmClient | None, time_limit: float = AI_TIME_LIMIT_S
+) -> ParseResult:
+    """Parse CV text. Contact details always come from rules; the LLM never sees them.
+
+    A slow AI model cannot block the page: after time_limit seconds the rules result is used."""
     rules = parse_with_rules(text)
     if llm is None:
         return ParseResult(
@@ -206,8 +213,19 @@ def parse_profile(text: str, llm: LlmClient | None) -> ParseResult:
     req = LlmRequest(
         system=prompt.text, user=f"CV text:\n<<<\n{mask_contact(text)}\n>>>", task="extract"
     )
+    pool = ThreadPoolExecutor(max_workers=1)
     try:
-        parsed = llm.complete_json(req, ParsedCv)
+        parsed = pool.submit(llm.complete_json, req, ParsedCv).result(timeout=time_limit)
+    except FutureTimeout:
+        log.warning("LLM parse took longer than %s s, using rules", time_limit)
+        return ParseResult(
+            rules,
+            "rules",
+            [
+                f"The AI model did not answer within {int(time_limit)} seconds. "
+                "Used simple rules instead; please review carefully."
+            ],
+        )
     except (LlmUnavailableError, LlmSchemaError, ConfigError) as exc:
         log.warning("LLM parse failed, using rules: %s", exc.detail or exc.user_message)
         return ParseResult(
@@ -215,6 +233,8 @@ def parse_profile(text: str, llm: LlmClient | None) -> ParseResult:
             "rules",
             [f"{exc.user_message} Used simple rules instead; please review carefully."],
         )
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
 
     warnings: list[str] = []
     profile = _to_profile(parsed, norm(text), warnings, rules)

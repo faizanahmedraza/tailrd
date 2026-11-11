@@ -74,3 +74,31 @@ def test_no_serious_or_critical_axe_findings(base_url: str, theme: str) -> None:
                     problems.append(f"{theme} {path}: {v['id']} ({v['impact']}) {v['help']}")
         browser.close()
     assert not problems, "\n".join(problems)
+
+
+def test_error_message_appears_under_the_header_closes_and_fades(base_url: str) -> None:
+    url = (
+        base_url + "/tracker/compare?a=1&b=99"
+    )  # unknown application: an error page with a message
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        page = browser.new_page()
+        page.clock.install()
+        page.goto(url)
+        toast = page.locator("#toast-tray .toast-error")
+        assert toast.count() == 1 and "does not exist" in toast.inner_text()
+        header_bottom = page.locator("header.site-header").bounding_box()
+        box = toast.bounding_box()
+        assert (
+            header_bottom and box and box["y"] >= header_bottom["y"] + header_bottom["height"] - 1
+        )
+        assert page.locator("main .alert").count() == 0  # moved out of the page body
+        assert toast.locator("button[aria-label='Dismiss message']").count() == 1
+        page.clock.run_for(13000)
+        assert page.locator("#toast-tray .toast").count() == 0  # faded away
+
+        page.goto(url)
+        page.locator("#toast-tray .toast-close").click()
+        page.clock.run_for(600)
+        assert page.locator("#toast-tray .toast").count() == 0  # closed by hand
+        browser.close()

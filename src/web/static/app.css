@@ -671,3 +671,69 @@ footer.site-footer nav a {
   header.site-header { padding: 12px 16px; }
   footer.site-footer { padding: 16px; }
 }
+
+/* Message toasts: just below the header, fade out, closable */
+.toast-tray {
+  position: fixed;
+  top: var(--header-h, 64px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 15;
+  width: min(860px, calc(100% - 24px));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+  pointer-events: none;
+}
+.toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-left-width: 4px;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.14);
+  transition: opacity 0.4s ease, transform 0.4s ease;
+}
+.toast-info { border-left-color: var(--primary); }
+.toast-warning { border-left-color: var(--warning); }
+.toast-error { border-color: var(--danger); border-left-color: var(--danger); }
+.toast-error strong { color: var(--danger); }
+.toast-body { flex: 1; min-width: 0; }
+.toast-body p { margin: 0; }
+.toast-body ul { margin: 0; padding-left: 18px; }
+.toast-body li { margin: 0 0 2px; }
+.toast-close {
+  flex: none;
+  min-height: 0;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 1.125rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.toast-close:hover, .toast-close:focus-visible { background: var(--surface-2); color: var(--text); }
+.toast-hide { opacity: 0; transform: translateY(-6px); }
+@media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
+
+/* Reading-method box on the import form */
+.ai-toggle { display: flex; align-items: flex-start; gap: 10px; margin: 0; font-weight: 600; }
+.ai-toggle input { margin-top: 3px; flex: none; }
+.ai-note { margin: 8px 0 0 28px; font-size: 0.875rem; color: var(--text-muted); line-height: 1.45; }
+.ai-note strong { color: var(--text); }
+.ai-note-warn strong { color: var(--warning); }

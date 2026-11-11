@@ -1,4 +1,5 @@
-{% macro import_form(provider, is_local, button="Read my CV") %}
+{% macro import_form(provider, is_local, button="Build my profile") %}
+{% set ai = ai_status() %}
 <form method="post" action="/profile/import" enctype="multipart/form-data" data-busy="Processing your information and building your structured profile... Please wait.">
   <div class="card" style="margin-top:0;background:var(--surface-2)">
     <h3 style="margin-top:0">Step 1: Provide your CV &amp; additional details</h3>
@@ -11,7 +12,7 @@
         My PDF is a scan (read it with OCR).
       </label>
       <br>
-      <span><strong>Can OCR and the AI model below both be checked? Yes!</strong> OCR (Tesseract) runs locally first to turn scanned page images into text; then Step 2 below structures that text into your profile fields. Leave OCR unchecked for normal digital PDFs or Word files.</span>
+      <span>OCR runs on this computer with Tesseract and turns scanned pages into text first. It works together with the AI reader below. Leave it off for normal PDFs and Word files.</span>
     </p>
 
     <details style="margin-top:12px">
@@ -29,15 +30,15 @@
     </details>
   </div>
 
-  <div class="card" style="margin-top:12px">
-    <h3 style="margin-top:0">Step 2: How to structure your profile fields</h3>
-    <p class="hint" style="margin-top:4px">
-      <label class="inline" style="font-weight:600;color:var(--text)">
-        <input type="checkbox" name="use_ai" value="1" checked>
-        Use the AI model ({{ provider }}) to read the CV.
-      </label>
-      <br>
-      {% if is_local %}It runs on this computer (local). If Ollama is not running, Tailrd automatically uses its instant built-in rule reader with zero delay.{% else %}The CV text, without email, phone and street address, is sent to {{ provider }}. Photo and signature are never sent.{% endif %}
+  <div class="card ai-box" style="margin-top:12px">
+    <h3 style="margin-top:0">Step 2: How should Tailrd read it?</h3>
+    <label class="inline ai-toggle">
+      <input type="checkbox" name="use_ai" value="1"{% if ai.ready %} checked{% else %} disabled{% endif %}>
+      <span>Use the AI model ({{ ai.provider }}) to read my information</span>
+    </label>
+    <p class="ai-note{% if not ai.ready %} ai-note-warn{% endif %}">
+      <strong>{{ ai.headline }}</strong> {{ ai.detail }}
+      {% if not ai.ready %}<a href="/settings">Open Settings</a>{% endif %}
     </p>
   </div>
 

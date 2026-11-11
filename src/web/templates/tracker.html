@@ -8,7 +8,7 @@
     <a class="button sm primary" href="/jobs/new">New application</a>
   </div>
 </div>
-{% if flash %}<p class="notice" role="status">{{ flash }}</p>{% endif %}
+{% if flash %}<p class="notice" role="status" data-toast="info">{{ flash }}</p>{% endif %}
 
 {% if due %}
 <div class="notice" role="status"><strong>Time to follow up:</strong>

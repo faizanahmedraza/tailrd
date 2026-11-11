@@ -5,7 +5,7 @@
   <h1 style="margin:0">{{ spec.title }}</h1>
   <a class="button sm" href="/profile">Back to profile</a>
 </div>
-{% if error %}<p id="err" class="alert" role="alert"><strong>Could not save.</strong> {{ error }}</p>{% endif %}
+{% if error %}<p id="err" class="alert" role="alert" data-toast="error"><strong>Could not save.</strong> {{ error }}</p>{% endif %}
 <section class="card" aria-label="{{ spec.title }}">
   <form method="post" action="/profile/add/{{ list_path }}">
     {% for f in spec.fields %}

@@ -6,9 +6,9 @@
   <meta name="tailrd-token" content="{{ token }}">
   <title>{% block title %}Tailrd{% endblock %}</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="/static/app.css?v=2">
-  <script src="/static/theme.js?v=2"></script>
-  <script src="/static/app.js?v=2" defer></script>
+  <link rel="stylesheet" href="/static/app.css?v=3">
+  <script src="/static/theme.js?v=3"></script>
+  <script src="/static/app.js?v=3" defer></script>
   {% block head %}{% endblock %}
 </head>
 <body>
@@ -42,6 +42,7 @@
       </div>
     </div>
   </header>
+  <div id="toast-tray" class="toast-tray" aria-live="polite"></div>
   <main id="main">
     {% block content %}{% endblock %}
   </main>

@@ -82,7 +82,7 @@ async def new_job(request: Request) -> Response:
 
 
 @router.post("/jobs/analyze")
-async def analyze(
+def analyze(
     request: Request, text: str = Form(""), url: str = Form(""), use_ai: str = Form("")
 ) -> Response:
     settings = request.app.state.settings

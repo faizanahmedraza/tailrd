@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_import_form.html" import import_form %}
+{% from "_import_form.html" import import_form with context %}
 {% block title %}Review import - Tailrd{% endblock %}
 {% block content %}
 <h1>Review before saving</h1>
@@ -8,17 +8,12 @@
   Nothing is saved until you confirm. Review, edit, modify, or add any details in the interactive form below before saving.
 </p>
 
-{% if pending.warnings %}
-<div class="notice" role="status">
-  <strong>Note:</strong>
-  <ul>{% for w in pending.warnings %}<li>{{ w }}</li>{% endfor %}</ul>
-</div>
-{% endif %}
+{% for w in pending.warnings %}<p class="notice" role="status" data-toast="warning">{{ w }}</p>{% endfor %}
 
 <details class="card">
   <summary>Want to upload your CV again, add additional details, or tell us about yourself instead?</summary>
   <p class="muted" style="margin-top:8px">Upload another file, add extra details, or describe yourself below to re-read from scratch.</p>
-  {{ import_form(provider, is_local, "Read again") }}
+  {{ import_form(provider, is_local, "Try again") }}
 </details>
 
 {% if existing and changes %}

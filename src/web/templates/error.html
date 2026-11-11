@@ -3,7 +3,8 @@
 {% block content %}
 <section class="card" aria-labelledby="err-heading">
   <h1 id="err-heading" style="margin-top:0">Something needs attention</h1>
-  <p class="alert" role="alert">{{ message }}</p>
+  <p class="alert" role="alert" data-toast="error">{{ message }}</p>
+  <p class="muted">Nothing was saved. Go back, fix it, and try again.</p>
   <div class="actions">
     <a class="button primary" href="{{ back }}">Back</a>
     <a class="button" href="/settings">Model settings</a>

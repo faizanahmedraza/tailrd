@@ -2,7 +2,7 @@
 {% block title %}Settings - Tailrd{% endblock %}
 {% block content %}
 <h1>Settings</h1>
-{% if flash %}<p class="notice" role="status">{{ flash }}</p>{% endif %}
+{% if flash %}<p class="notice" role="status" data-toast="info">{{ flash }}</p>{% endif %}
 
 <form method="post" action="/settings" data-busy="Saving AI provider settings and credentials...">
   <div class="two-col">
@@ -23,9 +23,20 @@
       <input id="extract_model" name="extract_model" type="text" value="{{ extract_model }}" maxlength="100" list="installed-models" placeholder="{{ default_extract }}">
       <datalist id="installed-models">{% for m in installed %}<option value="{{ m }}">{% endfor %}</datalist>
       {% if chosen == "ollama" %}
-      {% if ollama_error %}
-      <div class="notice" role="status" style="margin-top:10px;margin-bottom:0">
-        {{ ollama_error }}
+      {% set ai = ai_status() %}
+      {% if not ai.ready %}
+      <div class="notice" style="margin-top:10px;margin-bottom:0">
+        <strong>{{ ai.headline }}</strong> {{ ai.detail }}
+        <details style="margin-top:8px">
+          <summary>What is Ollama and how do I install it?</summary>
+          <p style="margin-top:8px">Ollama is a free program that runs AI models on your own computer, so your CV and job texts never leave it. It is optional.</p>
+          <ol>
+            <li>Download the installer from <a href="https://ollama.com/download" target="_blank" rel="noopener">ollama.com/download</a> and run it (Windows, macOS or Linux).</li>
+            <li>Open a terminal and run <code>ollama pull qwen3:14b</code> (about 9 GB, needs roughly 16 GB of memory). On a smaller computer use <code>ollama pull llama3.2:3b</code> and enter that name in both model fields above.</li>
+            <li>Keep Ollama running, then reload this page. The message here disappears when it works.</li>
+          </ol>
+          <p style="margin-bottom:0">Without Ollama, Tailrd reads CVs with its simpler built-in reader and writes documents from your own wording. You can also paste an API key on the right to use Gemini, OpenAI or Anthropic instead.</p>
+        </details>
       </div>
       {% else %}
       <p class="hint">Installed in Ollama: {{ installed | join(", ") or "none yet (run: ollama pull qwen3:14b)" }}. Everything stays on this computer.</p>
