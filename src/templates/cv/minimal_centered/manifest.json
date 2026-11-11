@@ -1,0 +1,17 @@
+{
+  "id": "minimal_centered",
+  "kind": "cv",
+  "name": "Minimal centered",
+  "description": "Airy and quiet: centered name, thin lines and plenty of white space. Chronological.",
+  "languages": ["de", "en"],
+  "page": {"size": "A4", "margin_mm": {"top": 18, "right": 22, "bottom": 18, "left": 22}},
+  "font": {"family": "Source Sans 3", "size_pt": 10, "min_size_pt": 9},
+  "photo": {"supported": false, "default": false, "size_mm": [30, 40], "position": ""},
+  "signature": {"supported": false, "default": false, "size_mm": [45, 15], "position": ""},
+  "images_allowed": [],
+  "ats_safe": false,
+  "sections": ["summary", "experience", "education", "projects", "skills", "languages", "certifications", "interests"],
+  "personal_fields_allowed": [],
+  "experience_order": "chronological",
+  "max_pages": 2
+}

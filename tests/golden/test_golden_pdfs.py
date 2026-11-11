@@ -46,6 +46,9 @@ CV_CASES = [
         "ats_safe",
         "modern_two_column",
         "academic_compact",
+        "executive_banner",
+        "dark_sidebar",
+        "minimal_centered",
     )
     for lang in ("de", "en")
 ]

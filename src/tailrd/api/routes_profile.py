@@ -18,6 +18,7 @@ from tailrd.api.profile_view import (
     date_to_json,
     is_date_path,
 )
+from tailrd.config import Settings
 from tailrd.errors import ProfileValidationError, TailrdError
 from tailrd.llm.base import LlmClient
 from tailrd.llm.factory import try_create_client
@@ -36,6 +37,7 @@ from tailrd.profile.diff import Change
 from tailrd.profile.edit import add_item, delete_value, get_value, set_value
 from tailrd.profile.ocr import ocr_available
 from tailrd.profile.service import ProfileService
+from tailrd.profile.store import ProfileStore
 
 router = APIRouter()
 
@@ -48,8 +50,8 @@ class PendingImport:
 
 
 def profile_service(request: Request) -> ProfileService:
-    service: ProfileService = request.app.state.profile_service
-    return service
+    settings: Settings = request.app.state.settings
+    return ProfileService(ProfileStore(settings.profile_dir), settings)
 
 
 def _llm(request: Request) -> LlmClient | None:

@@ -21,13 +21,14 @@ from tailrd.api.routes_generate import router as generate_router
 from tailrd.api.routes_jobs import router as jobs_router
 from tailrd.api.routes_layouts import router as layouts_router
 from tailrd.api.routes_profile import router as profile_router
+from tailrd.api.routes_profiles import router as profiles_router
 from tailrd.api.routes_settings import router as settings_router
 from tailrd.api.routes_tracker import router as tracker_router
 from tailrd.config import Settings, get_settings
 from tailrd.errors import TailrdError
 from tailrd.llm.base import LlmClient
 from tailrd.paths import FONTS_DIR, WEB_STATIC_DIR, WEB_TEMPLATES_DIR
-from tailrd.profile.service import ProfileService
+from tailrd.profile.registry import ProfileRegistry
 from tailrd.profile.store import ProfileStore
 from tailrd.render.engine import TemplateRegistry
 from tailrd.tracker.repo import TrackerRepo
@@ -56,6 +57,11 @@ def _load_or_create_token(data_dir: Path) -> str:
         return secrets.token_urlsafe(32)
 
 
+def _profile_info(settings: Settings) -> dict[str, object]:
+    registry = ProfileRegistry(settings.data_dir)
+    return {"active": registry.active(), "all": registry.list()}
+
+
 def create_app(settings: Settings | None = None, llm: LlmClient | None = None) -> FastAPI:
     settings = settings or get_settings()
     app = FastAPI(title="Tailrd", version=__version__, docs_url=None, redoc_url=None)
@@ -67,7 +73,6 @@ def create_app(settings: Settings | None = None, llm: LlmClient | None = None) -
     app.state.registry = TemplateRegistry()
     app.state.env_path = Path(".env")
     app.state.flash = None
-    app.state.profile_service = ProfileService(ProfileStore(settings.profile_dir), settings)
     templates = Jinja2Templates(
         directory=str(WEB_TEMPLATES_DIR),
         context_processors=[
@@ -77,11 +82,13 @@ def create_app(settings: Settings | None = None, llm: LlmClient | None = None) -
                 "is_local": request.app.state.settings.is_local_provider,
                 "current_path": request.url.path,
                 "ai_status": lambda: ai_status(request.app.state.settings),
+                "profile_info": lambda: _profile_info(request.app.state.settings),
             }
         ],
     )
     app.state.templates = templates
     app.include_router(profile_router)
+    app.include_router(profiles_router)
     app.include_router(assets_router)
     app.include_router(generate_router)
     app.include_router(jobs_router)
@@ -125,7 +132,7 @@ def create_app(settings: Settings | None = None, llm: LlmClient | None = None) -
 
     @app.get("/", response_class=HTMLResponse)
     async def home(request: Request) -> Response:
-        store = app.state.profile_service.store
+        store = ProfileStore(settings.profile_dir)
         try:
             profile = store.load()
         except TailrdError:

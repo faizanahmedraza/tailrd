@@ -56,7 +56,7 @@ Web interface:
 .\.venv\Scripts\tailrd.exe serve      # http://127.0.0.1:8000
 ```
 
-1. **Profile**: import your CV (PDF, DOCX or text) or paste it, review what was read, then fix or add anything. Add a photo and a signature on the assets page (optional).
+1. **Profile**: import your CV (PDF, DOCX or text) or paste it, review what was read, then fix or add anything. Upload a photo and a signature (JPEG or PNG, optional) on the same page. Keep several profiles (for example one per kind of job) and switch between them under "Manage profiles"; the selected profile is used for every application.
 2. **New job**: paste the job text or a link. Tailrd shows what the job asks for and asks short questions about gaps. Skip any question you cannot answer truthfully.
 3. **Options**: language (same as the job, German, English or both), CV layout, photo and signature, place and date, optional personal details, and a preview of exactly what is sent to the model.
 4. **Report**: the PDFs, the fit analysis and a next-steps list. Every run adds a draft entry to **Applications**.
@@ -64,7 +64,10 @@ Web interface:
 Command line:
 
 ```powershell
-tailrd profile import my_cv.pdf               # read and confirm your profile
+tailrd profile import my_cv.pdf               # read and confirm your active profile
+tailrd profile list                           # your profiles (* = active)
+tailrd profile use data-roles                 # switch the active profile
+tailrd profile new "Data roles" --copy        # add a profile, optionally a copy of the active one
 tailrd job analyse samples\jd_de.txt          # read a job and answer questions
 tailrd apply samples\jd_de.txt --lang both    # CV, letter and report in one go
 tailrd apply --url https://example.com/job --lang en --layout ats_safe --no-photo
@@ -85,7 +88,7 @@ tailrd profile import scan.pdf --ocr          # scanned CV, read locally with Te
 output/CV_<FullName>[_DE|_EN].pdf                  upload-ready, overwritten each run
 output/CoverLetter_<FullName>[_DE|_EN].pdf
 output/<Company>/<JobID>_<YYYYMMDD-HHMMSS>/        archive: PDFs, analysis.md, job text
-data/profile/                                      your profile, answers, photo and signature
+data/profile/  (data/profiles/<name>/ for more)   each profile: CV data, answers, photo and signature
 data/tailrd.db                                     application tracker
 ```
 
@@ -100,6 +103,9 @@ data/tailrd.db                                     application tracker
 | `ats_safe` | Strict online portals: no images, no tables, plain text |
 | `modern_two_column` | Modern look with a sidebar for contact, skills and languages; photo optional |
 | `academic_compact` | Dense, chronological, up to three pages |
+| `executive_banner` | Colour banner with your name, then one clean column; photo optional |
+| `dark_sidebar` | Dark left column for contact, skills and languages; photo optional |
+| `minimal_centered` | Airy, centered name and thin lines, chronological |
 
 Letters use `din5008_de` (German, with fold marks) or `standard_en`. New layouts are folders under `src/templates/` with a manifest; no code change is needed. Word versions (`--docx` or the checkbox on the options page) are plain and ATS-friendly: real headings and bullets, no photo or signature.
 

@@ -1,0 +1,17 @@
+{
+  "id": "dark_sidebar",
+  "kind": "cv",
+  "name": "Dark sidebar",
+  "description": "Dark left column for contact, skills and languages; experience on the right. Photo is optional.",
+  "languages": ["de", "en"],
+  "page": {"size": "A4", "margin_mm": {"top": 0, "right": 0, "bottom": 0, "left": 0}},
+  "font": {"family": "Source Sans 3", "size_pt": 10, "min_size_pt": 9},
+  "photo": {"supported": true, "default": false, "size_mm": [34, 45], "position": "sidebar-top"},
+  "signature": {"supported": false, "default": false, "size_mm": [45, 15], "position": ""},
+  "images_allowed": ["photo"],
+  "ats_safe": false,
+  "sections": ["summary", "experience", "education", "projects", "skills", "languages", "certifications", "interests"],
+  "personal_fields_allowed": [],
+  "experience_order": "relevance",
+  "max_pages": 2
+}

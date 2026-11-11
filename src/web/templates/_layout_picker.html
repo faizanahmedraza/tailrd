@@ -1,14 +1,6 @@
-{% macro layout_picker(layouts, selected, lang, include_auto=False, auto_selected=False, field="layout") %}
-{# Radio cards with a real preview of each layout, filled with made-up sample data. #}
+{% macro layout_picker(layouts, selected, lang, field="layout") %}
+{# Cards with a real preview of each layout, filled with made-up sample data. The selected card is highlighted. #}
 <div class="layout-grid" role="radiogroup" aria-label="CV layout">
-  {% if include_auto %}
-  <label class="layout-card">
-    <input type="radio" name="{{ field }}" value="auto"{% if auto_selected %} checked{% endif %}>
-    <span class="layout-thumb layout-thumb-auto" aria-hidden="true"><span>Auto</span></span>
-    <span class="layout-name">Automatic</span>
-    <span class="layout-note">Lebenslauf for German jobs, International for English jobs.</span>
-  </label>
-  {% endif %}
   {% for m in layouts %}
   <label class="layout-card">
     <input type="radio" name="{{ field }}" value="{{ m.id }}"{% if selected == m.id %} checked{% endif %}{% if m.ats_safe %} data-ats-safe="1"{% endif %}>

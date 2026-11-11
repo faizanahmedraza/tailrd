@@ -24,10 +24,14 @@
         <a href="/jobs/new"{% if current_path and current_path.startswith("/jobs") %} aria-current="page"{% endif %}>New job</a>
         <a href="/profile"{% if current_path and current_path.startswith("/profile") %} aria-current="page"{% endif %}>Profile</a>
         <a href="/tracker"{% if current_path and current_path.startswith("/tracker") %} aria-current="page"{% endif %}>Applications</a>
-        <a href="/demo"{% if current_path and current_path.startswith("/demo") %} aria-current="page"{% endif %}>Demo &amp; Guide</a>
+        <a href="/settings"{% if current_path and current_path.startswith("/settings") %} aria-current="page"{% endif %}>Settings</a>
       </nav>
     </div>
     <div class="header-right">
+      {% set pinfo = profile_info() %}
+      {% if pinfo.all | length > 1 %}
+      <a class="badge badge-muted" href="/profile" title="Active profile. Open profiles.">Profile: {{ pinfo.active.name }}</a>
+      {% endif %}
       <a class="badge {% if is_local %}badge-success{% else %}badge-primary{% endif %}" href="/settings" title="Configured AI provider. Open settings.">
         {{ provider }} &middot; {% if is_local %}local{% else %}remote{% endif %}
       </a>
@@ -41,7 +45,7 @@
     <div class="footer-inner">
       <span>&copy; 2026 Tailrd. All rights reserved. Local-first &amp; privacy-first.</span>
       <nav aria-label="Footer">
-        <a href="/settings"{% if current_path and current_path.startswith("/settings") %} aria-current="page"{% endif %}>Settings</a>
+        <a href="/demo"{% if current_path and current_path.startswith("/demo") %} aria-current="page"{% endif %}>Demo &amp; Guide</a>
       </nav>
     </div>
   </footer>

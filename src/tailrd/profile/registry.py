@@ -1,0 +1,149 @@
+"""Several profiles side by side. One is active; the first one keeps the original data/profile folder."""
+
+from __future__ import annotations
+
+import json
+import re
+import shutil
+from dataclasses import dataclass
+from pathlib import Path
+
+from tailrd.errors import ProfileValidationError
+from tailrd.fsutil import write_atomic
+
+DEFAULT_ID = "default"
+DEFAULT_NAME = "My profile"
+MAX_PROFILES = 12
+MAX_NAME = 60
+
+
+@dataclass(frozen=True)
+class ProfileInfo:
+    id: str
+    name: str
+
+
+def _slug(name: str) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+    return slug[:30] or "profile"
+
+
+def clean_name(name: str) -> str:
+    name = " ".join(name.split())
+    if not name:
+        raise ProfileValidationError("Give the profile a name.")
+    if len(name) > MAX_NAME:
+        raise ProfileValidationError(f"The name can have at most {MAX_NAME} characters.")
+    return name
+
+
+class ProfileRegistry:
+    """Reads and writes data/profiles.json. Without that file there is just one profile."""
+
+    def __init__(self, data_dir: Path) -> None:
+        self.data_dir = data_dir
+        self.path = data_dir / "profiles.json"
+
+    def _load(self) -> tuple[str, list[ProfileInfo]]:
+        profiles = [ProfileInfo(DEFAULT_ID, DEFAULT_NAME)]
+        active = DEFAULT_ID
+        if self.path.is_file():
+            try:
+                raw = json.loads(self.path.read_text(encoding="utf-8"))
+                listed = [
+                    ProfileInfo(str(p["id"]), str(p["name"]))
+                    for p in raw.get("profiles", [])
+                    if re.fullmatch(r"[a-z0-9-]{1,40}", str(p.get("id", "")))
+                ]
+                if listed:
+                    profiles = listed
+                active = str(raw.get("active", profiles[0].id))
+            except (OSError, ValueError, KeyError, TypeError):
+                pass  # a damaged index falls back to the single default profile
+        if active not in {p.id for p in profiles}:
+            active = profiles[0].id
+        return active, profiles
+
+    def _save(self, active: str, profiles: list[ProfileInfo]) -> None:
+        data = {"active": active, "profiles": [{"id": p.id, "name": p.name} for p in profiles]}
+        write_atomic(self.path, json.dumps(data, indent=2, ensure_ascii=False).encode("utf-8"))
+
+    def list(self) -> list[ProfileInfo]:
+        return self._load()[1]
+
+    @property
+    def active_id(self) -> str:
+        return self._load()[0]
+
+    def get(self, profile_id: str) -> ProfileInfo:
+        for p in self.list():
+            if p.id == profile_id:
+                return p
+        raise ProfileValidationError("That profile does not exist.")
+
+    def active(self) -> ProfileInfo:
+        return self.get(self.active_id)
+
+    def dir_of(self, profile_id: str) -> Path:
+        """The first profile keeps data/profile so existing installs need no migration."""
+        first = self.list()[0].id
+        return self.data_dir / ("profile" if profile_id == first else f"profiles/{profile_id}")
+
+    def active_dir(self) -> Path:
+        return self.dir_of(self.active_id)
+
+    def switch(self, profile_id: str) -> ProfileInfo:
+        info = self.get(profile_id)
+        self._save(info.id, self.list())
+        return info
+
+    def create(self, name: str, *, copy_from: str | None = None) -> ProfileInfo:
+        name = clean_name(name)
+        active, profiles = self._load()
+        if len(profiles) >= MAX_PROFILES:
+            raise ProfileValidationError(f"You can keep at most {MAX_PROFILES} profiles.")
+        if any(p.name.lower() == name.lower() for p in profiles):
+            raise ProfileValidationError("A profile with this name already exists.")
+        taken = {p.id for p in profiles}
+        base = _slug(name)
+        new_id, n = base, 2
+        while new_id in taken:
+            new_id, n = f"{base}-{n}", n + 1
+        info = ProfileInfo(new_id, name)
+        if copy_from is not None:
+            source = self.dir_of(self.get(copy_from).id)
+            if source.is_dir():
+                shutil.copytree(source, self.dir_of(new_id), dirs_exist_ok=True)
+        self._save(active, [*profiles, info])
+        return info
+
+    def rename(self, profile_id: str, name: str) -> ProfileInfo:
+        name = clean_name(name)
+        active, profiles = self._load()
+        if any(p.id != profile_id and p.name.lower() == name.lower() for p in profiles):
+            raise ProfileValidationError("A profile with this name already exists.")
+        renamed = [ProfileInfo(p.id, name) if p.id == profile_id else p for p in profiles]
+        if renamed == profiles:
+            self.get(profile_id)
+        self._save(active, renamed)
+        return ProfileInfo(profile_id, name)
+
+    def delete(self, profile_id: str) -> ProfileInfo:
+        """Remove a profile and its files. The last remaining profile cannot be deleted."""
+        active, profiles = self._load()
+        info = self.get(profile_id)
+        if len(profiles) == 1:
+            raise ProfileValidationError("You need at least one profile.")
+        folder = self.dir_of(profile_id)
+        remaining = [p for p in profiles if p.id != profile_id]
+        # The first profile owns data/profile; hand that folder to nobody, just empty it.
+        if profile_id == profiles[0].id:
+            if folder.is_dir():
+                shutil.rmtree(folder)
+            moved = self.data_dir / f"profiles/{remaining[0].id}"
+            if moved.is_dir():
+                shutil.move(str(moved), str(folder))
+        elif folder.is_dir():
+            shutil.rmtree(folder)
+        self._save(remaining[0].id if active == profile_id else active, remaining)
+        return info

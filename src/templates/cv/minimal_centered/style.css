@@ -1,0 +1,14 @@
+body { font-family: 'Source Sans 3', Arial, sans-serif; color: #1a1a1a; line-height: 1.35; margin: 0; }
+.head { text-align: center; margin: 0 0 6mm; padding-bottom: 4mm; border-bottom: 0.4pt solid #888888; }
+h1 { font-size: 22pt; font-weight: 400; letter-spacing: 0.14em; text-transform: uppercase; margin: 0 0 2mm; line-height: 1.15; }
+.contact { margin: 0; font-size: 9.5pt; color: #333333; overflow-wrap: anywhere; }
+h2 { font-size: 9.5pt; font-weight: 600; text-align: center; text-transform: uppercase; letter-spacing: 0.16em; margin: 6mm 0 3mm; color: #333333; break-after: avoid; }
+p { margin: 0 0 1.5mm; }
+.summary, .center { text-align: center; }
+.entry { display: grid; grid-template-columns: 34mm 1fr; column-gap: 5mm; margin: 0 0 3mm; break-inside: avoid; }
+.entry .when { grid-column: 1; grid-row: 1 / span 4; color: #444444; font-size: 9.5pt; text-align: right; }
+.entry > :not(.when) { grid-column: 2; }
+.t { font-weight: 600; }
+.s { color: #222222; }
+ul { margin: 0.8mm 0 0; padding-left: 4mm; }
+li { margin: 0 0 0.6mm; }

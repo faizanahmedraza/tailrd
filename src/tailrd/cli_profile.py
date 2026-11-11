@@ -8,9 +8,11 @@ from pathlib import Path
 import typer
 
 from tailrd.cli_common import handle_errors, make_service, optional_llm, print_changes
+from tailrd.config import get_settings
 from tailrd.errors import ProfileValidationError
 from tailrd.models.profile import Profile
 from tailrd.profile.edit import add_item, delete_value, set_value
+from tailrd.profile.registry import ProfileRegistry
 from tailrd.profile.service import ProfileService
 
 profile_app = typer.Typer(help="View and edit your stored profile.", no_args_is_help=True)
@@ -157,3 +159,49 @@ def wipe(
             raise typer.Exit(1)
     service.store.wipe(confirm=True)
     typer.echo("Profile wiped.")
+
+
+@profile_app.command("list")
+@handle_errors
+def list_profiles() -> None:
+    """List your profiles. The active one is marked with *."""
+    registry = ProfileRegistry(get_settings().data_dir)
+    active = registry.active_id
+    for p in registry.list():
+        typer.echo(f"{'*' if p.id == active else ' '} {p.id:<20} {p.name}")
+
+
+@profile_app.command("use")
+@handle_errors
+def use_profile(profile_id: str = typer.Argument(..., help="Id shown by `profile list`.")) -> None:
+    """Make another profile the active one."""
+    info = ProfileRegistry(get_settings().data_dir).switch(profile_id)
+    typer.echo(f"Now using '{info.name}'.")
+
+
+@profile_app.command("new")
+@handle_errors
+def new_profile(
+    name: str = typer.Argument(..., help="Name of the new profile."),
+    copy: bool = typer.Option(False, "--copy", help="Start from a copy of the active profile."),
+) -> None:
+    """Add a profile and switch to it."""
+    registry = ProfileRegistry(get_settings().data_dir)
+    info = registry.create(name, copy_from=registry.active_id if copy else None)
+    registry.switch(info.id)
+    typer.echo(f"Created '{info.name}' ({info.id}) and switched to it.")
+
+
+@profile_app.command("remove")
+@handle_errors
+def delete_profile(
+    profile_id: str = typer.Argument(..., help="Id shown by `profile list`."),
+    yes: bool = typer.Option(False, "--yes", "-y", help="Do not ask for confirmation."),
+) -> None:
+    """Delete a profile and its files."""
+    registry = ProfileRegistry(get_settings().data_dir)
+    info = registry.get(profile_id)
+    if not yes and not typer.confirm(f"Delete '{info.name}' and all its files?"):
+        raise typer.Exit(0)
+    registry.delete(profile_id)
+    typer.echo(f"Deleted '{info.name}'.")

@@ -1,0 +1,43 @@
+{% macro profiles_card(info) %}
+{% set active = info.active %}
+<section class="card profiles-card" aria-labelledby="profiles-title">
+  <div class="card-head">
+    <h2 id="profiles-title" style="margin:0">Profile</h2>
+    {% if info.all | length > 1 %}
+    <form method="post" action="/profiles/switch" class="switch-form">
+      <label for="profile-select" class="sr-only">Active profile</label>
+      <select id="profile-select" name="id" onchange="this.form.requestSubmit()">
+        {% for p in info.all %}<option value="{{ p.id }}"{% if p.id == active.id %} selected{% endif %}>{{ p.name }}</option>{% endfor %}
+      </select>
+      <noscript><button type="submit" class="sm">Switch</button></noscript>
+    </form>
+    {% else %}
+    <span class="badge badge-primary">{{ active.name }}</span>
+    {% endif %}
+  </div>
+  <p class="hint" style="margin-top:0">Each profile has its own CV data, answers, photo and signature. Applications always use the selected profile.</p>
+  <details>
+    <summary>Manage profiles</summary>
+    <div class="two-col" style="margin-top:12px">
+      <form method="post" action="/profiles/new">
+        <label for="new-profile-name" style="margin-top:0">Add a profile</label>
+        <input id="new-profile-name" name="name" type="text" maxlength="60" placeholder="For example: Data roles" required>
+        <label class="inline"><input type="checkbox" name="from_copy" value="1"> Start from a copy of "{{ active.name }}"</label>
+        <div class="actions"><button type="submit" class="primary sm">Add and switch</button></div>
+      </form>
+      <form method="post" action="/profiles/rename">
+        <input type="hidden" name="id" value="{{ active.id }}">
+        <label for="rename-profile" style="margin-top:0">Rename the selected profile</label>
+        <input id="rename-profile" name="name" type="text" maxlength="60" value="{{ active.name }}" required>
+        <div class="actions"><button type="submit" class="sm">Rename</button></div>
+      </form>
+    </div>
+    {% if info.all | length > 1 %}
+    <form method="post" action="/profiles/delete" data-confirm="Delete the profile &quot;{{ active.name }}&quot; and all its files? This cannot be undone.">
+      <input type="hidden" name="id" value="{{ active.id }}">
+      <div class="actions"><button type="submit" class="danger sm">Delete "{{ active.name }}"</button></div>
+    </form>
+    {% endif %}
+  </details>
+</section>
+{% endmacro %}

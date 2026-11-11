@@ -10,7 +10,10 @@ from tailrd import ai_status as ai_module
 from tailrd.api.main import create_app
 from tailrd.config import Settings
 
-LAYOUTS = ["academic_compact", "ats_safe", "international_en", "lebenslauf_de", "modern_two_column"]
+LAYOUTS = [
+    "academic_compact", "ats_safe", "dark_sidebar", "executive_banner", "international_en",
+    "lebenslauf_de", "minimal_centered", "modern_two_column",
+]  # fmt: skip
 
 
 @pytest.fixture
@@ -32,13 +35,16 @@ def image(fmt: str, size: tuple[int, int]) -> bytes:
     return buffer.getvalue()
 
 
-def test_footer_has_only_settings_and_the_header_has_no_theme_picker(client: TestClient) -> None:
+def test_settings_is_in_the_header_and_the_guide_in_the_footer(client: TestClient) -> None:
     page = client.get("/").text
     footer = page.split("<footer")[1]
-    assert 'href="/settings"' in footer and "Demo" not in footer and "Saved Profile" not in footer
+    assert 'href="/demo"' in footer and "Settings" not in footer
     header = page.split("</header>")[0]
-    assert "data-theme-select" not in header and 'href="/demo"' in header
-    assert 'href="/settings"' not in header.split('class="header-right"')[0]  # not in the main nav
+    assert (
+        "data-theme-select" not in header
+        and 'href="/settings"' in header.split('class="header-right"')[0]
+    )
+    assert 'href="/demo"' not in header
 
 
 def test_theme_lives_on_the_settings_page(client: TestClient) -> None:
@@ -48,7 +54,8 @@ def test_theme_lives_on_the_settings_page(client: TestClient) -> None:
 
 def test_settings_offers_layouts_as_pictures(client: TestClient) -> None:
     page = client.get("/settings").text
-    assert page.count('name="default_layout"') == len(LAYOUTS) + 1  # plus "Automatic"
+    assert page.count('name="default_layout"') == len(LAYOUTS)
+    assert "Automatic" not in page and "data-clear-radios" in page
     for layout in LAYOUTS:
         assert f"/layouts/{layout}/preview.png" in page
     assert "Sample of the ATS-Safe layout" in page and "Enlarge sample" in page

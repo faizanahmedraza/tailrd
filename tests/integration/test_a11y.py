@@ -151,12 +151,17 @@ def test_layout_pictures_load_on_the_settings_page(base_url: str) -> None:
         page = browser.new_page(viewport={"width": 1100, "height": 900})
         page.goto(base_url + "/settings")
         images = page.locator(".layout-thumb img")
-        assert images.count() == 5
+        assert images.count() == 8
         for i in range(images.count()):
             images.nth(i).scroll_into_view_if_needed()
         page.wait_for_function(
             "Array.from(document.querySelectorAll('.layout-thumb img')).every(i => i.complete && i.naturalWidth > 0)",
             timeout=60000,
         )
+        assert page.locator(".layout-card input:checked").count() == 0  # nothing chosen: automatic
+        page.locator(".layout-card").nth(1).click()
         assert page.locator(".layout-card input:checked").count() == 1
+        assert page.locator(".layout-card:has(input:checked)").count() == 1
+        page.get_by_role("button", name="Clear choice").click()
+        assert page.locator(".layout-card input:checked").count() == 0
         browser.close()

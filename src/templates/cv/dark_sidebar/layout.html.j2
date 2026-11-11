@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8">
+<title>CV {{ full_name }}</title>
+<style>
+{{ font_css|safe }}
+@page { size: A4; margin: {{ manifest.page.margin_mm.top }}mm {{ manifest.page.margin_mm.right }}mm {{ manifest.page.margin_mm.bottom }}mm {{ manifest.page.margin_mm.left }}mm; }
+{{ css|safe }}
+body { font-size: {{ font_pt }}pt; }
+</style>
+</head>
+<body>
+{% set by_key = {} %}
+{% for s in cv.sections %}{% set _ = by_key.update({s.key: s}) %}{% endfor %}
+
+<div class="cols">
+  <aside class="side">
+    {% if assets.photo %}<img class="photo" src="{{ assets.photo }}" alt="">{% endif %}
+
+    <section>
+      <h2>{{ "Kontakt" if lang == "de" else "Contact" }}</h2>
+      {% if contact.email %}<p>{{ contact.email }}</p>{% endif %}
+      {% if contact.phone %}<p>{{ contact.phone }}</p>{% endif %}
+      {% for line in contact.address_lines %}<p>{{ line }}</p>{% endfor %}
+      {% for label, url in contact.links %}<p>{{ url }}</p>{% endfor %}
+    </section>
+
+    {% if "skills" in by_key %}
+    <section>
+      <h2>{{ labels.skills }}</h2>
+      {% for item in by_key["skills"].items %}<p>{% if item.title %}<strong>{{ item.title }}</strong><br>{% endif %}{{ item.text }}</p>{% endfor %}
+    </section>
+    {% endif %}
+
+    {% if "languages" in by_key %}
+    <section>
+      <h2>{{ labels.languages }}</h2>
+      {% for item in by_key["languages"].items %}<p>{{ item.title }}<br><span class="dim">{{ item.text }}</span></p>{% endfor %}
+    </section>
+    {% endif %}
+
+    {% if "certifications" in by_key %}
+    <section>
+      <h2>{{ labels.certifications }}</h2>
+      {% for item in by_key["certifications"].items %}<p>{{ item.title }}{% if item.subtitle %}<br><span class="dim">{{ item.subtitle }}</span>{% endif %}{% if item.start %}<br><span class="dim">{{ fmt.month(item.start) }}</span>{% endif %}</p>{% endfor %}
+    </section>
+    {% endif %}
+
+    {% if "interests" in by_key %}
+    <section>
+      <h2>{{ labels.interests }}</h2>
+      <p>{{ by_key["interests"].items[0].text }}</p>
+    </section>
+    {% endif %}
+  </aside>
+
+  <main class="main">
+    <h1>{{ contact.name }}</h1>
+
+    {% if cv.summary %}
+    <section>
+      <h2>{{ labels.summary }}</h2>
+      <p>{{ cv.summary }}</p>
+    </section>
+    {% endif %}
+
+    {% macro entries(key) %}
+    {% if key in by_key %}
+    <section>
+      <h2>{{ labels[key] }}</h2>
+      {% for item in by_key[key].items %}
+      <div class="entry">
+        <div class="line">
+          <span class="t">{{ item.title }}</span>
+          <span class="when">{{ fmt.period(item.start, item.end, item.open_end) }}</span>
+        </div>
+        {% if item.subtitle or item.location %}<div class="s">{{ item.subtitle }}{% if item.subtitle and item.location %}, {% endif %}{{ item.location }}</div>{% endif %}
+        {% if item.text %}<div>{% if key == "education" %}{{ labels.grade }}: {% endif %}{{ item.text }}</div>{% endif %}
+        {% if item.bullets %}<ul>{% for b in item.bullets %}<li>{{ b }}</li>{% endfor %}</ul>{% endif %}
+      </div>
+      {% endfor %}
+    </section>
+    {% endif %}
+    {% endmacro %}
+
+    {{ entries("experience") }}
+    {{ entries("education") }}
+    {{ entries("projects") }}
+  </main>
+</div>
+</body>
+</html>

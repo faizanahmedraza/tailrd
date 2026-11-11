@@ -11,6 +11,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from tailrd.errors import ConfigError
 from tailrd.llm.ollama import is_loopback
+from tailrd.profile.registry import ProfileRegistry
 
 Provider = Literal["gemini", "openai", "anthropic", "ollama", "fake"]
 
@@ -91,7 +92,8 @@ class Settings(BaseSettings):
 
     @property
     def profile_dir(self) -> Path:
-        return self.data_dir / "profile"
+        """Folder of the active profile (data/profile unless the user switched to another one)."""
+        return ProfileRegistry(self.data_dir).active_dir()
 
     def api_key(self) -> str:
         """Return the key for the active provider; raise only when an LLM call needs it."""

@@ -169,6 +169,15 @@
     const target = ev.target instanceof Element ? ev.target.closest("button, [role=tab]") : null;
     if (!target) return;
 
+    // 0. Clear a group of radio cards (e.g. the default layout)
+    if (target.hasAttribute("data-clear-radios")) {
+      const name = target.getAttribute("data-clear-radios");
+      document.querySelectorAll('input[type=radio]').forEach((r) => {
+        if (r instanceof HTMLInputElement && r.name === name) r.checked = false;
+      });
+      return;
+    }
+
     // 1. Sample JD filler
     if (target.hasAttribute("data-sample-source")) {
       const tplId = target.getAttribute("data-sample-source");
