@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0 (2026-11-11)
+
+- Importing a CV, pasted text or a description when a profile already exists now asks whether to update the current profile or save a new one (web review page; CLI prompt or `tailrd profile import --new-profile NAME`). The uploaded file is kept only after you confirm, in the profile it was saved to.
+
+- CV page rule: the CV can run to any length. Tick "Keep the CV on one page" (or use `--one-page`) to make Tailrd shrink and trim it; if it still does not fit, the error says to shorten the profile or untick the option.
+- Cover letter: tries one page first and uses a second page only when it cannot fit.
+- Editable Word files are created by default (`--no-docx` or the options checkbox turns them off).
+- Settings: optional link folder for WSL users; each application folder gets a symbolic link there.
+- Job drafts: a job that was read is saved and can be resumed from Home or New job, also after leaving for Profile or Settings or restarting.
+- Photo crop: sliders that cannot move are disabled and explain why (zoom in to move in that direction).
+
 ## 0.2.0 (2026-11-11)
 
 - Several profiles: add, copy, rename, switch and delete; each keeps its own CV data, answers, photo and signature (CLI: `profile list/use/new/remove`).

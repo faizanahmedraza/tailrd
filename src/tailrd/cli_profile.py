@@ -12,7 +12,8 @@ from tailrd.config import get_settings
 from tailrd.errors import ProfileValidationError
 from tailrd.models.profile import Profile
 from tailrd.profile.edit import add_item, delete_value, set_value
-from tailrd.profile.registry import ProfileRegistry
+from tailrd.profile.extract_text import normalize_text
+from tailrd.profile.registry import ProfileRegistry, clean_name
 from tailrd.profile.service import ProfileService
 
 profile_app = typer.Typer(help="View and edit your stored profile.", no_args_is_help=True)
@@ -48,9 +49,22 @@ def import_cv(
     no_ai: bool = typer.Option(False, "--no-ai", help="Read with simple rules only."),
     yes: bool = typer.Option(False, "--yes", "-y", help="Do not ask for confirmation."),
     ocr: bool = typer.Option(False, "--ocr", help="Read a scanned PDF with local OCR (Tesseract)."),
+    new_profile: str | None = typer.Option(
+        None, "--new-profile", help="Save into a new profile with this name instead of updating."
+    ),
 ) -> None:
     """Read a CV into your profile. Shows a diff and asks before saving."""
     service = make_service()
+    registry = ProfileRegistry(get_settings().data_dir)
+    if new_profile is None and not yes and service.store.exists():
+        active = registry.active().name
+        if not typer.confirm(
+            f'You already have the profile "{active}". Update it? (No saves a new profile)',
+            default=True,
+        ):
+            new_profile = typer.prompt("Name of the new profile")
+    if new_profile is not None:
+        new_profile = clean_name(new_profile)
     llm = None if no_ai else optional_llm()
     if llm is not None and not llm.is_local:
         typer.echo(
@@ -58,17 +72,30 @@ def import_cv(
             f"{llm.provider}. Use --no-ai to avoid this."
         )
     if paste:
-        result = service.parse_pasted(typer.get_text_stream("stdin").read(), llm)
+        pasted = typer.get_text_stream("stdin").read()
+        result = service.parse_pasted(pasted, llm, keep_source=False)
+        upload = ("pasted-cv.txt", normalize_text(pasted).encode("utf-8"))
     elif file is not None:
         if not file.is_file():
             raise ProfileValidationError(f"File not found: {file}")
-        result = service.parse_upload(file.read_bytes(), file.name, llm, ocr=ocr)
+        data = file.read_bytes()
+        result = service.parse_upload(data, file.name, llm, ocr=ocr, keep_source=False)
+        upload = (file.name, data)
     else:
         raise ProfileValidationError("Give a file to import, or use --paste.")
 
     for warning in result.warnings:
         typer.secho(f"! {warning}", fg=typer.colors.YELLOW)
-    _save_with_confirmation(result.profile, yes)
+    if new_profile is not None:
+        if not yes and not typer.confirm(f'Create the profile "{new_profile}" from this CV?'):
+            typer.echo("Cancelled. Nothing was changed.")
+            raise typer.Exit(1)
+        registry.switch(registry.create(new_profile).id)
+        make_service().commit(result.profile, confirm=True)
+        typer.echo(f'Saved as the new profile "{new_profile}" and switched to it.')
+    else:
+        _save_with_confirmation(result.profile, yes)
+    make_service().store.save_source(upload[1], upload[0])
 
 
 @profile_app.command("show")

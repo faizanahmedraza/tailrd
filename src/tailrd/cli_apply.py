@@ -98,6 +98,8 @@ def print_report(result: RunResult, jd: JobDescription) -> None:
     for path in result.files.upload_ready:
         typer.echo(f"  {path}")
     typer.echo(f"Archive (job text, analysis, PDFs): {result.files.archive_dir}")
+    if result.link is not None:
+        typer.echo(f"Link: {result.link}")
     typer.echo(f"Tracker: draft entry #{result.application.id}")
 
 
@@ -174,7 +176,12 @@ def apply(
     on_date: str | None = typer.Option(None, "--date", help="Date for the date line, 2026-11-07."),
     personal: str = typer.Option("", "--personal", help="Comma list: birth_date, nationality ..."),
     interests: bool = typer.Option(False, "--interests", help="Include your interests."),
-    docx: bool = typer.Option(False, "--docx", help="Also write editable Word files."),
+    docx: bool = typer.Option(
+        True, "--docx/--no-docx", help="Also write editable Word files (on by default)."
+    ),
+    one_page: bool = typer.Option(
+        False, "--one-page", help="Keep the CV on one page, or stop with an error."
+    ),
     attach: list[str] = typer.Option([], "--attach", help="Attachment to list (repeatable)."),
     start_date: str | None = typer.Option(None, "--start-date", help="Earliest start date."),
     show_payload: bool = typer.Option(
@@ -207,6 +214,7 @@ def apply(
             profile, jd, registry, assets, today,
             language=choice, layout=layout, letter_layout=letter_layout, photo=photo, signature=signature, place=place,
             on_date=chosen_date, personal=personal_fields, interests=interests, docx=docx,
+            cv_one_page=one_page,
             attachments=attach, start_date=start_date,
         )  # fmt: skip
 

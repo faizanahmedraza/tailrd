@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_drafts_card.html" import drafts_card %}
 {% block content %}
 <h1>Tailrd</h1>
 <p>Your application, fitted to every job. Local-first tailored CVs, cover letters, and honest job-fit analysis without invented facts.</p>
@@ -52,6 +53,8 @@
     </div>
   </div>
 </div>
+
+{{ drafts_card(drafts) }}
 
 <section class="card" aria-labelledby="quick-job-title">
   <div class="card-head">

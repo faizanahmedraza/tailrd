@@ -108,6 +108,16 @@
     </div>
   </fieldset>
 
+  <fieldset class="card" style="margin-top:16px">
+    <legend><strong>Link to your documents (optional, for WSL)</strong></legend>
+    <p class="hint" style="margin-top:0">
+      {% if is_wsl %}You are running in WSL.{% else %}Useful when Tailrd runs in WSL.{% endif %}
+      Pick a folder and Tailrd adds a symbolic link to every new application folder there, for example a folder on your Windows drive such as <code>/mnt/c/Users/you/Documents/Applications</code>. Leave it empty for no links. The files themselves stay in <code>{{ output_dir }}</code>.
+    </p>
+    <label for="link_dir" style="margin-top:4px">Folder for the links</label>
+    <input id="link_dir" name="link_dir" type="text" value="{{ link_dir }}" maxlength="260" autocomplete="off" placeholder="{{ '/mnt/c/Users/you/Documents/Applications' if is_wsl else 'Leave empty for no links' }}">
+  </fieldset>
+
   <div class="actions">
     <button type="submit" class="primary">Save settings, typography &amp; credentials</button>
   </div>

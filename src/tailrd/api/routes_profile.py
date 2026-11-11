@@ -35,7 +35,9 @@ from tailrd.models.profile import (
 from tailrd.profile.assets import PHOTO_NAME, SIGNATURE_NAME
 from tailrd.profile.diff import Change
 from tailrd.profile.edit import add_item, delete_value, get_value, set_value
+from tailrd.profile.extract_text import normalize_text
 from tailrd.profile.ocr import ocr_available
+from tailrd.profile.registry import ProfileRegistry
 from tailrd.profile.service import ProfileService
 from tailrd.profile.store import ProfileStore
 
@@ -47,6 +49,9 @@ class PendingImport:
     profile: Profile
     warnings: list[str]
     source: str
+    upload: tuple[str, bytes] | None = (
+        None  # file name and bytes, kept once the import is confirmed
+    )
 
 
 def profile_service(request: Request) -> ProfileService:
@@ -248,14 +253,17 @@ def import_profile(
     service = profile_service(request)
     llm = _llm(request) if use_ai else None
     pasted = "\n\n".join(part for part in (text.strip(), about_me.strip()) if part)
+    source: tuple[str, bytes] | None = None
     try:
         if file is not None and file.filename:
             data = file.file.read(service.settings.max_cv_upload_bytes + 1)
             result = service.parse_upload(
-                data, file.filename, llm, ocr=bool(ocr), extra_text=pasted
+                data, file.filename, llm, ocr=bool(ocr), extra_text=pasted, keep_source=False
             )
+            source = (file.filename, data)
         elif pasted:
-            result = service.parse_pasted(pasted, llm)
+            result = service.parse_pasted(pasted, llm, keep_source=False)
+            source = ("pasted-cv.txt", normalize_text(pasted).encode("utf-8"))
         else:
             raise ProfileValidationError(
                 "Choose a CV file, add details, or tell us about yourself."
@@ -264,7 +272,7 @@ def import_profile(
         return error_page(request, exc)
     pid = secrets.token_urlsafe(8)
     pending: dict[str, PendingImport] = request.app.state.pending
-    pending[pid] = PendingImport(result.profile, result.warnings, result.source)
+    pending[pid] = PendingImport(result.profile, result.warnings, result.source, source)
     return redirect(f"/profile/review/{pid}")
 
 
@@ -285,6 +293,7 @@ async def review_page(request: Request, pid: str) -> Response:
             "pending": pending,
             "changes": changes,
             "existing": existing,
+            "active_name": ProfileRegistry(request.app.state.settings.data_dir).active().name,
             "sections": [] if existing else build_sections(pending.profile),
         },
     )
@@ -302,9 +311,23 @@ async def review_decision(request: Request, pid: str) -> Response:
         return redirect("/profile")
     try:
         edited_profile = _apply_review_edits(pending.profile, form)
-        changes = profile_service(request).commit(edited_profile, confirm=True)
+        target_name = ""
+        if profile_service(request).store.exists() and form.get("target") == "new":
+            registry = ProfileRegistry(request.app.state.settings.data_dir)
+            info = registry.create(str(form.get("new_name") or ""))
+            registry.switch(info.id)
+            target_name = info.name
+        service = profile_service(request)
+        changes = service.commit(edited_profile, confirm=True)
+        if pending.upload is not None:
+            service.store.save_source(pending.upload[1], pending.upload[0])
     except TailrdError as exc:
-        return error_page(request, exc)
+        # The import stays available so the user can pick another name.
+        request.app.state.pending[pid] = pending
+        return error_page(request, exc, f"/profile/review/{pid}")
+    if target_name:
+        set_flash(request, f'Saved as the new profile "{target_name}" and switched to it.')
+        return redirect("/profile")
     set_flash(
         request,
         f"Profile saved ({len(changes)} changes). View or edit all your saved information below.",

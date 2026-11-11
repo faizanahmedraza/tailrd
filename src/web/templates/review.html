@@ -45,6 +45,15 @@
 <form method="post" action="/profile/review/{{ pid }}" data-busy="Saving your profile...">
   <input type="hidden" name="action" value="confirm" id="review-action-input">
 
+  {% if existing %}
+  <fieldset class="card">
+    <legend><strong>Where should this go?</strong></legend>
+    <label class="inline" style="font-weight:400;display:flex;margin:6px 0"><input type="radio" name="target" value="update" checked> <span>Update my current profile "{{ active_name }}" (replaces it with what is below)</span></label>
+    <label class="inline" style="font-weight:400;display:flex;margin:6px 0"><input type="radio" name="target" value="new"> <span>Save as a new profile and switch to it. "{{ active_name }}" stays as it is.</span></label>
+    <label for="new-profile-name">Name of the new profile (only used for a new profile)</label>
+    <input id="new-profile-name" name="new_name" type="text" maxlength="60" placeholder="e.g. Data roles">
+  </fieldset>
+  {% endif %}
   <section class="card" aria-labelledby="edit-before-save-title">
     <div class="card-head">
       <h2 id="edit-before-save-title" style="margin:0">Edit, modify, or add details before saving</h2>
@@ -231,7 +240,7 @@
   </section>
 
   <div class="actions">
-    <button type="submit" name="action" value="confirm" class="primary">{% if existing %}Overwrite my profile{% else %}Save profile{% endif %}</button>
+    <button type="submit" name="action" value="confirm" class="primary">{% if existing %}Save{% else %}Save profile{% endif %}</button>
     <button type="submit" name="action" value="cancel">Cancel</button>
   </div>
 </form>

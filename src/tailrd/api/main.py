@@ -26,6 +26,7 @@ from tailrd.api.routes_settings import router as settings_router
 from tailrd.api.routes_tracker import router as tracker_router
 from tailrd.config import Settings, get_settings
 from tailrd.errors import TailrdError
+from tailrd.jd.drafts import DraftStore
 from tailrd.llm.base import LlmClient
 from tailrd.paths import FONTS_DIR, WEB_STATIC_DIR, WEB_TEMPLATES_DIR
 from tailrd.profile.registry import ProfileRegistry
@@ -148,6 +149,7 @@ def create_app(settings: Settings | None = None, llm: LlmClient | None = None) -
             "recent_apps": all_apps[:5],
             "total_apps": len(all_apps),
             "due_apps": due_apps,
+            "drafts": DraftStore(settings.data_dir / "drafts").list_open(),
         }
         return templates.TemplateResponse(request, "home.html", ctx)
 

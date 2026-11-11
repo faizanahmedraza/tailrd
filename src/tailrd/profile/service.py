@@ -25,19 +25,24 @@ class ProfileService:
         *,
         ocr: bool = False,
         extra_text: str = "",
+        keep_source: bool = True,
     ) -> ParseResult:
-        """Read a CV file and keep the raw upload. Nothing is saved to the profile yet."""
+        """Read a CV file and keep the raw upload (unless `keep_source` is off). Nothing is saved to the profile yet."""
         text = extract_text(data, filename, max_bytes=self.settings.max_cv_upload_bytes, ocr=ocr)
         if extra_text.strip():
             text = f"{text}\n\n{normalize_text(extra_text)}"
-        self.store.save_source(data, filename)
+        if keep_source:
+            self.store.save_source(data, filename)
         return parse_profile(text, llm)
 
-    def parse_pasted(self, text: str, llm: LlmClient | None) -> ParseResult:
+    def parse_pasted(
+        self, text: str, llm: LlmClient | None, *, keep_source: bool = True
+    ) -> ParseResult:
         cleaned = normalize_text(text)
         if len(cleaned) < 40:
             raise ProfileValidationError("The pasted text is too short to be a CV.")
-        self.store.save_source(cleaned.encode("utf-8"), "pasted-cv.txt")
+        if keep_source:
+            self.store.save_source(cleaned.encode("utf-8"), "pasted-cv.txt")
         return parse_profile(cleaned, llm)
 
     def propose(self, new: Profile) -> list[Change]:

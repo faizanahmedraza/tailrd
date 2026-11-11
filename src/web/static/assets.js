@@ -12,6 +12,7 @@
     const px = document.getElementById("crop-x");
     const py = document.getElementById("crop-y");
     const out = { x: document.getElementById("cx"), y: document.getElementById("cy"), w: document.getElementById("cw"), h: document.getElementById("ch") };
+    const hint = document.getElementById("crop-hint");
     let iw = 0, ih = 0;
 
     function clamp(val, min, max) {
@@ -23,8 +24,18 @@
       const cover = Math.max(FRAME_W / iw, FRAME_H / ih);
       const scale = cover * (Number(zoom.value) / 100);
       const vw = FRAME_W / scale, vh = FRAME_H / scale;
-      const x0 = (Number(px.value) / 100) * (iw - vw);
-      const y0 = (Number(py.value) / 100) * (ih - vh);
+      // A direction with no spare picture left cannot move; say so instead of looking broken.
+      const canX = iw - vw > 0.5, canY = ih - vh > 0.5;
+      px.disabled = !canX;
+      py.disabled = !canY;
+      if (hint) {
+        hint.textContent = !canX && !canY ? "Zoom in to move the picture."
+          : !canY ? "This photo is wide, so it can only move left and right. Zoom in to move it up and down."
+          : !canX ? "This photo is tall, so it can only move up and down. Zoom in to move it left and right."
+          : "";
+      }
+      const x0 = canX ? (Number(px.value) / 100) * (iw - vw) : (iw - vw) / 2;
+      const y0 = canY ? (Number(py.value) / 100) * (ih - vh) : (ih - vh) / 2;
       img.style.width = iw * scale + "px";
       img.style.height = ih * scale + "px";
       img.style.left = -x0 * scale + "px";

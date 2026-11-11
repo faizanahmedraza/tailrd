@@ -56,9 +56,9 @@ Web interface:
 .\.venv\Scripts\tailrd.exe serve      # http://127.0.0.1:8000
 ```
 
-1. **Profile**: import your CV (PDF, DOCX or text) or paste it, review what was read, then fix or add anything. Upload a photo and a signature (JPEG or PNG, optional) on the same page. Keep several profiles (for example one per kind of job) and switch between them under "Manage profiles"; the selected profile is used for every application.
-2. **New job**: paste the job text or a link. Tailrd shows what the job asks for and asks short questions about gaps. Skip any question you cannot answer truthfully.
-3. **Options**: language (same as the job, German, English or both), CV layout, photo and signature, place and date, optional personal details, and a preview of exactly what is sent to the model.
+1. **Profile**: import your CV (PDF, DOCX or text) or paste it, review what was read, then fix or add anything. Upload a photo and a signature (JPEG or PNG, optional) on the same page. Keep several profiles (for example one per kind of job) and switch between them under "Manage profiles"; the selected profile is used for every application. When you import again, Tailrd asks whether to update the current profile or save the import as a new one.
+2. **New job**: paste the job text or a link. Tailrd shows what the job asks for and asks short questions about gaps. Skip any question you cannot answer truthfully. The job is saved as a **draft** at once: leave to edit your profile or settings, and resume it from the Home or New job page later (even after a restart).
+3. **Options**: language (same as the job, German, English or both), CV layout, photo and signature, place and date, optional personal details, "Keep the CV on one page", and a preview of exactly what is sent to the model. Without the one-page choice the CV can run as long as it needs; with it, Tailrd shrinks the type and drops the least relevant items, and stops with a message if it still does not fit, so you can shorten your profile. The cover letter always tries one page and uses a second only when it must. Editable Word files are created by default.
 4. **Report**: the PDFs, the fit analysis and a next-steps list. Every run adds a draft entry to **Applications**.
 
 Command line:
@@ -76,11 +76,12 @@ tailrd tracker set 3 applied --note "sent by email" --follow-up 2026-11-20
 tailrd tracker due                            # follow-ups that are due
 tailrd tracker export --out applications.csv
 tailrd tracker diff 3 5 --lang en             # what changed between two CVs
-tailrd apply samples\jd_en.txt --docx         # also write editable Word files
+tailrd apply samples\jd_en.txt --no-docx      # PDFs only (Word files are on by default)
+tailrd apply samples\jd_en.txt --one-page     # keep the CV on one page or stop with an error
 tailrd profile import scan.pdf --ocr          # scanned CV, read locally with Tesseract
 ```
 
-`tailrd apply --help` lists all options (`--place`, `--date`, `--personal birth_date`, `--interests`, `--attach`, `--start-date`, `--docx`, `--show-payload`, `--yes`).
+`tailrd apply --help` lists all options (`--place`, `--date`, `--personal birth_date`, `--interests`, `--attach`, `--start-date`, `--docx/--no-docx`, `--one-page`, `--show-payload`, `--yes`).
 
 ## Where files go
 
@@ -90,9 +91,10 @@ output/CoverLetter_<FullName>[_DE|_EN].pdf
 output/<Company>/<JobID>_<YYYYMMDD-HHMMSS>/        archive: PDFs, analysis.md, job text
 data/profile/  (data/profiles/<name>/ for more)   each profile: CV data, answers, photo and signature
 data/tailrd.db                                     application tracker
+data/drafts/                                       jobs you started but have not generated yet
 ```
 
-`data/` and `output/` are ignored by git.
+`data/` and `output/` are ignored by git. When running in WSL you can set a link folder under Settings (`TAILRD_LINK_DIR`, for example `/mnt/c/Users/you/Documents/Applications`); every application folder then also gets a symbolic link there.
 
 ## Layouts
 
@@ -107,7 +109,7 @@ data/tailrd.db                                     application tracker
 | `dark_sidebar` | Dark left column for contact, skills and languages; photo optional |
 | `minimal_centered` | Airy, centered name and thin lines, chronological |
 
-Cover letters have four layouts: `din5008_de` (German, with fold marks), `standard_en` (English), and `modern_letter` and `minimal_letter` (both languages). Pick one on the options page, set a default under Settings, or use `tailrd apply --letter-layout`. The layout lists are collapsed until you open them. New layouts are folders under `src/templates/` with a manifest; no code change is needed. Word versions (`--docx` or the checkbox on the options page) are plain and ATS-friendly: real headings and bullets, no photo or signature.
+Cover letters have four layouts: `din5008_de` (German, with fold marks), `standard_en` (English), and `modern_letter` and `minimal_letter` (both languages). Pick one on the options page, set a default under Settings, or use `tailrd apply --letter-layout`. The layout lists are collapsed until you open them. New layouts are folders under `src/templates/` with a manifest; no code change is needed. Word versions (`--no-docx` or the checkbox on the options page turn them off) are plain and ATS-friendly: real headings and bullets, no photo or signature.
 
 ## Privacy
 

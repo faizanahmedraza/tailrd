@@ -489,9 +489,11 @@ CvContent / LetterContent  +  ApplicationOptions  +  assets (local paths)
         |
         v
  fit loop: pdfplumber page count + overflow check
-   1. if pages > page_target: reduce the font in 0.25 pt steps down to the layout minimum
+   CV: only when the user ticks "Keep the CV on one page" (default: no limit, rendered once at the layout font size)
+   1. if pages > 1: reduce the font in 0.25 pt steps down to the layout minimum
    2. then drop lowest-relevance content, one piece per render: interests, projects, extra bullets, certificates, whole jobs (at least 2 jobs are kept)
-   3. then fail with "content too long" and suggest what to cut
+   3. then fail with "content too long" and tell the user to shorten the profile or untick the option
+   Cover letter: same font step down to one page; if it still overflows, a second page is used at the normal font size and a warning is shown (nothing is dropped)
         |
         v
  post-checks: fonts embedded, text extractable (non-empty, umlauts intact),

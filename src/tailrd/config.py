@@ -66,6 +66,7 @@ class Settings(BaseSettings):
 
     data_dir: Path = Field(Path("data"), validation_alias="TAILRD_DATA_DIR")
     output_dir: Path = Field(Path("output"), validation_alias="TAILRD_OUTPUT_DIR")
+    link_dir: str = Field("", validation_alias="TAILRD_LINK_DIR")
     log_level: str = Field("INFO", validation_alias="TAILRD_LOG_LEVEL")
 
     doc_font: str = Field("Source Sans 3", validation_alias="TAILRD_DOC_FONT")

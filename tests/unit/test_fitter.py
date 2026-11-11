@@ -119,3 +119,28 @@ def test_undroppable_overflow_raises_a_clear_error(renderer) -> None:  # type: i
     )
     with pytest.raises(LayoutFitError, match="does not fit on 1 page"):
         fit_pages(renderer_fn(renderer), cv, target_pages=1, font_pt=10, min_pt=9, drop=drop_one)
+
+
+def test_error_names_the_profile_hint(renderer) -> None:  # type: ignore[no-untyped-def]
+    cv = CvContent(
+        language="en",
+        summary="word " * 3000,
+        sections=[CvSection(key="experience", items=[job(1, 1.0, 1)])],
+    )
+    with pytest.raises(LayoutFitError, match="edit your profile"):
+        fit_pages(
+            renderer_fn(renderer), cv, target_pages=1, font_pt=10, min_pt=9, drop=drop_one,
+            error_hint="Please edit your profile.",
+        )  # fmt: skip
+
+
+def test_overflow_is_allowed_and_keeps_the_normal_font(renderer) -> None:  # type: ignore[no-untyped-def]
+    cv = CvContent(
+        language="en",
+        summary="word " * 3000,
+        sections=[CvSection(key="experience", items=[job(1, 1.0, 1)])],
+    )
+    res = fit_pages(
+        renderer_fn(renderer), cv, target_pages=1, font_pt=10, min_pt=9, allow_overflow=True
+    )
+    assert res.pages > 1 and res.font_pt == 10 and res.dropped == []

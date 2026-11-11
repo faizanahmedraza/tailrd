@@ -7,7 +7,13 @@ from datetime import date
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 
-from tailrd.api.routes_jobs import job_error, job_sessions, llm_for, render_job_page
+from tailrd.api.routes_jobs import (
+    get_session,
+    job_error,
+    llm_for,
+    render_job_page,
+    save_draft,
+)
 from tailrd.apply import build_preview, collect_answers, make_options
 from tailrd.config import Settings
 from tailrd.errors import ProfileValidationError, TailrdError
@@ -51,7 +57,7 @@ def _parse_date(text: str, fallback: date) -> date:
 def _options_context(
     request: Request, sid: str, error: str | None = None
 ) -> dict[str, object] | None:
-    session = job_sessions(request).get(sid)
+    session = get_session(request, sid)
     settings = request.app.state.settings
     store = ProfileStore(settings.profile_dir)
     profile = store.load()
@@ -105,6 +111,10 @@ async def options_page(request: Request, sid: str) -> Response:
     ctx = _options_context(request, sid)
     if ctx is None:
         return RedirectResponse(f"/jobs/{sid}", status_code=303)
+    session = get_session(request, sid)
+    if session is not None and session.step != "options":
+        session.step = "options"
+        save_draft(request, sid, session)
     return render_job_page(request, "jobs_options.html", ctx)
 
 
@@ -123,12 +133,13 @@ def generate(
     on_date: str = Form("", alias="date"),
     interests: str = Form(""),
     docx: str = Form(""),
+    one_page: str = Form(""),
     attachments: str = Form(""),
     start_date: str = Form(""),
     use_ai: str = Form(""),
     personal: list[str] = Form([]),
 ) -> Response:
-    session = job_sessions(request).get(sid)
+    session = get_session(request, sid)
     settings = request.app.state.settings
     store = ProfileStore(settings.profile_dir)
     profile = store.load()
@@ -160,7 +171,7 @@ def generate(
             photo=bool(photo), signature=bool(signature), place=place,
             on_date=_parse_date(on_date, today),
             personal={p for p in personal if p in PERSONAL_LABELS},  # type: ignore[misc]
-            interests=bool(interests), docx=bool(docx),
+            interests=bool(interests), docx=bool(docx), cv_one_page=bool(one_page),
             attachments=attachments.split(","), start_date=start_date,
             font_family=chosen_font, line_spacing=chosen_spacing,
         )  # fmt: skip
@@ -173,12 +184,14 @@ def generate(
     except TailrdError as exc:
         return job_error(request, exc, f"/jobs/{sid}/options")
     session.run = result
+    session.generated = True
+    save_draft(request, sid, session)
     return RedirectResponse(f"/jobs/{sid}/report", status_code=303)
 
 
 @router.get("/jobs/{sid}/report", response_class=HTMLResponse)
 async def report(request: Request, sid: str) -> Response:
-    session = job_sessions(request).get(sid)
+    session = get_session(request, sid)
     if session is None or session.run is None or session.jd is None:
         return RedirectResponse(f"/jobs/{sid}", status_code=303)
     run = session.run
@@ -196,6 +209,7 @@ async def report(request: Request, sid: str) -> Response:
         "analyses": items,
         "files": files,
         "archive_dir": str(run.files.archive_dir),
+        "link": str(run.link) if run.link else "",
         "upload_ready": [p.name for p in run.files.upload_ready],
         "output_dir": str(request.app.state.settings.output_dir.resolve()),
     }
@@ -204,7 +218,7 @@ async def report(request: Request, sid: str) -> Response:
 
 @router.get("/jobs/{sid}/files/{index}")
 async def pdf_file(request: Request, sid: str, index: int) -> Response:
-    session = job_sessions(request).get(sid)
+    session = get_session(request, sid)
     if session is None or session.run is None:
         return Response(status_code=404)
     paths = session.run.files.archive

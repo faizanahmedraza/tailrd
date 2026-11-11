@@ -1,0 +1,34 @@
+{% macro drafts_card(drafts) %}
+{% if drafts %}
+<section class="card" aria-labelledby="drafts-title">
+  <div class="card-head">
+    <h2 id="drafts-title" style="margin:0">Drafts</h2>
+    <span class="badge badge-muted">{{ drafts | length }} open</span>
+  </div>
+  <p class="hint" style="margin-top:0">Jobs you started are saved automatically. Pick one up where you left off, even after visiting your profile or closing Tailrd.</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th scope="col">Job</th><th scope="col">Where you stopped</th><th scope="col">Saved</th><th scope="col"><span class="sr-only">Actions</span></th></tr>
+      </thead>
+      <tbody>
+      {% for d in drafts %}
+        {% set jd = d.shown %}
+        <tr>
+          <td><strong>{{ jd.role_title or "Untitled job" }}</strong>{% if jd.company %} <span class="muted">at {{ jd.company }}</span>{% endif %}</td>
+          <td>{% if not d.jd %}Company or title missing{% elif d.step == "options" %}Choosing options{% else %}Review and questions{% endif %}</td>
+          <td>{{ d.updated_at.astimezone().strftime("%Y-%m-%d %H:%M") }}</td>
+          <td>
+            <form method="post" action="/jobs/{{ d.id }}/discard" data-confirm="Discard this draft?" style="display:inline">
+              <a class="button sm primary" href="/jobs/{{ d.id }}{% if d.jd and d.step == 'options' %}/options{% endif %}">Resume</a>
+              <button type="submit" class="sm">Discard</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+{% endmacro %}

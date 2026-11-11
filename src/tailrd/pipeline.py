@@ -21,6 +21,7 @@ from tailrd.models.application import Application
 from tailrd.models.documents import ApplicationOptions, CvContent, Lang, LetterContent
 from tailrd.models.jd import JobDescription
 from tailrd.models.profile import Profile
+from tailrd.output.links import link_run_folder
 from tailrd.output.writer import DocFile, WrittenFiles, write_outputs
 from tailrd.profile.store import ProfileStore
 from tailrd.render.chromium import ChromiumRenderer
@@ -34,6 +35,7 @@ from tailrd.tracker.repo import TrackerRepo
 
 DEFAULT_CV_LAYOUT = {"de": "lebenslauf_de", "en": "international_en"}
 DEFAULT_LETTER_LAYOUT = {"de": "din5008_de", "en": "standard_en"}
+MAX_PAGES = 99  # no page limit for a CV unless the user asks for one page
 
 RendererFactory = Callable[[], AbstractContextManager[PdfRenderer]]
 
@@ -123,6 +125,7 @@ class RunResult:
     application: Application
     analyses: dict[Lang, Analysis]
     warnings: list[str] = field(default_factory=list)
+    link: Path | None = None
 
 
 def _default_renderer() -> AbstractContextManager[PdfRenderer]:
@@ -186,10 +189,20 @@ def run_application(
                 ctx = cv_context(_l, content, profile, _o, assets, font_pt=font_pt)
                 return renderer.render(render_html(_l, ctx))
 
-            cv_fit = fit_pages(
-                render_cv, cv.cv, target_pages=min(cv.cv.page_target, m.max_pages),
-                font_pt=m.font.size_pt, min_pt=m.font.min_size_pt, drop=drop_one,
-            )  # fmt: skip
+            if options.cv_one_page:
+                cv_fit = fit_pages(
+                    render_cv, cv.cv, target_pages=1, font_pt=m.font.size_pt,
+                    min_pt=m.font.min_size_pt, drop=drop_one,
+                    error_hint=(
+                        "Shorten your summary or remove older roles and bullets in your profile, "
+                        "or untick 'Keep the CV on one page' to let it run longer."
+                    ),
+                )  # fmt: skip
+            else:
+                cv_fit = fit_pages(
+                    render_cv, cv.cv, target_pages=MAX_PAGES, font_pt=m.font.size_pt,
+                    min_pt=m.font.min_size_pt,
+                )  # fmt: skip
             expected = int(
                 bool(
                     lang_options.include_photo
@@ -227,8 +240,15 @@ def run_application(
 
             progress(f"Rendering cover letter{tag}")
             letter_fit = fit_pages(
-                render_letter, letter.letter, target_pages=1, font_pt=lm.font.size_pt, min_pt=lm.font.min_size_pt
+                render_letter, letter.letter, target_pages=1, font_pt=lm.font.size_pt,
+                min_pt=lm.font.min_size_pt, allow_overflow=True,
             )  # fmt: skip
+            if letter_fit.pages > 1:
+                warnings.append(
+                    f"{lang.upper()}: the cover letter needs {letter_fit.pages} pages."
+                    if options.language == "both"
+                    else f"The cover letter needs {letter_fit.pages} pages."
+                )
             use_sig = (
                 lang_options.include_signature
                 if lang_options.letter_signature is None
@@ -298,6 +318,9 @@ def run_application(
         settings.output_dir, company=jd.company, job_id=jd.job_id, full_name=profile.contact.full_name,
         moment=moment, docs=docs, analyses=reports, jd_text=jd.raw_text,
     )  # fmt: skip
+    linked = link_run_folder(settings.link_dir, files.archive_dir)
+    if linked.warning:
+        warnings.append(linked.warning)
     application = TrackerRepo(settings.data_dir / "tailrd.db").add(
         Application(
             company=jd.company,
@@ -308,4 +331,4 @@ def run_application(
             created_at=moment,
         )
     )
-    return RunResult(files, runs, application, analyses, warnings)
+    return RunResult(files, runs, application, analyses, warnings, linked.link)

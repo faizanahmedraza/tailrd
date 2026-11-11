@@ -80,8 +80,13 @@ def fit_pages(
     min_pt: float,
     drop: Callable[[T], tuple[T, str] | None] | None = None,
     step: float = 0.25,
+    allow_overflow: bool = False,
+    error_hint: str = "Shorten your summary or remove older entries from your profile and try again.",
 ) -> FitResult[T]:
-    """Render until the document fits. Order: smaller font down to the layout's minimum, then drops."""
+    """Render until the document fits. Order: smaller font down to the layout's minimum, then drops.
+
+    With `allow_overflow` the smallest attempt is returned (more pages) instead of raising.
+    """
     size = font_pt
     dropped: list[str] = []
     while True:
@@ -94,10 +99,13 @@ def fit_pages(
             continue
         step_result = drop(content) if drop else None
         if step_result is None:
+            if allow_overflow:  # a second page at the normal size reads better than a tiny font
+                pdf = render(content, font_pt)
+                return FitResult(pdf, content, font_pt, analyse_pdf(pdf).pages, dropped)
             tail = f" Already removed: {', '.join(dropped)}." if dropped else ""
             raise LayoutFitError(
                 f"The content does not fit on {target_pages} page(s) even at {min_pt:g} pt.{tail} "
-                "Shorten your summary or remove older entries from your profile and try again.",
+                f"{error_hint}",
                 detail=f"pages={pages} size={size}",
             )
         content, what = step_result

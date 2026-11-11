@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_drafts_card.html" import drafts_card %}
 {% block title %}New job - Tailrd{% endblock %}
 {% block content %}
 <ol class="stepper" aria-label="Application steps">
@@ -12,6 +13,7 @@
 </ol>
 
 <h1>New job</h1>
+{{ drafts_card(drafts) }}
 <p>Paste the job description or give a link. Tailrd reads it, then checks it against your profile.</p>
 
 {% if has_profile is defined and not has_profile %}

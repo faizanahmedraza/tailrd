@@ -104,3 +104,18 @@ def test_saving_font_line_spacing_and_preferred_layout(client: TestClient, tmp_p
     assert "TAILRD_DOC_FONT=Liberation Serif" in text
     assert "TAILRD_DOC_LINE_SPACING=1.4" in text
     assert "TAILRD_DEFAULT_LAYOUT=modern_two_column" in text
+
+
+def test_link_folder_is_saved_and_shown(client: TestClient, tmp_path: Path) -> None:
+    assert 'name="link_dir"' in client.get("/settings").text
+    done = client.post(
+        "/settings", data={"provider": "ollama", "link_dir": "/mnt/c/Users/Jane Doe/Applications"}
+    )
+    assert done.status_code == 200
+    assert "TAILRD_LINK_DIR=/mnt/c/Users/Jane Doe/Applications" in (tmp_path / ".env").read_text(
+        encoding="utf-8"
+    )
+    assert 'value="/mnt/c/Users/Jane Doe/Applications"' in client.get("/settings").text
+    assert (
+        client.post("/settings", data={"provider": "ollama", "link_dir": "a$b"}).status_code == 400
+    )

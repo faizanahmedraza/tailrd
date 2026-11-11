@@ -62,10 +62,26 @@ def test_import_asks_for_confirmation(isolated_data: Path) -> None:
 
 def test_reimport_shows_diff_and_never_overwrites_silently(isolated_data: Path) -> None:
     run("profile", "import", str(FIX / "cv_en.txt"), "-y")
-    r = run("profile", "import", str(FIX / "cv_de.txt"), input="n\n")
+    r = run("profile", "import", str(FIX / "cv_de.txt"), input="y\nn\n")
     assert r.exit_code == 1 and "~ contact.full_name" in r.output
     r = run("profile", "show")
     assert "Alex Morgan" in r.output
+
+
+def test_reimport_can_go_into_a_new_profile(isolated_data: Path) -> None:
+    run("profile", "import", str(FIX / "cv_en.txt"), "-y")
+    r = run("profile", "import", str(FIX / "cv_de.txt"), input="n\nGerman roles\ny\n")
+    assert r.exit_code == 0 and "new profile" in r.output, r.output
+    assert "Lena Schneider" in run("profile", "show").output
+    run("profile", "use", "default")
+    assert "Alex Morgan" in run("profile", "show").output
+
+
+def test_new_profile_flag_needs_no_questions_with_yes(isolated_data: Path) -> None:
+    run("profile", "import", str(FIX / "cv_en.txt"), "-y")
+    r = run("profile", "import", str(FIX / "cv_de.txt"), "-y", "--new-profile", "Second")
+    assert r.exit_code == 0 and "Second" in r.output, r.output
+    assert "Lena Schneider" in run("profile", "show").output
 
 
 def test_errors_are_plain(isolated_data: Path) -> None:

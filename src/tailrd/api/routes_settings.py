@@ -14,6 +14,7 @@ from tailrd.api.routes_profile import error_page, profile_service, redirect, ren
 from tailrd.config import DEFAULT_EXTRACT_MODELS, DEFAULT_WRITE_MODELS, Provider, Settings
 from tailrd.errors import ConfigError, ProfileValidationError, TailrdError
 from tailrd.llm.ollama import list_models
+from tailrd.output.links import is_wsl
 from tailrd.paths import FONTS_DIR
 from tailrd.profile.ocr import ocr_available
 from tailrd.render.fonts import DOC_FONT_CHOICES, LINE_SPACING_CHOICES
@@ -89,6 +90,8 @@ async def settings_page(request: Request) -> Response:
         "chosen_letter_layout": s.default_letter_layout or "auto",
         "data_dir": str(s.data_dir),
         "output_dir": str(s.output_dir),
+        "link_dir": s.link_dir,
+        "is_wsl": is_wsl(),
     }
     return render_page(request, "settings.html", ctx)
 
@@ -106,6 +109,7 @@ async def settings_save(
     doc_line_spacing: str = Form("1.3"),
     default_layout: str = Form("auto"),
     default_letter_layout: str = Form("auto"),
+    link_dir: str = Form(""),
 ) -> Response:
     try:
         if provider not in PROVIDERS:
@@ -162,6 +166,7 @@ async def settings_save(
             "TAILRD_DOC_LINE_SPACING": str(chosen_spacing),
             "TAILRD_DEFAULT_LAYOUT": chosen_layout,
             "TAILRD_DEFAULT_LETTER_LAYOUT": chosen_letter,
+            "TAILRD_LINK_DIR": link_dir.strip(),
             **key_updates,
         }
         update_env_file(request.app.state.env_path, env_updates)
@@ -174,6 +179,7 @@ async def settings_save(
         s.doc_line_spacing = chosen_spacing
         s.default_layout = chosen_layout
         s.default_letter_layout = chosen_letter
+        s.link_dir = link_dir.strip()
         if g_key:
             s.gemini_api_key = SecretStr(g_key)
         if o_key:

@@ -319,3 +319,30 @@ def test_options_offer_collapsed_cv_and_letter_pickers_and_use_the_choice(
 
     letter = analyse_pdf((tmp_path / "out" / "CoverLetter_Lena_Schneider.pdf").read_bytes())
     assert letter.pages == 1 and "·" in letter.text  # the minimal letter's one-line sender header
+
+
+def test_options_offer_one_page_choice_and_word_by_default(client: TestClient) -> None:
+    sid = start(client)
+    page = client.get(f"/jobs/{sid}/options").text
+    assert 'name="one_page" value="1">' in page  # unticked: the CV may run longer
+    assert 'name="docx" value="1" checked' in page
+
+
+def test_generate_keeps_draft_state_and_links_the_run_folder(
+    client: TestClient, tmp_path: Path
+) -> None:
+    settings = client.app.state.settings  # type: ignore[attr-defined]
+    settings.link_dir = str(tmp_path / "links")
+    sid = start(client)
+    r = client.post(
+        f"/jobs/{sid}/generate",
+        data={"language": "de", "date": "2026-11-07", "docx": "1"},
+    )
+    assert r.status_code == 200, r.text[:300]
+    assert (tmp_path / "out" / "CV_Lena_Schneider.docx").is_file()
+    links = list((tmp_path / "links").iterdir())
+    if links:  # creating links can need extra rights on Windows
+        assert links[0].is_symlink() and "Link to the archive" in r.text
+    else:
+        assert "Could not create a link" in r.text
+    assert "Drafts" not in client.get("/").text  # a finished job is no longer a draft

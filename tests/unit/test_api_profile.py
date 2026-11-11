@@ -49,7 +49,56 @@ def test_review_first_import_shows_cards_and_reimport_shows_diff(client: TestCli
         "/profile/import", data={"text": (FIX / "cv_de.txt").read_text(encoding="utf-8")}
     )
     assert "~ Changed" in r.text and "contact.full_name" in r.text
-    assert ".id" not in r.text and "Overwrite my profile" in r.text
+    assert ".id" not in r.text and "Update my current profile" in r.text
+    assert "Save as a new profile" in r.text
+
+
+def reimport_de(client: TestClient) -> str:
+    text = (FIX / "cv_de.txt").read_text(encoding="utf-8")
+    r = client.post("/profile/import", data={"text": text})
+    return str(r.url).rsplit("/", 1)[-1]
+
+
+def test_first_import_does_not_ask_where_to_save(client: TestClient) -> None:
+    text = (FIX / "cv_en.txt").read_text(encoding="utf-8")
+    r = client.post("/profile/import", data={"text": text})
+    assert "Where should this go?" not in r.text
+
+
+def test_update_choice_overwrites_the_current_profile(client: TestClient, tmp_path: Path) -> None:
+    import_en(client)
+    pid = reimport_de(client)
+    done = client.post(f"/profile/review/{pid}", data={"action": "confirm", "target": "update"})
+    assert "Profile saved" in done.text and "Lena Schneider" in done.text
+    assert not (tmp_path / "profiles.json").exists()
+
+
+def test_new_profile_choice_keeps_the_old_one(client: TestClient, tmp_path: Path) -> None:
+    import_en(client)
+    pid = reimport_de(client)
+    done = client.post(
+        f"/profile/review/{pid}",
+        data={"action": "confirm", "target": "new", "new_name": "German roles"},
+    )
+    assert "Saved as the new profile" in done.text and "German roles" in done.text
+    old = (tmp_path / "profile" / "profile.json").read_text(encoding="utf-8")
+    assert "Alex Morgan" in old and "Lena Schneider" not in old
+    assert list((tmp_path / "profiles" / "german-roles" / "source").glob("*"))
+    assert len(list((tmp_path / "profile" / "source").glob("*"))) == 1  # only the first upload
+
+
+def test_new_profile_needs_a_name_and_keeps_the_import(client: TestClient) -> None:
+    import_en(client)
+    pid = reimport_de(client)
+    bad = client.post(
+        f"/profile/review/{pid}", data={"action": "confirm", "target": "new", "new_name": " "}
+    )
+    assert bad.status_code == 400 and "Give the profile a name" in bad.text
+    ok = client.post(
+        f"/profile/review/{pid}",
+        data={"action": "confirm", "target": "new", "new_name": "Second"},
+    )
+    assert ok.status_code == 200 and "Saved as the new profile" in ok.text
 
 
 def test_cancel_changes_nothing(client: TestClient, tmp_path: Path) -> None:

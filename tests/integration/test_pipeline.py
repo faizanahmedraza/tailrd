@@ -62,7 +62,7 @@ def jd(name: str):  # type: ignore[no-untyped-def]
 def options(**kw) -> ApplicationOptions:  # type: ignore[no-untyped-def]
     base = {
         "language": "en", "layout": "international_en", "include_photo": False, "include_signature": False,
-        "place": "Munich", "date": date(2026, 11, 7),
+        "place": "Munich", "date": date(2026, 11, 7), "export_docx": False,
     }  # fmt: skip
     return ApplicationOptions(**{**base, **kw})
 
@@ -175,6 +175,43 @@ def test_english_run_with_ai_writes_both_documents_and_archive(tmp_path: Path) -
         "NA-2026-0417",
     )
     assert entry.run_dir == str(res.files.archive_dir)
+
+
+def long_summary_profile(s: Settings):  # type: ignore[no-untyped-def]
+    profile, _ = save_profile(s, "cv_en.txt")
+    return set_value(profile, "summary", "Reliable analyst who delivers. " * 300)
+
+
+def test_cv_may_run_longer_unless_one_page_is_asked(tmp_path: Path) -> None:
+    s = settings_for(tmp_path)
+    profile = long_summary_profile(s)
+    res = run_application(s, profile, jd("jd_en.txt"), options(), None, now=lambda: CLOCK)
+    cv = analyse_pdf((s.output_dir / "CV_Alex_Morgan.pdf").read_bytes())
+    assert cv.pages > 1 and not any("removed" in w for w in res.warnings)
+
+
+def test_one_page_cv_that_cannot_fit_stops_with_a_profile_hint(tmp_path: Path) -> None:
+    from tailrd.errors import LayoutFitError
+
+    s = settings_for(tmp_path)
+    profile = long_summary_profile(s)
+    with pytest.raises(LayoutFitError, match="profile") as err:
+        run_application(
+            s, profile, jd("jd_en.txt"), options(cv_one_page=True), None, now=lambda: CLOCK
+        )
+    assert "one page" in err.value.user_message
+    assert not list(s.output_dir.glob("*.pdf"))
+
+
+def test_run_folder_link_is_created_or_explained(tmp_path: Path) -> None:
+    s = settings_for(tmp_path)
+    s.link_dir = str(tmp_path / "links")
+    profile, _ = save_profile(s, "cv_en.txt")
+    res = run_application(s, profile, jd("jd_en.txt"), options(), None, now=lambda: CLOCK)
+    if res.link is not None:
+        assert res.link.is_symlink() and res.link.resolve() == res.files.archive_dir.resolve()
+    else:
+        assert any("Could not create a link" in w for w in res.warnings)
 
 
 def test_requests_sent_to_the_model_contain_no_personal_data(tmp_path: Path) -> None:
@@ -384,7 +421,8 @@ def test_docx_export_keeps_headings_dates_and_language(tmp_path: Path) -> None:
     assert "Sehr geehrte Frau Brandt" in letter and "München, " in letter
 
 
-def test_no_docx_unless_asked(tmp_path: Path) -> None:
+def test_docx_is_on_by_default_and_can_be_switched_off(tmp_path: Path) -> None:
+    assert ApplicationOptions.model_fields["export_docx"].default is True
     s = settings_for(tmp_path)
     profile, _ = save_profile(s, "cv_en.txt")
     run_application(s, profile, jd("jd_en.txt"), options(), None, now=lambda: CLOCK)

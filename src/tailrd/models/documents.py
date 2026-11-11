@@ -27,7 +27,8 @@ class ApplicationOptions(TailrdModel):
     attachments: list[str] = Field(default_factory=list)
     start_date: str | None = None
     include_generated_ref: bool = False
-    export_docx: bool = False
+    export_docx: bool = True
+    cv_one_page: bool = False  # False: the CV may run to as many pages as it needs
     font_family: str = "Source Sans 3"
     line_spacing: float = 1.3
 
