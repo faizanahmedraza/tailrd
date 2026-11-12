@@ -83,6 +83,8 @@ def make_options(
     include_generated_ref: bool = False,
     font_family: str = "Source Sans 3",
     line_spacing: float = 1.3,
+    font_size: float | None = None,
+    cv_mode: Literal["tailored", "strict"] = "tailored",
 ) -> ApplicationOptions:
     """Proposed defaults with the user's choices on top. Personal fields are always opt-in."""
     base = default_options(profile, jd, registry, assets, today)
@@ -127,6 +129,8 @@ def make_options(
         include_generated_ref=include_generated_ref,
         font_family=font_family or "Source Sans 3",
         line_spacing=line_spacing,
+        font_size_pt=font_size if font_size and font_size > 0 else None,
+        cv_mode=cv_mode,
     )
 
 

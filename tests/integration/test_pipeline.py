@@ -178,8 +178,12 @@ def test_english_run_with_ai_writes_both_documents_and_archive(tmp_path: Path) -
 
 
 def long_summary_profile(s: Settings):  # type: ignore[no-untyped-def]
+    """A profile whose CV cannot fit on one page, however it is shrunk or trimmed."""
     profile, _ = save_profile(s, "cv_en.txt")
-    return set_value(profile, "summary", "Reliable analyst who delivers. " * 300)
+    huge = json.dumps([{"text": "Reliable analyst who delivers. " * 120}] * 4)
+    for exp in profile.experience:
+        profile = set_value(profile, f"experience[{exp.id}].bullets", huge)
+    return profile
 
 
 def test_cv_may_run_longer_unless_one_page_is_asked(tmp_path: Path) -> None:
@@ -201,6 +205,46 @@ def test_one_page_cv_that_cannot_fit_stops_with_a_profile_hint(tmp_path: Path) -
         )
     assert "one page" in err.value.user_message
     assert not list(s.output_dir.glob("*.pdf"))
+
+
+def test_chosen_font_size_is_used_and_a_one_page_cv_may_still_shrink(tmp_path: Path) -> None:
+    s = settings_for(tmp_path)
+    profile, _ = save_profile(s, "cv_en.txt")
+    res = run_application(
+        s, profile, jd("jd_en.txt"), options(font_size_pt=11.5), None, now=lambda: CLOCK
+    )
+    assert res.runs[0].cv_fit.font_pt == 11.5 and res.runs[0].letter_fit.font_pt <= 11.5
+    tight = run_application(
+        s, profile, jd("jd_en.txt"), options(font_size_pt=12, cv_one_page=True), None,
+        now=lambda: datetime(2026, 11, 8, 9, 0, 0),
+    )  # fmt: skip
+    assert analyse_pdf((s.output_dir / "CV_Alex_Morgan.pdf").read_bytes()).pages == 1
+    assert tight.runs[0].cv_fit.font_pt <= 12
+
+
+def test_the_same_job_is_one_application_whatever_its_status(tmp_path: Path) -> None:
+    s = settings_for(tmp_path)
+    profile, _ = save_profile(s, "cv_en.txt")
+    job = jd("jd_en.txt")
+    repo = TrackerRepo(s.data_dir / "tailrd.db")
+    first = run_application(s, profile, job, options(), None, now=lambda: CLOCK)
+    assert not first.application_updated and first.application.id is not None
+    repo.set_status(first.application.id, "interview", date(2026, 11, 8), "call on Friday")
+    later = datetime(2026, 11, 9, 8, 0, 0)
+    second = run_application(s, profile, job, options(), None, now=lambda: later)
+    assert second.application_updated and second.application.id == first.application.id
+    [only] = repo.list_all()
+    assert only.status == "interview" and only.notes == "call on Friday"
+    assert only.run_dir == str(second.files.archive_dir) != str(first.files.archive_dir)
+    # the same reference at the same company is the same job even when the text was edited
+    edited = job.model_copy(update={"raw_text": job.raw_text + "\nNew paragraph."})
+    third = run_application(
+        s, profile, edited, options(), None, now=lambda: datetime(2026, 11, 10, 8, 0, 0)
+    )
+    assert third.application_updated and len(repo.list_all()) == 1
+    other = job.model_copy(update={"job_id": "OTHER-1", "raw_text": "A different posting."})
+    run_application(s, profile, other, options(), None, now=lambda: datetime(2026, 11, 11, 8, 0, 0))
+    assert len(repo.list_all()) == 2
 
 
 def test_run_folder_link_is_created_or_explained(tmp_path: Path) -> None:

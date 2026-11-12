@@ -12,6 +12,8 @@ from tailrd.render.pdf import analyse_pdf
 
 T = TypeVar("T")
 MIN_JOBS_KEPT = 2
+SPILL_LINES = 8  # a last page with this few lines is a spill, not a real page
+MIN_SPACING = 1.1
 
 
 @dataclass
@@ -21,6 +23,7 @@ class FitResult(Generic[T]):
     font_pt: float
     pages: int
     dropped: list[str] = field(default_factory=list)
+    spacing: float | None = None  # set when the line spacing was tightened to fit
 
 
 def _start_key(start: str | None) -> str:
@@ -82,20 +85,44 @@ def fit_pages(
     step: float = 0.25,
     allow_overflow: bool = False,
     error_hint: str = "Shorten your summary or remove older entries from your profile and try again.",
+    render_spaced: Callable[[T, float, float], bytes] | None = None,
+    spacing: float | None = None,
+    min_spacing: float = MIN_SPACING,
+    spacing_step: float = 0.05,
 ) -> FitResult[T]:
-    """Render until the document fits. Order: smaller font down to the layout's minimum, then drops.
+    """Render until the document fits. The font shrinks (down to the layout's minimum) and, when
+    `render_spaced` is given, the line spacing tightens, one small step each in turn so neither
+    becomes extreme. Only then does content get dropped.
 
-    With `allow_overflow` the smallest attempt is returned (more pages) instead of raising.
+    With `allow_overflow` the normal-size attempt is returned (more pages) instead of raising.
     """
     size = font_pt
+    gap = spacing if render_spaced is not None else None
+    font_turn = True
     dropped: list[str] = []
+
+    def tightened() -> float | None:
+        return gap if gap is not None and spacing is not None and gap < spacing else None
+
     while True:
-        pdf = render(content, size)
+        tight = tightened()
+        pdf = (
+            render_spaced(content, size, tight)
+            if tight is not None and render_spaced
+            else render(content, size)
+        )
         pages = analyse_pdf(pdf).pages
         if pages <= target_pages:
-            return FitResult(pdf, content, size, pages, dropped)
-        if size - step >= min_pt - 1e-9:
+            return FitResult(pdf, content, size, pages, dropped, tight)
+        can_font = size - step >= min_pt - 1e-9
+        can_gap = gap is not None and gap - spacing_step >= min_spacing - 1e-9
+        if can_font and (font_turn or not can_gap):
             size = round(size - step, 2)
+            font_turn = False
+            continue
+        if can_gap and gap is not None:
+            gap = round(gap - spacing_step, 2)
+            font_turn = True
             continue
         step_result = drop(content) if drop else None
         if step_result is None:

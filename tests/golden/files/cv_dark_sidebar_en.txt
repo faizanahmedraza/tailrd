@@ -2,8 +2,8 @@ Contact Alex Morgan
 alex.morgan@example.com
 +44 7700 900123 Summary
 London
-Data analyst with 4 years of experience in retail analytics. Builds reporting pipelines
-United Kingdom and dashboards for non-technical teams.
+Data Analyst with experience in Python, SQL, pandas and Power BI, matching what
+United Kingdom this role asks for.
 https://linkedin.com/in/alexm
 Experience
 organ-example

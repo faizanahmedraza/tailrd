@@ -5,7 +5,7 @@ Telefon: +49 151 2345678
 E-Mail: lena.schneider@example.de
 GitHub: https://github.com/lenaschneider-example
 Profil
-Softwareentwicklerin mit 5 Jahren Erfahrung in Backend-Entwicklung für Logistiksysteme.
+Softwareentwicklerin mit Erfahrung in Python, FastAPI, PostgreSQL und Docker, passend zu den Anforderungen dieser Stelle.
 Persönliche Daten
 Geburtsdatum 31.01.1990
 Staatsangehörigkeit deutsch

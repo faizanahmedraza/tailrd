@@ -50,8 +50,12 @@ def test_answers_are_saved_with_consent_only(client: TestClient, tmp_path: Path)
     assert "2 answered, 1 skipped" in r.text.replace("\n", " ") or "answered" in r.text
     profile = (tmp_path / "profile" / "profile.json").read_text(encoding="utf-8")
     assert "EU citizen" in profile and "30 colleagues" not in profile
-    again = client.post("/jobs/analyze", data={"text": DE})
+    other_job = DE.replace("IW-2026-118", "IW-2026-999")
+    again = client.post("/jobs/analyze", data={"text": other_job})
     assert "1 questions" in again.text  # only the unsaved metric answer is asked again
+    same_job = client.post("/jobs/analyze", data={"text": DE})
+    assert str(same_job.url).split("?")[0].endswith(sid)  # the same job continues its draft
+    assert "Nothing to ask" in same_job.text
 
 
 def test_missing_company_is_asked_not_guessed(client: TestClient) -> None:

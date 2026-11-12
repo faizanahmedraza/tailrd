@@ -71,6 +71,8 @@ class Settings(BaseSettings):
 
     doc_font: str = Field("Source Sans 3", validation_alias="TAILRD_DOC_FONT")
     doc_line_spacing: float = Field(1.3, validation_alias="TAILRD_DOC_LINE_SPACING")
+    doc_font_size: float = Field(0.0, validation_alias="TAILRD_DOC_FONT_SIZE")  # 0: layout default
+    cv_mode: Literal["tailored", "strict"] = Field("tailored", validation_alias="TAILRD_CV_MODE")
     default_layout: str = Field("auto", validation_alias="TAILRD_DEFAULT_LAYOUT")
     default_letter_layout: str = Field("auto", validation_alias="TAILRD_DEFAULT_LETTER_LAYOUT")
 

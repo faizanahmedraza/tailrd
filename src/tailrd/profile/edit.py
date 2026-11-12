@@ -103,6 +103,33 @@ def set_value(profile: Profile, path: str, value: str) -> Profile:
     return _validated(data)
 
 
+VALUE_KEY = "__value__"
+
+
+def update_item(profile: Profile, path: str, updates: dict[str, Any]) -> Profile:
+    """Set several fields of one item at once. Keys may be dotted ('address.city').
+
+    For an item that is a plain value (a summary, an interest) use the key VALUE_KEY.
+    """
+    data = profile.model_dump(mode="json")
+    container, key = _walk(data, _tokens(path), path)
+    if VALUE_KEY in updates:
+        container[key] = updates[VALUE_KEY]
+        return _validated(data)
+    node = container[key]
+    if not isinstance(node, dict):
+        raise ProfileValidationError(f"'{path}' is not an item with fields.")
+    for name, value in updates.items():
+        *parents, leaf = name.split(".")
+        target = node
+        for p in parents:
+            target = target[p]
+        if leaf not in target:
+            raise ProfileValidationError(f"'{path}': unknown field '{name}'.")
+        target[leaf] = value
+    return _validated(data)
+
+
 def delete_value(profile: Profile, path: str) -> Profile:
     data = profile.model_dump(mode="json")
     container, key = _walk(data, _tokens(path), path)

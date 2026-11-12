@@ -11,7 +11,7 @@ from pathlib import Path
 from tailrd.config import Settings
 from tailrd.errors import RenderError
 from tailrd.generate.cv_writer import CvResult, write_cv
-from tailrd.generate.fitter import FitResult, drop_one, fit_pages
+from tailrd.generate.fitter import SPILL_LINES, FitResult, drop_one, fit_pages
 from tailrd.generate.letter_writer import LetterResult, write_letter
 from tailrd.jd.dupes import jd_hash
 from tailrd.llm.base import LlmClient
@@ -38,6 +38,12 @@ DEFAULT_LETTER_LAYOUT = {"de": "din5008_de", "en": "standard_en"}
 MAX_PAGES = 99  # no page limit for a CV unless the user asks for one page
 
 RendererFactory = Callable[[], AbstractContextManager[PdfRenderer]]
+
+
+def font_range(manifest: Manifest, chosen: float | None) -> tuple[float, float]:
+    """Start size and the smallest size the fit loop may use. A chosen size is the user's call."""
+    start = chosen or manifest.font.size_pt
+    return start, min(manifest.font.min_size_pt, start)
 
 
 def languages_of(choice: str) -> list[Lang]:
@@ -126,6 +132,9 @@ class RunResult:
     analyses: dict[Lang, Analysis]
     warnings: list[str] = field(default_factory=list)
     link: Path | None = None
+    application_updated: bool = (
+        False  # the run replaced the files of an application already tracked
+    )
 
 
 def _default_renderer() -> AbstractContextManager[PdfRenderer]:
@@ -176,23 +185,30 @@ def run_application(
                 profile, jd, guarded, lang,
                 answers=answers, order=cv_layout.manifest.experience_order,
                 include_interests=options.include_interests, today=moment.date(),
+                strict=options.cv_mode == "strict",
             )  # fmt: skip
             progress(f"Rendering CV{tag}")
             m = cv_layout.manifest
+            cv_start, cv_min = font_range(m, options.font_size_pt)
 
             def render_cv(
                 content: CvContent,
                 font_pt: float,
+                spacing: float | None = None,
+                *,
                 _l: Layout = cv_layout,
                 _o: ApplicationOptions = lang_options,
             ) -> bytes:
-                ctx = cv_context(_l, content, profile, _o, assets, font_pt=font_pt)
+                ctx = cv_context(
+                    _l, content, profile, _o, assets, font_pt=font_pt, line_spacing=spacing
+                )
                 return renderer.render(render_html(_l, ctx))
 
             if options.cv_one_page:
                 cv_fit = fit_pages(
-                    render_cv, cv.cv, target_pages=1, font_pt=m.font.size_pt,
-                    min_pt=m.font.min_size_pt, drop=drop_one,
+                    render_cv, cv.cv, target_pages=1, font_pt=cv_start,
+                    min_pt=cv_min, drop=drop_one,
+                    render_spaced=render_cv, spacing=lang_options.line_spacing,
                     error_hint=(
                         "Shorten your summary or remove older roles and bullets in your profile, "
                         "or untick 'Keep the CV on one page' to let it run longer."
@@ -200,9 +216,17 @@ def run_application(
                 )  # fmt: skip
             else:
                 cv_fit = fit_pages(
-                    render_cv, cv.cv, target_pages=MAX_PAGES, font_pt=m.font.size_pt,
-                    min_pt=m.font.min_size_pt,
+                    render_cv, cv.cv, target_pages=MAX_PAGES, font_pt=cv_start,
+                    min_pt=cv_min,
                 )  # fmt: skip
+                first = analyse_pdf(cv_fit.pdf)
+                if first.pages > 1 and first.last_page_lines <= SPILL_LINES:
+                    # Only the tail (last lines, date, signature) would sit alone on a new page.
+                    cv_fit = fit_pages(
+                        render_cv, cv.cv, target_pages=first.pages - 1, font_pt=cv_start,
+                        min_pt=cv_min, allow_overflow=True,
+                        render_spaced=render_cv, spacing=lang_options.line_spacing,
+                    )  # fmt: skip
             expected = int(
                 bool(
                     lang_options.include_photo
@@ -228,20 +252,26 @@ def run_application(
                 include_ref=options.include_generated_ref,
             )  # fmt: skip
             lm = letter_layout.manifest
+            lt_start, lt_min = font_range(lm, options.font_size_pt)
 
             def render_letter(
                 content: LetterContent,
                 font_pt: float,
+                spacing: float | None = None,
+                *,
                 _l: Layout = letter_layout,
                 _o: ApplicationOptions = lang_options,
             ) -> bytes:
-                ctx = letter_context(_l, content, profile, jd, _o, assets, font_pt=font_pt)
+                ctx = letter_context(
+                    _l, content, profile, jd, _o, assets, font_pt=font_pt, line_spacing=spacing
+                )
                 return renderer.render(render_html(_l, ctx))
 
             progress(f"Rendering cover letter{tag}")
             letter_fit = fit_pages(
-                render_letter, letter.letter, target_pages=1, font_pt=lm.font.size_pt,
-                min_pt=lm.font.min_size_pt, allow_overflow=True,
+                render_letter, letter.letter, target_pages=1, font_pt=lt_start,
+                min_pt=lt_min, allow_overflow=True,
+                render_spaced=render_letter, spacing=lang_options.line_spacing,
             )  # fmt: skip
             if letter_fit.pages > 1:
                 warnings.append(
@@ -321,14 +351,25 @@ def run_application(
     linked = link_run_folder(settings.link_dir, files.archive_dir)
     if linked.warning:
         warnings.append(linked.warning)
-    application = TrackerRepo(settings.data_dir / "tailrd.db").add(
-        Application(
-            company=jd.company,
-            role=jd.role_title,
-            job_id=jd.job_id,
-            jd_hash=jd_hash(jd.raw_text),
-            run_dir=str(files.archive_dir),
-            created_at=moment,
-        )
+    repo = TrackerRepo(settings.data_dir / "tailrd.db")
+    text_hash = jd_hash(jd.raw_text)
+    existing = repo.find_existing(
+        jd.company, jd.job_id, text_hash, job_id_is_real=not jd.job_id_generated
     )
-    return RunResult(files, runs, application, analyses, warnings, linked.link)
+    if existing is not None and existing.id is not None:
+        repo.update(existing.id, run_dir=str(files.archive_dir))
+        application = repo.get(existing.id) or existing
+    else:
+        application = repo.add(
+            Application(
+                company=jd.company,
+                role=jd.role_title,
+                job_id=jd.job_id,
+                jd_hash=text_hash,
+                run_dir=str(files.archive_dir),
+                created_at=moment,
+            )
+        )
+    return RunResult(
+        files, runs, application, analyses, warnings, linked.link, existing is not None
+    )

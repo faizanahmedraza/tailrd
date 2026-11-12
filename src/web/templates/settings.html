@@ -105,7 +105,23 @@
           {% endif %}
         </select>
       </div>
+      <div>
+        <label for="doc_font_size" style="margin-top:0">Font size</label>
+        <select id="doc_font_size" name="doc_font_size">
+          {% for val, label in font_sizes %}
+          <option value="{{ val }}"{% if (chosen_size | default(0)) == val %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+        <p class="hint">A one-page CV can still shrink below this to fit.</p>
+      </div>
     </div>
+  </fieldset>
+
+  <fieldset class="card" style="margin-top:16px">
+    <legend><strong>CV content</strong></legend>
+    <p class="hint" style="margin-top:0">How much Tailrd may change your profile text for each job. You can still change this per application.</p>
+    <label class="inline" style="font-weight:400;display:flex;margin:8px 0"><input type="radio" name="cv_mode" value="tailored"{% if chosen_cv_mode | default("tailored") == "tailored" %} checked{% endif %}> <span><strong>Tailored to the job.</strong> A fresh summary and reworded relevant bullets (with an AI model), relevant skills first, less relevant items trimmed. Every line is still checked against your facts.</span></label>
+    <label class="inline" style="font-weight:400;display:flex;margin:8px 0"><input type="radio" name="cv_mode" value="strict"{% if chosen_cv_mode | default("tailored") == "strict" %} checked{% endif %}> <span><strong>Strict copy of my profile.</strong> Your own summary, every achievement and every skill exactly as saved. No AI model is used for the CV. A one-page CV is still trimmed to fit when you ask for it.</span></label>
   </fieldset>
 
   <fieldset class="card" style="margin-top:16px">

@@ -1,16 +1,9 @@
 {% extends "base.html" %}
 {% from "_layout_picker.html" import layout_picker %}
+{% from "_stepper.html" import stepper %}
 {% block title %}Options - Tailrd{% endblock %}
 {% block content %}
-<ol class="stepper" aria-label="Application steps">
-  <li class="step-item done"><span class="step-num">&#10003;</span> <a href="/jobs/new">Job description</a></li>
-  <li class="step-sep" aria-hidden="true">&rarr;</li>
-  <li class="step-item done"><span class="step-num">&#10003;</span> <a href="/jobs/{{ sid }}">Review &amp; questions</a></li>
-  <li class="step-sep" aria-hidden="true">&rarr;</li>
-  <li class="step-item active" aria-current="step"><span class="step-num">3</span> Options &amp; privacy</li>
-  <li class="step-sep" aria-hidden="true">&rarr;</li>
-  <li class="step-item"><span class="step-num">4</span> Fit report &amp; PDFs</li>
-</ol>
+{{ stepper(3, sid, reached) }}
 
 <h1>Options for {{ jd.role_title }} at {{ jd.company }}</h1>
 {% if error %}<p class="alert" role="alert" data-toast="error"><strong>Problem.</strong> {{ error }}</p>{% endif %}
@@ -49,6 +42,14 @@
         {% endfor %}
       </select>
       {% endif %}
+      {% if font_sizes is defined %}
+      <label for="font_size">Font size</label>
+      <select id="font_size" name="font_size">
+        {% for val, label in font_sizes %}
+        <option value="{{ val }}"{% if (options.font_size_pt or 0) == val %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      {% endif %}
     </fieldset>
   </div>
 
@@ -83,6 +84,9 @@
 
   <fieldset class="card">
     <legend><strong>More</strong></legend>
+    <p style="margin:0 0 4px"><strong>CV content</strong></p>
+    <label class="inline" style="font-weight:400;display:flex;margin:4px 0"><input type="radio" name="cv_mode" value="tailored"{% if options.cv_mode == "tailored" %} checked{% endif %}> <span>Tailored to this job (fresh summary, reworded relevant bullets with an AI model)</span></label>
+    <label class="inline" style="font-weight:400;display:flex;margin:4px 0"><input type="radio" name="cv_mode" value="strict"{% if options.cv_mode == "strict" %} checked{% endif %}> <span>Strict copy of my profile (no AI for the CV)</span></label>
     <label class="inline" style="font-weight:400;display:flex;margin:6px 0"><input type="checkbox" name="one_page" value="1"> <span>Keep the CV on one page. Tailrd shrinks the type and, if needed, leaves out the least relevant items. If it still does not fit, you get an error and can shorten your profile. Left unticked, the CV can run to as many pages as it needs.</span></label>
     <p class="hint" style="margin-top:0">The cover letter always tries to fit on one page and uses a second page only when it cannot.</p>
     <label class="inline" style="font-weight:400;display:flex;margin:6px 0"><input type="checkbox" name="interests" value="1"> Include my interests</label>

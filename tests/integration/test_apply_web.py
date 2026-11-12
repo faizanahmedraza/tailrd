@@ -326,6 +326,27 @@ def test_options_offer_one_page_choice_and_word_by_default(client: TestClient) -
     page = client.get(f"/jobs/{sid}/options").text
     assert 'name="one_page" value="1">' in page  # unticked: the CV may run longer
     assert 'name="docx" value="1" checked' in page
+    assert 'name="font_size"' in page and "Layout default" in page
+
+
+def test_regenerating_updates_the_application_and_the_report_links_every_step(
+    client: TestClient, tmp_path: Path
+) -> None:
+    from tailrd.tracker.repo import TrackerRepo
+
+    sid = start(client)
+    data = {"language": "de", "date": "2026-11-07", "font_size": "11"}
+    first = client.post(f"/jobs/{sid}/generate", data=data)
+    assert f'href="/jobs/{sid}/options"' in first.text and f'href="/jobs/{sid}"' in first.text
+    assert "full-width-stack" in first.text and "LinkedIn headline" not in first.text
+    repo = TrackerRepo(tmp_path / "data" / "tailrd.db")
+    [entry] = repo.list_all()
+    assert entry.id is not None
+    repo.set_status(entry.id, "applied", date(2026, 11, 7))
+    again = client.post(f"/jobs/{sid}/generate", data=data)
+    [only] = repo.list_all()
+    assert only.id == entry.id and only.status == "applied"
+    assert "no second entry was added" in again.text
 
 
 def test_generate_keeps_draft_state_and_links_the_run_folder(
@@ -346,3 +367,21 @@ def test_generate_keeps_draft_state_and_links_the_run_folder(
     else:
         assert "Could not create a link" in r.text
     assert "Drafts" not in client.get("/").text  # a finished job is no longer a draft
+
+
+def test_strict_cv_mode_asks_the_model_only_for_the_letter(client: TestClient) -> None:
+    sid = start(client)
+    page = client.get(f"/jobs/{sid}/options").text
+    assert 'name="cv_mode" value="tailored" checked' in page and 'value="strict"' in page
+    llm = client.app.state.llm  # type: ignore[attr-defined]
+    before = len(llm.requests)
+    r = client.post(
+        f"/jobs/{sid}/generate",
+        data={"language": "de", "date": "2026-11-07", "use_ai": "1", "cv_mode": "strict"},
+    )
+    assert r.status_code == 200, r.text[:300]
+    sent = llm.requests[before:]
+    assert sent and not any("tailor a candidate's CV" in q.system for q in sent)
+    assert "copy of your profile" in r.text  # the report warns the CV was not tailored
+    client.app.state.settings.cv_mode = "strict"  # type: ignore[attr-defined]
+    assert 'name="cv_mode" value="strict" checked' in client.get(f"/jobs/{sid}/options").text

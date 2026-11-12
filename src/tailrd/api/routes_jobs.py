@@ -9,7 +9,7 @@ from datetime import UTC, date, datetime
 from typing import Any, Literal
 
 from fastapi import APIRouter, Form, Request
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from tailrd.errors import JdIncompleteError, TailrdError
 from tailrd.gaps.detector import detect_gaps
@@ -47,13 +47,20 @@ class JobSession:
     created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     step: Literal["review", "options"] = "review"
     generated: bool = False
-    suggestions: dict[str, str] = field(default_factory=dict)  # question key to AI suggestion
+    suggestions: dict[str, list[str]] = field(default_factory=dict)  # question key to AI options
     suggested: bool = False  # suggestions were asked for
 
 
 def job_sessions(request: Request) -> dict[str, JobSession]:
     sessions: dict[str, JobSession] = request.app.state.jobs
     return sessions
+
+
+def reached_step(session: JobSession) -> int:
+    """Furthest of the four steps this job got to (1 job, 2 review, 3 options, 4 report)."""
+    if session.run is not None:
+        return 4
+    return 3 if session.step == "options" and session.jd is not None else 2
 
 
 def draft_store(request: Request) -> DraftStore:
@@ -151,6 +158,18 @@ def analyze(
         result = extract_jd(job_text, llm_for(request) if use_ai else None, source_url=source_url)
     except TailrdError as exc:
         return job_error(request, exc, "/jobs/new")
+    same = draft_store(request).find_same(result.jd)
+    if same is not None:  # the same job again: carry on with the draft instead of a second one
+        resumed = get_session(request, same.id)
+        if resumed is not None:
+            if resumed.jd is not None:
+                resumed.duplicate = find_duplicate(
+                    TrackerRepo(settings.data_dir / "tailrd.db"), resumed.jd
+                )
+            if resumed.generated:
+                resumed.generated = False
+                save_draft(request, same.id, resumed)
+            return RedirectResponse(f"/jobs/{same.id}?resumed=1", status_code=303)
     session = JobSession(result, None if result.missing else result.jd)
     if session.jd is not None:
         session.duplicate = find_duplicate(TrackerRepo(settings.data_dir / "tailrd.db"), session.jd)
@@ -181,7 +200,7 @@ def _ensure_gaps(request: Request, session: JobSession) -> bool:
 
 
 @router.get("/jobs/{sid}", response_class=HTMLResponse)
-async def job_page(request: Request, sid: str) -> Response:
+async def job_page(request: Request, sid: str, resumed: str = "") -> Response:
     session = get_session(request, sid)
     if session is None:
         return RedirectResponse("/jobs/new", status_code=303)
@@ -196,6 +215,8 @@ async def job_page(request: Request, sid: str) -> Response:
         "source": session.result.source,
         "suggestions": session.suggestions,
         "suggested": session.suggested,
+        "reached": reached_step(session),
+        "resumed": bool(resumed),
         "ai_ready": bool(session.gaps) and llm_for(request) is not None,
     }
     return render_job_page(request, "jobs_review.html", ctx)
@@ -203,24 +224,25 @@ async def job_page(request: Request, sid: str) -> Response:
 
 @router.post("/jobs/{sid}/suggest")
 def suggest(request: Request, sid: str) -> Response:
+    """JSON for the in-page button: suggestions by question key, or an error message."""
     session = get_session(request, sid)
     if session is None or session.jd is None:
-        return RedirectResponse("/jobs/new", status_code=303)
+        return JSONResponse(
+            {"error": "This job was not found. Open it again from the home page."}, 404
+        )
     profile = ProfileStore(request.app.state.settings.profile_dir).load()
     llm = llm_for(request)
     if profile is None or llm is None:
-        return job_error(
-            request,
-            TailrdError("AI suggestions need a saved profile and a working AI model."),
-            f"/jobs/{sid}",
+        return JSONResponse(
+            {"error": "AI suggestions need a saved profile and a working AI model."}, 400
         )
     _ensure_gaps(request, session)
     try:
         session.suggestions = suggest_answers(profile, session.gaps or [], llm)
     except TailrdError as exc:
-        return job_error(request, exc, f"/jobs/{sid}")
+        return JSONResponse({"error": exc.user_message}, 400)
     session.suggested = True
-    return RedirectResponse(f"/jobs/{sid}", status_code=303)
+    return JSONResponse({"suggestions": session.suggestions, "asked": len(session.gaps or [])})
 
 
 @router.post("/jobs/{sid}/complete")
@@ -273,6 +295,7 @@ async def answers(request: Request, sid: str) -> Response:
     ctx = {
         "sid": sid, "jd": session.jd, "answered": answered, "skipped": len(records) - answered,
         "saved": sum(r.save_to_profile for r in records),
+        "reached": reached_step(session),
     }  # fmt: skip
     session.gaps = []
     return render_job_page(request, "jobs_done.html", ctx)

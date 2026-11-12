@@ -17,7 +17,7 @@ from tailrd.llm.ollama import list_models
 from tailrd.output.links import is_wsl
 from tailrd.paths import FONTS_DIR
 from tailrd.profile.ocr import ocr_available
-from tailrd.render.fonts import DOC_FONT_CHOICES, LINE_SPACING_CHOICES
+from tailrd.render.fonts import DOC_FONT_CHOICES, FONT_SIZE_CHOICES, LINE_SPACING_CHOICES
 from tailrd.settings_store import update_env_file
 
 router = APIRouter()
@@ -83,6 +83,9 @@ async def settings_page(request: Request) -> Response:
         "layouts": request.app.state.registry.list("cv"),
         "doc_fonts": DOC_FONT_CHOICES,
         "line_spacings": LINE_SPACING_CHOICES,
+        "font_sizes": FONT_SIZE_CHOICES,
+        "chosen_size": s.doc_font_size,
+        "chosen_cv_mode": s.cv_mode,
         "chosen_font": s.doc_font,
         "chosen_spacing": s.doc_line_spacing,
         "chosen_layout": s.default_layout or "auto",
@@ -107,6 +110,8 @@ async def settings_save(
     anthropic_api_key: str = Form(""),
     doc_font: str = Form("Source Sans 3"),
     doc_line_spacing: str = Form("1.3"),
+    doc_font_size: str = Form("0"),
+    cv_mode: str = Form("tailored"),
     default_layout: str = Form("auto"),
     default_letter_layout: str = Form("auto"),
     link_dir: str = Form(""),
@@ -123,7 +128,14 @@ async def settings_save(
                 chosen_spacing = 1.3
         except ValueError:
             chosen_spacing = 1.3
+        try:
+            chosen_size = float(doc_font_size.strip() or "0")
+            if chosen_size and not 8 <= chosen_size <= 14:
+                chosen_size = 0.0
+        except ValueError:
+            chosen_size = 0.0
 
+        chosen_mode = cv_mode if cv_mode in ("tailored", "strict") else "tailored"
         valid_layouts = {"auto", *(m.id for m in request.app.state.registry.list("cv"))}
         chosen_layout = (
             default_layout.strip() if default_layout.strip() in valid_layouts else "auto"
@@ -164,6 +176,8 @@ async def settings_save(
             "TAILRD_LLM_EXTRACT_MODEL": extract_model.strip(),
             "TAILRD_DOC_FONT": chosen_font,
             "TAILRD_DOC_LINE_SPACING": str(chosen_spacing),
+            "TAILRD_DOC_FONT_SIZE": f"{chosen_size:g}",
+            "TAILRD_CV_MODE": chosen_mode,
             "TAILRD_DEFAULT_LAYOUT": chosen_layout,
             "TAILRD_DEFAULT_LETTER_LAYOUT": chosen_letter,
             "TAILRD_LINK_DIR": link_dir.strip(),
@@ -177,6 +191,8 @@ async def settings_save(
         s.llm_extract_model = extract_model.strip()
         s.doc_font = chosen_font
         s.doc_line_spacing = chosen_spacing
+        s.doc_font_size = chosen_size
+        s.cv_mode = chosen_mode  # type: ignore[assignment]
         s.default_layout = chosen_layout
         s.default_letter_layout = chosen_letter
         s.link_dir = link_dir.strip()

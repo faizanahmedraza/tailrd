@@ -1,0 +1,23 @@
+{# current: step shown now (1-4). reached: furthest step the job has got to. Steps up to it are links. #}
+{% macro stepper(current, sid=none, reached=1) %}
+{% set steps = [
+  ("Job description", "/jobs/new"),
+  ("Review & questions", "/jobs/" ~ sid if sid else none),
+  ("Options & privacy", "/jobs/" ~ sid ~ "/options" if sid else none),
+  ("Fit report & PDFs", "/jobs/" ~ sid ~ "/report" if sid else none),
+] %}
+<ol class="stepper" aria-label="Application steps">
+  {% for label, href in steps %}
+  {% set n = loop.index %}
+  {% set state = "active" if n == current else ("done" if n < current else ("reached" if n <= reached else "")) %}
+  {% if not loop.first %}<li class="step-sep" aria-hidden="true">&rarr;</li>{% endif %}
+  <li class="step-item {{ state }}"{% if n == current %} aria-current="step"{% endif %}>
+    {% if n != current and n <= reached and href %}
+    <a href="{{ href }}" class="step-link"><span class="step-num">{% if n < current %}&#10003;{% else %}{{ n }}{% endif %}</span> {{ label }}</a>
+    {% else %}
+    <span class="step-num">{% if n < current %}&#10003;{% else %}{{ n }}{% endif %}</span> {{ label }}
+    {% endif %}
+  </li>
+  {% endfor %}
+</ol>
+{% endmacro %}

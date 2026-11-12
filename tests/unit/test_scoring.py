@@ -186,24 +186,18 @@ def test_interview_estimate_is_banded_labelled_and_monotonic() -> None:
     assert low < estimate_chance(fake_detail(80, 0.9), [])[1][0]
 
 
-def test_next_steps_use_clock_contact_and_gaps() -> None:
+def test_next_steps_are_short_and_relevant() -> None:
     d = detail_for(EN_PROFILE, EN_JD, "SQL Python")
     steps = next_steps(EN_JD, d, [], TODAY)
-    assert 4 <= len(steps) <= 6
+    assert 2 <= len(steps) <= 6
     assert (
         steps[0].due == TODAY + timedelta(days=c.APPLY_WITHIN_DAYS)
         and "Senior Data Analyst" in steps[0].text
     )
-    assert any("Priya Nair" in s.text for s in steps) and any(
-        "LinkedIn headline" in s.text for s in steps
-    )
-    assert any("small piece of work" in s.text or "Pick one project" in s.text for s in steps)
-    no_contact = next_steps(
-        EN_JD.model_copy(update={"contact_person": None}), d, ["Work authorization: x"], TODAY
-    )
-    assert any("recruiter or hiring manager" in s.text for s in no_contact) and any(
-        "Work authorization" in s.text for s in no_contact
-    )
+    text = " ".join(s.text for s in steps)
+    assert "LinkedIn" not in text and "recruiter" not in text and "Priya Nair" not in text
+    blocked = next_steps(EN_JD, d, ["Work authorization: x"], TODAY)
+    assert any("Work authorization" in s.text for s in blocked)
     assert next_steps(EN_JD, d, [], date(2027, 1, 1))[0].due == date(2027, 1, 6)
 
 

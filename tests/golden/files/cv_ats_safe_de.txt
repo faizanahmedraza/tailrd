@@ -2,7 +2,8 @@ Lena Schneider
 lena.schneider@example.de | +49 151 2345678 | Lindenstraße 12, 80331 München |
 https://github.com/lenaschneider-example
 Profil
-Softwareentwicklerin mit 5 Jahren Erfahrung in Backend-Entwicklung für Logistiksysteme.
+Softwareentwicklerin mit Erfahrung in Python, FastAPI, PostgreSQL und Docker, passend zu den
+Anforderungen dieser Stelle.
 Berufserfahrung
 Softwareentwicklerin, Rheinwerk Logistik GmbH, München
 03/2021 – heute

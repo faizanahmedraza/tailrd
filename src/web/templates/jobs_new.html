@@ -1,16 +1,9 @@
 {% extends "base.html" %}
 {% from "_drafts_card.html" import drafts_card %}
+{% from "_stepper.html" import stepper %}
 {% block title %}New job - Tailrd{% endblock %}
 {% block content %}
-<ol class="stepper" aria-label="Application steps">
-  <li class="step-item active" aria-current="step"><span class="step-num">1</span> Job description</li>
-  <li class="step-sep" aria-hidden="true">&rarr;</li>
-  <li class="step-item"><span class="step-num">2</span> Review &amp; questions</li>
-  <li class="step-sep" aria-hidden="true">&rarr;</li>
-  <li class="step-item"><span class="step-num">3</span> Options &amp; privacy</li>
-  <li class="step-sep" aria-hidden="true">&rarr;</li>
-  <li class="step-item"><span class="step-num">4</span> Fit report &amp; PDFs</li>
-</ol>
+{{ stepper(1) }}
 
 <h1>New job</h1>
 {{ drafts_card(drafts) }}

@@ -64,7 +64,7 @@ def build_ledger(profile: Profile, answers: list[tuple[str, str]] | None = None)
             f"{e.title} at {e.company}{where} ({_span(_ym(e.start), _ym(e.end) if e.end else None)})",
         )
         for i, b in enumerate(e.bullets, start=1):
-            led.add(f"{e.id}.b{i}", b.text)
+            led.add(f"{e.id}.b{i}", b.full_text)
         if e.technologies:
             led.add(f"{e.id}.tech", "Technologies: " + ", ".join(e.technologies))
     for d in profile.education:
@@ -80,7 +80,7 @@ def build_ledger(profile: Profile, answers: list[tuple[str, str]] | None = None)
         tech = f" ({', '.join(p.technologies)})" if p.technologies else ""
         led.add(p.id, f"{p.name}{tech}: {p.description}".strip(": "))
         for i, b in enumerate(p.bullets, start=1):
-            led.add(f"{p.id}.b{i}", b.text)
+            led.add(f"{p.id}.b{i}", b.full_text)
     for i, s in enumerate(profile.skills, start=1):
         extra = ", ".join(
             x for x in (s.category, s.level, f"{s.years:g} years" if s.years else None) if x
@@ -98,6 +98,8 @@ def build_ledger(profile: Profile, answers: list[tuple[str, str]] | None = None)
         "extra.work_authorization", f"Work authorization: {x.work_authorization or ''}".strip(": ")
     )
     led.add("extra.location", f"Location: {x.location or ''}".strip(": "))
+    led.add("extra.eu_work_permit", f"EU work permit: {x.eu_work_permit or ''}".strip(": "))
+    led.add("extra.relocation", f"Relocation: {x.relocation or ''}".strip(": "))
     led.add("extra.notice_period", f"Notice period: {x.notice_period or ''}".strip(": "))
     for i, (question, answer) in enumerate(answers or [], start=1):
         led.add(f"ans-{i}", f"Confirmed by the candidate. Question: {question} Answer: {answer}")

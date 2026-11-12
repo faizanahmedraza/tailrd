@@ -11,6 +11,7 @@ from tailrd.api.routes_jobs import (
     get_session,
     job_error,
     llm_for,
+    reached_step,
     render_job_page,
     save_draft,
 )
@@ -22,7 +23,7 @@ from tailrd.pipeline import assets_for, run_application
 from tailrd.profile.answers import AnswersLog
 from tailrd.profile.store import ProfileStore
 from tailrd.render.engine import TemplateRegistry
-from tailrd.render.fonts import DOC_FONT_CHOICES, LINE_SPACING_CHOICES
+from tailrd.render.fonts import DOC_FONT_CHOICES, FONT_SIZE_CHOICES, LINE_SPACING_CHOICES
 
 router = APIRouter()
 MEDIA_TYPES = {
@@ -80,18 +81,22 @@ def _options_context(
         letter_layout=_default_letter(settings),
         font_family=settings.doc_font,
         line_spacing=settings.doc_line_spacing,
+        font_size=settings.doc_font_size or None,
+        cv_mode=settings.cv_mode,
     )
     inputs = collect_answers(AnswersLog(store.answers_path), session.answers)
     shown, _ = build_preview(profile, session.jd, options, inputs.answers)
     layouts = registry.list("cv")
     return {
         "sid": sid,
+        "reached": max(3, reached_step(session)),
         "jd": session.jd,
         "options": options,
         "layouts": layouts,
         "letter_layouts": registry.list("letter"),
         "doc_fonts": DOC_FONT_CHOICES,
         "line_spacings": LINE_SPACING_CHOICES,
+        "font_sizes": FONT_SIZE_CHOICES,
         "default_layout": settings.default_layout or "auto",
         "has_photo": assets.photo is not None,
         "has_signature": assets.signature is not None,
@@ -127,6 +132,8 @@ def generate(
     letter_layout: str = Form(""),
     font_family: str = Form(""),
     line_spacing: str = Form(""),
+    font_size: str = Form(""),
+    cv_mode: str = Form(""),
     photo: str = Form(""),
     signature: str = Form(""),
     place: str = Form(""),
@@ -163,6 +170,12 @@ def generate(
             )
         except ValueError:
             chosen_spacing = settings.doc_line_spacing
+        try:
+            chosen_size = float(font_size.strip()) if font_size.strip() else settings.doc_font_size
+        except ValueError:
+            chosen_size = settings.doc_font_size
+        if chosen_size and not 8 <= chosen_size <= 14:
+            chosen_size = 0.0
         options = make_options(
             profile, session.jd, registry, assets, today,
             language=language,  # type: ignore[arg-type]
@@ -173,7 +186,8 @@ def generate(
             personal={p for p in personal if p in PERSONAL_LABELS},  # type: ignore[misc]
             interests=bool(interests), docx=bool(docx), cv_one_page=bool(one_page),
             attachments=attachments.split(","), start_date=start_date,
-            font_family=chosen_font, line_spacing=chosen_spacing,
+            font_family=chosen_font, line_spacing=chosen_spacing, font_size=chosen_size or None,
+            cv_mode=cv_mode if cv_mode in ("tailored", "strict") else settings.cv_mode,  # type: ignore[arg-type]
         )  # fmt: skip
         inputs = collect_answers(AnswersLog(store.answers_path), session.answers)
         result = run_application(

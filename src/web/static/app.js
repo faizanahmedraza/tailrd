@@ -25,7 +25,7 @@
     });
   });
 
-  const TOAST_MS = { info: 7000, warning: 10000, error: 12000 };
+  const TOAST_MS = { success: 7000, info: 7000, warning: 10000, error: 12000 };
   const TOAST_ORDER = ["error", "warning", "info"];
 
   // Moves server-rendered messages (data-toast) into one tray just below the header.
@@ -96,8 +96,79 @@
     tray.appendChild(makeToast(kind, [holder]));
   }
 
+  // Status badge and AI note of one question: Skipped, AI suggestion, Answered or nothing.
+  function refreshQuestion(q) {
+    const field = q.querySelector("[data-answer]");
+    const skip = q.querySelector('input[name^="skip_"]');
+    const badge = q.querySelector("[data-status]");
+    const note = q.querySelector("[data-ai-note]");
+    if (!field || !badge) return;
+    const has = field.value.trim() !== "";
+    const ai = has && field.dataset.ai === "1";
+    let label = "";
+    if (skip && skip.checked) label = "Skipped";
+    else if (ai) label = "AI suggestion";
+    else if (has) label = "Answered";
+    badge.textContent = label;
+    badge.hidden = !label;
+    if (note) note.hidden = !ai;
+  }
+
+  // Shows the AI options of every question as radio buttons. Returns how many questions got options.
+  function applySuggestions(byKey) {
+    let withOptions = 0;
+    document.querySelectorAll("[data-question-key]").forEach((q) => {
+      const key = q.getAttribute("data-question-key");
+      const options = Array.isArray(byKey[key]) ? byKey[key] : [];
+      const box = q.querySelector("[data-options]");
+      const none = q.querySelector("[data-no-options]");
+      const index = (q.querySelector("[data-answer]") || {}).id || key;
+      if (!box) return;
+      box.querySelectorAll("label.option").forEach((el) => el.remove());
+      options.forEach((text) => {
+        const label = document.createElement("label");
+        label.className = "option";
+        const radio = document.createElement("input");
+        radio.type = "radio";
+        radio.name = "opt_" + index;
+        radio.value = text;
+        radio.setAttribute("data-option", "");
+        const span = document.createElement("span");
+        span.textContent = text;
+        label.appendChild(radio);
+        label.appendChild(document.createTextNode(" "));
+        label.appendChild(span);
+        box.appendChild(label);
+      });
+      box.hidden = options.length === 0;
+      if (none) none.hidden = options.length > 0;
+      if (options.length) withOptions += 1;
+    });
+    return withOptions;
+  }
+
   function initInteractive() {
     collectToasts();
+    document.querySelectorAll("[data-question-key]").forEach((q) => {
+      refreshQuestion(q);
+      q.addEventListener("input", (ev) => {
+        const field = q.querySelector("[data-answer]");
+        if (ev.target === field) {
+          delete field.dataset.ai;
+          q.querySelectorAll("[data-option]").forEach((r) => { r.checked = false; });
+        }
+        refreshQuestion(q);
+      });
+      q.addEventListener("change", (ev) => {
+        const radio = ev.target;
+        const field = q.querySelector("[data-answer]");
+        if (radio instanceof HTMLInputElement && radio.hasAttribute("data-option") && field) {
+          field.value = radio.value;
+          field.dataset.ai = "1";
+        }
+        refreshQuestion(q);
+      });
+    });
 
     // Profile quick filter
     const profileFilter = document.getElementById("profile-filter");
@@ -192,13 +263,43 @@
       return;
     }
 
-    // 0b. Copy an AI suggestion into its answer field
-    if (target.hasAttribute("data-use-suggestion")) {
-      const field = document.getElementById(target.getAttribute("data-use-suggestion") || "");
-      const source = document.getElementById(target.getAttribute("data-suggestion-source") || "");
-      if (field instanceof HTMLInputElement && source) {
-        field.value = (source.textContent || "").trim();
-        field.focus();
+    // 0b. Ask the AI for suggestions and fill the answer fields in place
+    if (target.hasAttribute("data-suggest-url")) {
+      const original = target.textContent;
+      target.disabled = true;
+      target.setAttribute("aria-busy", "true");
+      target.textContent = "Asking the AI model...";
+      try {
+        const activeToken = document.querySelector('meta[name="tailrd-token"]')?.content || token;
+        const res = await fetch(target.getAttribute("data-suggest-url") || "", {
+          method: "POST",
+          headers: { "x-tailrd-token": activeToken },
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || "The AI model could not suggest answers (HTTP " + res.status + ").");
+        const filled = applySuggestions(data.suggestions || {});
+        const asked = data.asked || document.querySelectorAll("[data-question-key]").length;
+        if (filled) {
+          showToast("success", "The AI suggested options for " + filled + " of " + asked + " questions. Open a question to pick one, or write your own answer.");
+        } else {
+          showToast("warning", "The AI found nothing in your profile to answer these questions with. Please write your own answers.");
+        }
+      } catch (err) {
+        showToast("error", err && err.message && err.message !== "Failed to fetch" ? err.message : "Could not reach Tailrd. Is it still running?");
+      } finally {
+        target.disabled = false;
+        target.removeAttribute("aria-busy");
+        target.textContent = original;
+      }
+      return;
+    }
+
+    // 0c. Expand or collapse the detail row of an application
+    if (target.hasAttribute("data-row-toggle")) {
+      const row = document.getElementById(target.getAttribute("data-row-toggle") || "");
+      if (row) {
+        row.hidden = !row.hidden;
+        target.setAttribute("aria-expanded", row.hidden ? "false" : "true");
       }
       return;
     }

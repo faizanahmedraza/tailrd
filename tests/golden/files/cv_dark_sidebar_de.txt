@@ -2,8 +2,8 @@ Kontakt Lena Schneider
 lena.schneider@example.de
 +49 151 2345678 Profil
 Lindenstraße 12
-Softwareentwicklerin mit 5 Jahren Erfahrung in Backend-Entwicklung für
-80331 München Logistiksysteme.
+Softwareentwicklerin mit Erfahrung in Python, FastAPI, PostgreSQL und Docker,
+80331 München passend zu den Anforderungen dieser Stelle.
 https://github.com/lenaschnei
 Berufserfahrung
 der-example

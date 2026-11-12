@@ -10,6 +10,7 @@ from typing import Literal
 from pydantic import Field, ValidationError
 
 from tailrd.fsutil import write_atomic
+from tailrd.jd.dupes import jd_hash
 from tailrd.models.base import TailrdModel
 from tailrd.models.jd import JobDescription
 from tailrd.models.profile import AnswerRecord
@@ -65,14 +66,33 @@ class DraftStore:
 
     def list_open(self) -> list[DraftRecord]:
         """Drafts that have not produced documents yet, newest first."""
+        return [r for r in self.list_all() if not r.generated]
+
+    def list_all(self) -> list[DraftRecord]:
         if not self.directory.is_dir():
             return []
         records = (self.load(p.stem) for p in self.directory.glob("*.json"))
         return sorted(
-            (r for r in records if r is not None and not r.generated),
-            key=lambda r: r.updated_at,
-            reverse=True,
+            (r for r in records if r is not None), key=lambda r: r.updated_at, reverse=True
         )
+
+    def find_same(self, jd: JobDescription) -> DraftRecord | None:
+        """The draft for this very job: same text, same link, or same company and real job reference."""
+        text = jd_hash(jd.raw_text)
+        for r in self.list_all():
+            other = r.shown
+            if jd_hash(other.raw_text) == text:
+                return r
+            if jd.source_url and other.source_url == jd.source_url:
+                return r
+            if (
+                not jd.job_id_generated
+                and not other.job_id_generated
+                and jd.job_id.casefold() == other.job_id.casefold()
+                and jd.company.casefold() == other.company.casefold()
+            ):
+                return r
+        return None
 
     def delete(self, draft_id: str) -> None:
         path = self._path(draft_id)

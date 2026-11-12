@@ -75,11 +75,9 @@ def test_page_lists_filters_and_saves(client: TestClient, tmp_path: Path) -> Non
     saved = client.post(f"/tracker/{a.id}", data={"status": "interview", "notes": "Friday"})
     assert saved.status_code == 200 and "is now interview" in saved.text and "Friday" in saved.text
     only = client.get("/tracker", params={"status": "interview"}).text
-    assert "Acme" in only and "Beta" not in only
-    assert (
-        "No applications with this status"
-        in client.get("/tracker", params={"status": "offer"}).text
-    )
+    table = only.split("</thead>")[1].split("</table>")[0]
+    assert only.count('class="app-row"') == 1 and "Acme" in table and "Beta" not in table
+    assert "No applications match" in client.get("/tracker", params={"status": "offer"}).text
     assert client.post(f"/tracker/{a.id}", data={"status": "dancing"}).status_code == 400
     assert client.post("/tracker/99", data={"status": "offer"}).status_code == 400
     assert (

@@ -227,7 +227,7 @@ def _domain_gap(req: Requirement, text: str, required: bool) -> Gap | None:
 
 
 def _permit_gap(req: Requirement, profile: Profile, required: bool) -> Gap | None:
-    if (profile.extras.work_authorization or "").strip():
+    if (profile.extras.work_authorization or profile.extras.eu_work_permit or "").strip():
         return None
     return _gap(
         req, "missing", "permit:work_authorization",
@@ -241,7 +241,7 @@ def _metric_gaps(profile: Profile) -> list[Gap]:
     recent = sorted(profile.experience, key=lambda j: j.start.sort_key(), reverse=True)[:MAX_METRIC]
     gaps = []
     for job in recent:
-        if job.bullets and not any(re.search(r"\d", b.text) for b in job.bullets):
+        if job.bullets and not any(re.search(r"\d", b.full_text) for b in job.bullets):
             gaps.append(
                 _gap(None, "metric_missing", f"metric:{job.id}",
                      f"At {job.company} ({job.title}): can you give one number for your impact "

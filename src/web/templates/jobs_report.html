@@ -1,21 +1,14 @@
 {% extends "base.html" %}
+{% from "_stepper.html" import stepper %}
 {% block title %}Report - Tailrd{% endblock %}
 {% block content %}
-<ol class="stepper" aria-label="Application steps">
-  <li class="step-item done"><span class="step-num">&#10003;</span> <a href="/jobs/new">Job description</a></li>
-  <li class="step-sep" aria-hidden="true">&rarr;</li>
-  <li class="step-item done"><span class="step-num">&#10003;</span> <a href="/jobs/{{ sid }}">Review &amp; questions</a></li>
-  <li class="step-sep" aria-hidden="true">&rarr;</li>
-  <li class="step-item done"><span class="step-num">&#10003;</span> <a href="/jobs/{{ sid }}/options">Options &amp; privacy</a></li>
-  <li class="step-sep" aria-hidden="true">&rarr;</li>
-  <li class="step-item active" aria-current="step"><span class="step-num">4</span> Fit report &amp; PDFs</li>
-</ol>
+{{ stepper(4, sid, 4) }}
 
 <h1>{{ jd.role_title }} at {{ jd.company }}</h1>
 
 {% if run.application %}
 <p class="muted">
-  Saved to your <a href="/tracker">application list</a> as #{{ run.application.id }} (draft).
+  {% if run.application_updated %}This job is already in your <a href="/tracker">application list</a> as #{{ run.application.id }} ({{ run.application.status }}). Its files were updated; no second entry was added.{% else %}Saved to your <a href="/tracker">application list</a> as #{{ run.application.id }} (draft).{% endif %}
 </p>
 {% endif %}
 {% if run.warnings %}
@@ -154,9 +147,9 @@
 </div>
 
 {% for lang, a in analyses %}
-<div class="two-col" style="margin-top:16px">
-  <div class="card" style="margin:0">
-    <h3>Next steps{% if analyses | length > 1 %} ({{ lang }}){% endif %}</h3>
+<div class="full-width-stack" style="margin-top:16px">
+  <section class="card" aria-labelledby="steps-{{ loop.index }}">
+    <h3 id="steps-{{ loop.index }}" style="margin-top:0">Next steps{% if analyses | length > 1 %} ({{ lang }}){% endif %}</h3>
     <ul class="checklist">
       {% for s in a.next_steps %}
       <li>
@@ -165,16 +158,16 @@
       </li>
       {% endfor %}
     </ul>
-  </div>
+  </section>
 
-  <div class="card" style="margin:0">
-    <h3>Interview preparation{% if analyses | length > 1 %} ({{ lang }}){% endif %}</h3>
+  <section class="card" aria-labelledby="prep-{{ loop.index }}">
+    <h3 id="prep-{{ loop.index }}" style="margin-top:0">Interview preparation{% if analyses | length > 1 %} ({{ lang }}){% endif %}</h3>
     <details open><summary>Technical topics</summary><ul>{% for t in a.prep.technical_topics %}<li>{{ t }}</li>{% endfor %}</ul></details>
     <details><summary>Likely behavioral questions (STAR)</summary><ul>{% for h in a.prep.behavioral %}<li>{{ h.question }}<br><span class="muted">{{ h.hint }}</span></li>{% endfor %}</ul></details>
     <details><summary>Company research</summary><ul>{% for t in a.prep.company_research %}<li>{{ t }}</li>{% endfor %}</ul></details>
     <details><summary>Questions to ask</summary><ul>{% for t in a.prep.questions_to_ask %}<li>{{ t }}</li>{% endfor %}</ul></details>
     <details><summary>Gaps to address honestly</summary><ul>{% for t in a.prep.gaps_to_address %}<li>{{ t }}</li>{% else %}<li class="muted">No gaps found.</li>{% endfor %}</ul></details>
-  </div>
+  </section>
 </div>
 {% endfor %}
 

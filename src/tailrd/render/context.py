@@ -91,6 +91,7 @@ def cv_context(
     assets: Assets,
     *,
     font_pt: float | None = None,
+    line_spacing: float | None = None,
 ) -> dict[str, Any]:
     _check_language(layout, cv.language)
     allowed = set(layout.manifest.personal_fields_allowed)
@@ -114,7 +115,7 @@ def cv_context(
         "full_name": profile.contact.full_name,
         "font_pt": font_pt or layout.manifest.font.size_pt,
         "font_family": options.font_family,
-        "line_spacing": options.line_spacing,
+        "line_spacing": line_spacing or options.line_spacing,
     }
 
 
@@ -127,6 +128,7 @@ def letter_context(
     assets: Assets,
     *,
     font_pt: float | None = None,
+    line_spacing: float | None = None,
 ) -> dict[str, Any]:
     _check_language(layout, letter.language)
     lang = letter.language
@@ -151,5 +153,5 @@ def letter_context(
         "full_name": profile.contact.full_name,
         "font_pt": font_pt or layout.manifest.font.size_pt,
         "font_family": options.font_family,
-        "line_spacing": options.line_spacing,
+        "line_spacing": line_spacing or options.line_spacing,
     }

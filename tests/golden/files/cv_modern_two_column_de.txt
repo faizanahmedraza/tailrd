@@ -1,8 +1,8 @@
 Lena Schneider
 Profil
 Kontakt
-Softwareentwicklerin mit 5 Jahren Erfahrung in Backend-Entwicklung für
-lena.schneider@example.de Logistiksysteme.
+Softwareentwicklerin mit Erfahrung in Python, FastAPI, PostgreSQL und
+lena.schneider@example.de Docker, passend zu den Anforderungen dieser Stelle.
 +49 151 2345678
 Berufserfahrung
 Lindenstraße 12

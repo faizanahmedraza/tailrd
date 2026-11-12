@@ -11,6 +11,14 @@ from typing import Any
 from fastapi import APIRouter, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
+from tailrd.api.profile_forms import (
+    CardField,
+    card_kind,
+    display_values,
+    fields_for,
+    form_values,
+    parse_form,
+)
 from tailrd.api.profile_view import (
     ADD_SPECS,
     build_item,
@@ -34,7 +42,7 @@ from tailrd.models.profile import (
 )
 from tailrd.profile.assets import PHOTO_NAME, SIGNATURE_NAME
 from tailrd.profile.diff import Change
-from tailrd.profile.edit import add_item, delete_value, get_value, set_value
+from tailrd.profile.edit import add_item, delete_value, get_value, set_value, update_item
 from tailrd.profile.extract_text import normalize_text
 from tailrd.profile.ocr import ocr_available
 from tailrd.profile.registry import ProfileRegistry
@@ -331,6 +339,70 @@ async def review_decision(request: Request, pid: str) -> Response:
     set_flash(
         request,
         f"Profile saved ({len(changes)} changes). View or edit all your saved information below.",
+    )
+    return redirect("/profile")
+
+
+def _card_form(request: Request, path: str) -> tuple[Profile, Any, str, list[CardField]]:
+    """Profile, the item being edited, its card kind and its field specs."""
+    profile = profile_service(request).store.load()
+    if profile is None:
+        raise ProfileValidationError("There is no profile to edit yet.")
+    kind = card_kind(path)
+    item = _item_of(profile, path, kind)
+    layouts = [(m.id, m.name) for m in request.app.state.registry.list("cv")]
+    current = item if isinstance(item, dict) else None
+    return profile, item, kind, fields_for(kind, layouts=layouts, current=current)
+
+
+def _item_of(profile: Profile, path: str, kind: str) -> Any:
+    if kind == "summary":
+        return profile.summary
+    if kind == "contact":
+        return profile.contact.model_dump(mode="json")
+    if kind in ("extras", "personal", "preferences"):
+        return getattr(profile, kind).model_dump(mode="json")
+    return get_value(profile, path)
+
+
+def _card_title(kind: str, item: Any) -> str:
+    if isinstance(item, dict):
+        for key in ("title", "name", "language", "label", "institution"):
+            if item.get(key):
+                return str(item[key])
+    return {"contact": "contact details", "summary": "summary", "extras": "application details",
+            "personal": "personal details", "preferences": "preferences"}.get(kind, "item")  # fmt: skip
+
+
+@router.get("/profile/edit-card", response_class=HTMLResponse)
+async def edit_card_page(request: Request, path: str) -> Response:
+    try:
+        _profile, item, kind, fields = _card_form(request, path)
+    except TailrdError as exc:
+        return error_page(request, exc)
+    ctx = {"path": path, "title": _card_title(kind, item), "fields": fields,
+           "values": display_values(fields, item), "error": None}  # fmt: skip
+    return render_page(request, "edit_card.html", ctx)
+
+
+@router.post("/profile/edit-card")
+async def edit_card_submit(request: Request) -> Response:
+    form = {k: str(v) for k, v in (await request.form()).items()}
+    path = form.get("path", "")
+    try:
+        profile, item, kind, fields = _card_form(request, path)
+    except TailrdError as exc:
+        return error_page(request, exc)
+    try:
+        updated = update_item(profile, path, parse_form(fields, form))
+        changes = profile_service(request).commit(updated, confirm=True)
+    except TailrdError as exc:
+        ctx = {"path": path, "title": _card_title(kind, item), "fields": fields,
+               "values": form_values(fields, form), "error": exc.user_message}  # fmt: skip
+        return render_page(request, "edit_card.html", ctx, 422)
+    set_flash(
+        request,
+        f"Saved {_card_title(kind, _item_of(updated, path, kind))}." if changes else "No change.",
     )
     return redirect("/profile")
 

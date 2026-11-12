@@ -144,3 +144,42 @@ def test_overflow_is_allowed_and_keeps_the_normal_font(renderer) -> None:  # typ
         renderer_fn(renderer), cv, target_pages=1, font_pt=10, min_pt=9, allow_overflow=True
     )
     assert res.pages > 1 and res.font_pt == 10 and res.dropped == []
+
+
+def spaced_fn(r: ChromiumRenderer):  # type: ignore[no-untyped-def]
+    def render(cv: CvContent, font_pt: float, spacing: float | None = None) -> bytes:
+        ctx = cv_context(
+            LAYOUT, cv, PROFILE, OPTIONS, Assets(), font_pt=font_pt, line_spacing=spacing
+        )
+        return r.render(render_html(LAYOUT, ctx))
+
+    return render
+
+
+def test_a_small_spill_is_absorbed_by_tighter_spacing(renderer) -> None:  # type: ignore[no-untyped-def]
+    from tailrd.generate.fitter import SPILL_LINES
+    from tailrd.render.pdf import analyse_pdf
+
+    render = spaced_fn(renderer)
+    for jobs in range(2, 9):
+        for bullets in (1, 2, 3, 4):
+            cv = long_cv(jobs, bullets)
+            plain = fit_pages(render, cv, target_pages=1, font_pt=10, min_pt=9, allow_overflow=True)
+            if plain.pages == 2 and analyse_pdf(plain.pdf).last_page_lines <= SPILL_LINES:
+                fitted = fit_pages(
+                    render, cv, target_pages=1, font_pt=10, min_pt=9, allow_overflow=True,
+                    render_spaced=render, spacing=1.3,
+                )  # fmt: skip
+                assert fitted.pages == 1 and fitted.spacing is not None and fitted.spacing < 1.3
+                assert fitted.font_pt >= 9 and fitted.spacing >= 1.1
+                return
+    pytest.skip("no sample was a small spill on this machine's fonts")
+
+
+def test_spacing_is_left_alone_when_the_font_is_enough(renderer) -> None:  # type: ignore[no-untyped-def]
+    render = spaced_fn(renderer)
+    res = fit_pages(
+        render, long_cv(jobs=2, bullets=2), target_pages=1, font_pt=10, min_pt=9,
+        render_spaced=render, spacing=1.3,
+    )  # fmt: skip
+    assert res.pages == 1 and res.spacing is None

@@ -1,15 +1,8 @@
 {% extends "base.html" %}
+{% from "_stepper.html" import stepper %}
 {% block title %}Answers saved - Tailrd{% endblock %}
 {% block content %}
-<ol class="stepper" aria-label="Application steps">
-  <li class="step-item done"><span class="step-num">&#10003;</span> <a href="/jobs/new">Job description</a></li>
-  <li class="step-sep" aria-hidden="true">&rarr;</li>
-  <li class="step-item done"><span class="step-num">&#10003;</span> <a href="/jobs/{{ sid }}">Review &amp; questions</a></li>
-  <li class="step-sep" aria-hidden="true">&rarr;</li>
-  <li class="step-item active" aria-current="step"><span class="step-num">3</span> Options &amp; privacy</li>
-  <li class="step-sep" aria-hidden="true">&rarr;</li>
-  <li class="step-item"><span class="step-num">4</span> Fit report &amp; PDFs</li>
-</ol>
+{{ stepper(2, sid, reached) }}
 
 <h1>Answers saved</h1>
 <p class="notice" role="status">

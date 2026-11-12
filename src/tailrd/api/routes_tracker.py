@@ -42,22 +42,49 @@ def _app_files(output_dir: Path, app: Application) -> list[str]:
     return sorted(p.name for p in folder.iterdir() if p.is_file() and p.suffix in TRACKER_MEDIA)
 
 
+PER_PAGE_CHOICES = (10, 25, 50)
+
+
+def _matches(app: Application, needle: str) -> bool:
+    hay = " ".join(
+        (app.company, app.role, app.job_id, app.notes, app.status, str(app.id))
+    ).casefold()
+    return all(word in hay for word in needle.casefold().split())
+
+
 @router.get("/tracker", response_class=HTMLResponse)
-async def tracker_page(request: Request, status: str = "") -> Response:
+async def tracker_page(
+    request: Request, status: str = "", q: str = "", page: int = 1, per_page: int = 10
+) -> Response:
     chosen: Status | None = status if status in STATUSES else None  # type: ignore[assignment]
+    per_page = per_page if per_page in PER_PAGE_CHOICES else PER_PAGE_CHOICES[0]
     flash, request.app.state.flash = request.app.state.flash, None
     repo = _repo(request)
-    rows = repo.list_all(chosen)
     all_rows = repo.list_all()
+    needle = q.strip()[:100]
+    matching = [
+        a
+        for a in all_rows
+        if (chosen is None or a.status == chosen) and (not needle or _matches(a, needle))
+    ]
+    pages = max(1, -(-len(matching) // per_page))
+    page = min(max(page, 1), pages)
+    rows = matching[(page - 1) * per_page : page * per_page]
     out_dir = request.app.state.settings.output_dir
     files_by_id = {a.id: _app_files(out_dir, a) for a in rows if a.id is not None}
     counts = {s: sum(1 for a in all_rows if a.status == s) for s in STATUSES}
     ctx = {
         "rows": rows,
         "all_rows": all_rows,
+        "total": len(matching),
         "due": repo.due(date.today()),
         "statuses": STATUSES,
         "chosen": chosen or "",
+        "q": needle,
+        "page": page,
+        "pages": pages,
+        "per_page": per_page,
+        "per_page_choices": PER_PAGE_CHOICES,
         "flash": flash,
         "files_by_id": files_by_id,
         "counts": counts,
@@ -118,6 +145,7 @@ async def tracker_update(
     status: str = Form(...),
     notes: str = Form(""),
     follow_up: str = Form(""),
+    back: str = Form(""),
 ) -> Response:
     try:
         follow_up_on = date.fromisoformat(follow_up) if follow_up.strip() else None
@@ -145,4 +173,4 @@ async def tracker_update(
             request, ProfileValidationError("That application does not exist."), "/tracker"
         )
     set_flash(request, f"Saved: {updated.company}, {updated.role} is now {updated.status}.")
-    return redirect("/tracker")
+    return redirect(back if back.startswith("/tracker?") else "/tracker")

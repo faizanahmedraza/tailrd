@@ -34,6 +34,7 @@ log = get_logger("generate.cv")
 MAX_JD_CHARS = 8000
 MAX_RECENT_BULLETS = 4
 MAX_OLD_BULLETS = 2
+MAX_SKILLS = 14
 Order = Literal["chronological", "relevance"]
 
 
@@ -85,17 +86,46 @@ def _score(text: str, terms: list[str]) -> int:
     return sum(1 for t in terms if mentions(text, t))
 
 
-def heuristic_draft(profile: Profile, jd: JobDescription) -> CvDraft:
-    """No-AI draft: the candidate's own bullets, ordered by overlap with the job's keywords."""
+def _tailored_summary(
+    profile: Profile, terms: list[str], lang: Lang
+) -> tuple[str, list[str]] | None:
+    """A short summary built from real facts: the latest title plus the skills this job asks for."""
+    if not profile.experience or not terms:
+        return None
+    latest = max(profile.experience, key=lambda e: e.start.sort_key())
+    matched = [
+        (i, s.name) for i, s in enumerate(profile.skills, start=1) if _score(s.name, terms) > 0
+    ][:4]
+    if len(matched) < 2:
+        return None
+    names = [n for _, n in matched]
+    listed = f"{', '.join(names[:-1])} {'und' if lang == 'de' else 'and'} {names[-1]}"
+    text = (
+        f"{latest.title} mit Erfahrung in {listed}, passend zu den Anforderungen dieser Stelle."
+        if lang == "de"
+        else f"{latest.title} with experience in {listed}, matching what this role asks for."
+    )
+    return text, [latest.id, *(f"skill-{i}" for i, _ in matched)]
+
+
+def heuristic_draft(
+    profile: Profile, jd: JobDescription, lang: Lang = "en", *, strict: bool = False
+) -> CvDraft:
+    """No-AI draft: the candidate's own bullets, ordered by overlap with the job's keywords.
+
+    With `strict` it is a plain copy of the profile: own summary, every bullet, project and skill
+    in the stored order.
+    """
     terms = _jd_terms(jd)
     experience: list[DraftEntry] = []
     for e in profile.experience:
         scored = [
-            (_score(f"{b.text} {' '.join(e.technologies)}", terms), i, b.text)
+            (_score(f"{b.text} {' '.join(e.technologies)}", terms), i, b.full_text)
             for i, b in enumerate(e.bullets)
         ]
-        scored.sort(key=lambda t: (-t[0], t[1]))
         best = max((s for s, _, _ in scored), default=0)
+        if not strict:
+            scored.sort(key=lambda t: (-t[0], t[1]))
         experience.append(
             DraftEntry(
                 id=e.id,
@@ -106,7 +136,7 @@ def heuristic_draft(profile: Profile, jd: JobDescription) -> CvDraft:
             )
         )
     names = [s.name for s in profile.skills]
-    skills = sorted(names, key=lambda n: -_score(n, terms)) if terms else names
+    skills = names if strict or not terms else sorted(names, key=lambda n: -_score(n, terms))
     projects = [
         DraftEntry(
             id=p.id,
@@ -117,13 +147,19 @@ def heuristic_draft(profile: Profile, jd: JobDescription) -> CvDraft:
         )
         for p in profile.projects
     ]
-    projects.sort(key=lambda p: -p.relevance)
+    if not strict:
+        projects.sort(key=lambda p: -p.relevance)
+    tailored = None if strict else _tailored_summary(profile, terms, lang)
+    summary, summary_sources = tailored or (
+        profile.summary,
+        ["summary"] if profile.summary else [],
+    )
     return CvDraft(
-        summary=profile.summary,
-        summary_sources=["summary"] if profile.summary else [],
+        summary=summary,
+        summary_sources=summary_sources,
         experience=experience,
         education=[DraftEntry(id=d.id, relevance=0.5) for d in profile.education],
-        projects=projects[:2],
+        projects=projects if strict else projects[:2],
         skills=skills,
         certifications=[c.id for c in profile.certifications],
     )
@@ -135,7 +171,7 @@ def page_target(profile: Profile, jd: JobDescription, today: date) -> Literal[1,
 
 
 def _experience_items(
-    profile: Profile, draft: CvDraft, ledger: Ledger, order: Order
+    profile: Profile, draft: CvDraft, ledger: Ledger, order: Order, *, strict: bool = False
 ) -> list[CvItem]:
     by_id = {d.id: d for d in draft.experience}
     texts = {e.id: e.text for e in ledger.entries}
@@ -143,7 +179,7 @@ def _experience_items(
     items: list[tuple[Experience, CvItem]] = []
     for rank, e in enumerate(ranked):
         entry = by_id.get(e.id)
-        limit = MAX_RECENT_BULLETS if rank < 2 else MAX_OLD_BULLETS
+        limit = len(e.bullets) if strict else MAX_RECENT_BULLETS if rank < 2 else MAX_OLD_BULLETS
         bullets = [b for b in (entry.bullets if entry else []) if b.text.strip()][:limit]
         if not bullets:  # model skipped this job: fall back to the candidate's own wording
             bullets = [
@@ -182,11 +218,14 @@ def assemble_cv(
     order: Order = "chronological",
     include_interests: bool = False,
     today: date | None = None,
+    strict: bool = False,
 ) -> CvContent:
     """Build the document. Structural facts come from the profile; only wording comes from the draft."""
     today = today or date.today()
     sections: list[CvSection] = [
-        CvSection(key="experience", items=_experience_items(profile, draft, ledger, order))
+        CvSection(
+            key="experience", items=_experience_items(profile, draft, ledger, order, strict=strict)
+        )
     ]
 
     education = {d.id: d for d in draft.education}
@@ -230,7 +269,8 @@ def assemble_cv(
                 relevance=entry.relevance,
             )
         )
-    proj_items.sort(key=lambda i: -i.relevance)
+    if not strict:
+        proj_items.sort(key=lambda i: -i.relevance)
     sections.append(CvSection(key="projects", items=proj_items))
 
     known = {s.name.casefold(): s.name for s in profile.skills}
@@ -239,6 +279,7 @@ def assemble_cv(
     chosen = list(dict.fromkeys(known[s.casefold()] for s in draft.skills if s.casefold() in known))
     if not chosen:
         chosen = [s.name for s in profile.skills]
+    chosen = chosen if strict else chosen[:MAX_SKILLS]
     category_of = {s.name.casefold(): s.category for s in profile.skills}
     groups: dict[str, list[str]] = {}
     for name in chosen:
@@ -358,8 +399,14 @@ def write_cv(
     on_unresolved: Literal["raise", "fallback"] = "fallback",
     today: date | None = None,
     on_progress: Callable[[str], None] | None = None,
+    strict: bool = False,
 ) -> CvResult:
-    """Draft, assemble, verify, repair. Unsupported lines never reach the finished CV."""
+    """Draft, assemble, verify, repair. Unsupported lines never reach the finished CV.
+
+    With `strict` the CV is a plain copy of the profile and no model is asked.
+    """
+    if strict:
+        llm = None
     ledger = build_ledger(profile, answers)
     warnings: list[str] = []
     source: Literal["llm", "rules"] = "rules"
@@ -380,10 +427,12 @@ def write_cv(
             on_progress("Writing CV")
         draft = attempt(None)
         source = "llm" if draft else "rules"
+    elif strict:
+        warnings.append("The CV is a copy of your profile (CV content setting).")
     else:
         warnings.append("No AI model used: the CV uses your own wording, ordered by relevance.")
     if draft is None:
-        draft = heuristic_draft(profile, jd)
+        draft = heuristic_draft(profile, jd, lang, strict=strict)
 
     def build(d: CvDraft) -> tuple[CvContent, list[Issue]]:
         cv = assemble_cv(
@@ -395,6 +444,7 @@ def write_cv(
             order=order,
             include_interests=include_interests,
             today=today,
+            strict=strict,
         )
         return cv, verify_cv(cv, ledger)
 

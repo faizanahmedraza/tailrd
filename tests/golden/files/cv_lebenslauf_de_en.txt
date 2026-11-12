@@ -6,8 +6,7 @@ Email: alex.morgan@example.com
 LinkedIn: https://linkedin.com/in/alexmorgan-example
 GitHub: https://github.com/alexmorgan-example
 Summary
-Data analyst with 4 years of experience in retail analytics. Builds reporting pipelines and dashboards for non-technical
-teams.
+Data Analyst with experience in Python, SQL, pandas and Power BI, matching what this role asks for.
 Personal details
 Date of birth 31 January 1990
 Nationality deutsch

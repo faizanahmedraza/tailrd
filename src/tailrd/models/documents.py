@@ -29,8 +29,10 @@ class ApplicationOptions(TailrdModel):
     include_generated_ref: bool = False
     export_docx: bool = True
     cv_one_page: bool = False  # False: the CV may run to as many pages as it needs
+    cv_mode: Literal["tailored", "strict"] = "tailored"  # strict: plain copy of the profile
     font_family: str = "Source Sans 3"
     line_spacing: float = 1.3
+    font_size_pt: float | None = None  # None: the layout's own size
 
 
 class CvItem(TailrdModel):

@@ -143,3 +143,20 @@ class TrackerRepo:
                 (company, role),
             )
             return [_row(r) for r in rows]
+
+    def find_existing(
+        self, company: str, job_id: str, jd_hash: str, *, job_id_is_real: bool
+    ) -> Application | None:
+        """The application for this very job: same text, or same company and a real job reference."""
+        same_text = self.find_by_hash(jd_hash)
+        if same_text:
+            return same_text[0]
+        if not job_id_is_real:
+            return None
+        with connect(self.db_path) as conn:
+            row = conn.execute(
+                "SELECT * FROM applications WHERE lower(company) = lower(?) AND lower(job_id) = lower(?)"
+                " ORDER BY id DESC",
+                (company, job_id),
+            ).fetchone()
+        return _row(row) if row else None

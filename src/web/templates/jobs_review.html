@@ -1,6 +1,9 @@
 {% extends "base.html" %}
+{% from "_stepper.html" import stepper %}
 {% block title %}Job - Tailrd{% endblock %}
 {% block content %}
+{{ stepper(2, sid, reached | default(2)) }}
+{% if resumed is defined and resumed %}<p class="notice" role="status" data-toast="info">You already had this job as a draft, so Tailrd continued it instead of making a second one.</p>{% endif %}
 <h1>{{ jd.role_title or "Job" }}{% if jd.company %} at {{ jd.company }}{% endif %}</h1>
 <p class="muted">Read with {% if source == "llm" %}the AI model{% else %}simple rules{% endif %}. Please check the details below.</p>
 
@@ -57,34 +60,41 @@
   <h2 id="q-title">{{ gaps | length }} questions</h2>
   <p>Tailrd never invents facts. Answer what is true, or skip. A skipped question is remembered as a gap and not asked again.</p>
   {% if ai_ready is defined and ai_ready %}
-  <form method="post" action="/jobs/{{ sid }}/suggest" class="card" data-busy="Asking the AI model for suggestions...">
-    <p style="margin-top:0"><strong>Optional:</strong> let the AI model suggest an answer for each question. It only uses facts already in your profile and leaves a question without a suggestion when your profile has nothing about it. You decide whether each suggestion is true.</p>
+  <div class="card">
+    <p style="margin-top:0"><strong>Optional:</strong> let the AI model suggest answer options for each question. It only uses facts already in your profile and offers nothing when your profile has nothing about it. For every question you can pick an option or write your own answer. You decide what is true.</p>
     <p class="hint">{% if is_local %}Runs on this computer.{% else %}Sends your work history, education and skills (never your name or contact details) and these questions to {{ provider }}.{% endif %}</p>
-    <div class="actions"><button type="submit" class="sm">{{ "Suggest again" if suggested else "Suggest answers with AI" }}</button></div>
-  </form>
+    <div class="actions"><button type="button" class="sm" data-suggest-url="/jobs/{{ sid }}/suggest">{{ "Suggest options again" if suggested else "Suggest options with AI" }}</button></div>
+  </div>
   {% endif %}
-  <form method="post" action="/jobs/{{ sid }}/answers">
+  <form method="post" action="/jobs/{{ sid }}/answers" id="answers-form">
     {% for g in gaps %}
     {% set i = loop.index0 %}
-    <fieldset class="card">
-      <legend><strong>{{ loop.index }}.</strong> {{ g.question.text }}{% if not g.required %} <span class="muted">(nice to have)</span>{% endif %}</legend>
+    {% set opts = (suggestions.get(g.question.key) if suggested is defined and suggested else none) or [] %}
+    <details class="card question" data-question-key="{{ g.question.key }}">
+      <summary>
+        <strong>{{ loop.index }}.</strong> {{ g.question.text }}{% if not g.required %} <span class="muted">(nice to have)</span>{% endif %}
+        <span class="badge badge-muted" data-status hidden></span>
+      </summary>
+      <fieldset class="ai-options" data-options{% if not opts %} hidden{% endif %}>
+        <legend>Suggested by the AI from your profile. Pick one, or write your own below.</legend>
+        {% for o in opts %}
+        <label class="option"><input type="radio" name="opt_{{ i }}" value="{{ o }}" data-option> <span>{{ o }}</span></label>
+        {% endfor %}
+      </fieldset>
+      <p class="hint" data-no-options{% if not (suggested is defined and suggested and not opts) %} hidden{% endif %}>No options: your profile does not say anything about this. Write your own answer.</p>
       <label for="a-{{ i }}">Your answer</label>
-      <input id="a-{{ i }}" name="answer_{{ i }}" type="{{ 'number' if g.question.kind == 'number' else 'text' }}" autocomplete="off">
-      {% if suggested is defined and suggested %}
-      {% set tip = suggestions.get(g.question.key) %}
-      {% if tip %}
-      <p class="hint"><strong>AI suggestion</strong> from your profile. Check that it is true before using it: <q id="sug-{{ i }}">{{ tip }}</q>
-        <button type="button" class="sm" data-use-suggestion="a-{{ i }}" data-suggestion-source="sug-{{ i }}">Use this</button></p>
+      {% if g.question.kind == 'number' %}
+      <input id="a-{{ i }}" name="answer_{{ i }}" type="number" step="any" inputmode="decimal" autocomplete="off" data-answer>
       {% else %}
-      <p class="hint">No suggestion: your profile does not say anything about this.</p>
+      <textarea id="a-{{ i }}" name="answer_{{ i }}" class="answer-box" rows="3" autocomplete="off" data-answer></textarea>
       {% endif %}
-      {% endif %}
+      <p class="hint" data-ai-note hidden>You picked an AI option. Check that it is true before saving.</p>
       <p class="hint">
         <label class="inline" style="font-weight:400"><input type="checkbox" name="skip_{{ i }}" value="1"> Skip this question</label>
         &nbsp;
         <label class="inline" style="font-weight:400"><input type="checkbox" name="save_{{ i }}" value="1"> Remember this answer for future jobs</label>
       </p>
-    </fieldset>
+    </details>
     {% endfor %}
     <div class="actions"><button type="submit" class="primary">Save answers</button></div>
   </form>

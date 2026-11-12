@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.5.0 (2026-11-12)
+
+- CV content: a new setting (and per-application choice, `tailrd apply --cv-mode`) picks "Tailored to the job" (fresh summary, reworded relevant bullets, trimmed skills) or "Strict copy of my profile" (your own summary, every bullet and skill as saved, no AI model for the CV).
+- Pages: when only the last lines, the date or the signature would land alone on a new page, Tailrd tightens font size and line spacing a little (each in small turns) to keep them on the previous page. Applies to the cover letter, one-page CVs and CVs that would spill by a few lines.
+- Review & questions: every question is collapsed by default with a status badge (Answered, Skipped, AI suggestion); text answers use a text area, number questions a number field. When an AI model is available, "Suggest options with AI" adds up to three profile-backed answer options to each question (a message tells you how many); pick one or write your own. Options are dropped when they cannot be traced to your facts.
+- Profile: one pencil and one bin icon per card (experience, education, project, skill, ...) instead of an Edit link per field. The pencil opens a form for the whole card. Cards now also show project links, notes, years of use, technologies and achievements with the numbers you added.
+- Profile: new "EU work permit" and "Relocation" fields, with dropdowns for these, notice period, skill level, language level, marital status, preferred language and preferred CV layout. A stored value outside the list stays selectable.
+- Jobs: reading the same job again (same text, link, or company and reference) continues its draft instead of making a second one. The four steps are links back to every level the job reached, including the one you left.
+- Applications: the same job (same text, or same company and a real job reference) is one entry whatever its status; a new run updates its files. The table has search, a status dropdown, a page size choice and pagination, scrolls vertically with a sticky header, and shows each row collapsed (open it to edit status, reminder, note and files).
+- Report: next steps and interview preparation use the full width. Next steps are only what the job needs (apply, requirements to check, honest answers on missing must-haves, a final read of the documents).
+- CV: without an AI model the summary is built from your latest title and the skills the job asks for, and unrelated skills are trimmed (at most 14). The AI prompt now asks for a fresh summary, reworded relevant bullets and relevant skills first instead of a copy of the profile. Numbers you add to an achievement are part of the facts the CV may use.
+- Font size: choose it in Settings or per application (layout default, 9 to 12 pt). A one-page CV can still shrink to fit.
+
 ## 0.4.0 (2026-11-11)
 
 - Review & questions: when an AI model is available, an optional "Suggest answers with AI" button proposes an answer per question. Suggestions use only facts already in your profile, are dropped when they cannot be traced to those facts, and are never saved until you use and submit them.

@@ -1,4 +1,4 @@
-"""Next-steps checklist."""
+"""Next-steps checklist: only what this job actually needs."""
 
 from __future__ import annotations
 
@@ -8,6 +8,8 @@ from tailrd.models.analysis import NextStep
 from tailrd.models.jd import JobDescription
 from tailrd.scoring import constants as c
 from tailrd.scoring.ats import AtsDetail
+
+MAX_STEPS = 6
 
 
 def next_steps(
@@ -20,49 +22,18 @@ def next_steps(
             due=today + timedelta(days=c.APPLY_WITHIN_DAYS),
         )
     ]
-    if jd.contact_person:
-        steps.append(
-            NextStep(
-                text=f"Send a short note to {jd.contact_person} after you apply (mention reference {jd.job_id})."
-            )
-        )
-    else:
-        steps.append(
-            NextStep(
-                text="Find the recruiter or hiring manager for this role on LinkedIn and send a short note after you apply."
-            )
-        )
-    shown = ", ".join(r.matched[:4])
-    steps.append(
-        NextStep(
-            text="Update your LinkedIn headline and skills so they match the job"
-            + (f": {shown}." if shown else ".")
-        )
-    )
+    steps += [
+        NextStep(text=f"Check this requirement before you apply: {b.rstrip('.')}.")
+        for b in blockers[:2]
+    ]
     missing_must = [t.label for t in detail.terms if t.weight == 2 and t.label in r.missing]
-    if missing_must:
-        steps.append(
-            NextStep(
-                text=f"Prepare a small piece of work that shows {missing_must[0]}, for example a short project or write-up."
-            )
-        )
-    elif jd.responsibilities:
-        steps.append(
-            NextStep(
-                text=f"Pick one project from your history that shows: {jd.responsibilities[0].rstrip('.')}."
-            )
-        )
-    else:
-        steps.append(
-            NextStep(
-                text="Pick one project from your history that best matches the job and keep a short write-up ready."
-            )
-        )
-    steps.append(
+    steps += [
         NextStep(
-            text="Read the CV and the letter once, out loud. Change anything that does not sound like you."
+            text=f"Prepare an honest answer on {label}: name what comes closest in your own work."
         )
+        for label in missing_must[:2]
+    ]
+    steps.append(
+        NextStep(text="Read the CV and the letter once and fix anything that is not true.")
     )
-    if blockers:
-        steps.append(NextStep(text=f"Check this requirement before you apply: {blockers[0]}."))
-    return steps[:6]
+    return steps[:MAX_STEPS]

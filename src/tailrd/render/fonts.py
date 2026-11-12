@@ -36,6 +36,17 @@ LINE_SPACING_CHOICES: list[tuple[float, str]] = [
     (1.5, "1.50 — Relaxed (generous executive spacing)"),
 ]
 
+FONT_SIZE_CHOICES: list[tuple[float, str]] = [
+    (0.0, "Layout default (recommended)"),
+    (9.0, "9 pt — Small (fits the most)"),
+    (9.5, "9.5 pt"),
+    (10.0, "10 pt — Compact"),
+    (10.5, "10.5 pt"),
+    (11.0, "11 pt — Comfortable"),
+    (11.5, "11.5 pt"),
+    (12.0, "12 pt — Large (easy to read)"),
+]
+
 _DOC_FONTS: dict[str, list[tuple[int, str, str]]] = {
     "Source Sans 3": [
         (400, "normal", "SourceSans3-Regular.ttf"),

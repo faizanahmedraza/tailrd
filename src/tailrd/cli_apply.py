@@ -182,6 +182,9 @@ def apply(
     one_page: bool = typer.Option(
         False, "--one-page", help="Keep the CV on one page, or stop with an error."
     ),
+    cv_mode: str | None = typer.Option(
+        None, "--cv-mode", help="tailored (rewritten for the job) or strict (copy of the profile)."
+    ),
     attach: list[str] = typer.Option([], "--attach", help="Attachment to list (repeatable)."),
     start_date: str | None = typer.Option(None, "--start-date", help="Earliest start date."),
     show_payload: bool = typer.Option(
@@ -198,6 +201,9 @@ def apply(
     if profile is None:
         raise ProfileValidationError("No profile yet. Run: tailrd profile import <file>")
     chosen_date = _parse_date(on_date)
+    chosen_mode = cv_mode or settings.cv_mode
+    if chosen_mode not in ("tailored", "strict"):
+        raise ProfileValidationError("--cv-mode must be tailored or strict.")
     named_personal = _parse_personal(personal)
 
     jd, llm = read_job(settings, file, url, paste, no_ai)
@@ -215,6 +221,7 @@ def apply(
             language=choice, layout=layout, letter_layout=letter_layout, photo=photo, signature=signature, place=place,
             on_date=chosen_date, personal=personal_fields, interests=interests, docx=docx,
             cv_one_page=one_page,
+            cv_mode=chosen_mode,  # type: ignore[arg-type]
             attachments=attach, start_date=start_date,
         )  # fmt: skip
 

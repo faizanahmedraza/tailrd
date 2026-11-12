@@ -119,3 +119,13 @@ def test_link_folder_is_saved_and_shown(client: TestClient, tmp_path: Path) -> N
     assert (
         client.post("/settings", data={"provider": "ollama", "link_dir": "a$b"}).status_code == 400
     )
+
+
+def test_cv_content_mode_is_a_setting(client: TestClient, tmp_path: Path) -> None:
+    assert 'name="cv_mode" value="tailored" checked' in client.get("/settings").text
+    done = client.post("/settings", data={"provider": "ollama", "cv_mode": "strict"})
+    assert done.status_code == 200
+    assert "TAILRD_CV_MODE=strict" in (tmp_path / ".env").read_text(encoding="utf-8")
+    assert 'name="cv_mode" value="strict" checked' in client.get("/settings").text
+    client.post("/settings", data={"provider": "ollama", "cv_mode": "nonsense"})
+    assert "TAILRD_CV_MODE=tailored" in (tmp_path / ".env").read_text(encoding="utf-8")

@@ -30,9 +30,9 @@ def find_blockers(profile: Profile, jd: JobDescription, answers: dict[str, str])
     out: list[str] = []
     for req in jd.must_have:
         if req.kind == "permit":
-            has = (profile.extras.work_authorization or "").strip() or any(
-                k.startswith("permit:") for k in answers
-            )
+            has = (
+                profile.extras.work_authorization or profile.extras.eu_work_permit or ""
+            ).strip() or any(k.startswith("permit:") for k in answers)
             if not has:
                 out.append(f"Work authorization: {req.text}")
         elif req.kind == "language" and req.level:

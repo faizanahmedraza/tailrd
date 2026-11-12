@@ -57,9 +57,9 @@ Web interface:
 ```
 
 1. **Profile**: import your CV (PDF, DOCX or text) or paste it, review what was read, then fix or add anything. Upload a photo and a signature (JPEG or PNG, optional) on the same page. Keep several profiles (for example one per kind of job) and switch between them under "Manage profiles"; the selected profile is used for every application. When you import again, Tailrd asks whether to update the current profile or save the import as a new one.
-2. **New job**: paste the job text or a link. Tailrd shows what the job asks for and asks short questions about gaps. Skip any question you cannot answer truthfully. If an AI model is available, "Suggest answers with AI" offers a draft answer per question, built only from facts already in your profile; you check it and press "Use this" or write your own. The job is saved as a **draft** at once: leave to edit your profile or settings, and resume it from the Home or New job page later (even after a restart).
+2. **New job**: paste the job text or a link. Tailrd shows what the job asks for and asks short questions about gaps. Skip any question you cannot answer truthfully. If an AI model is available, "Suggest options with AI" adds up to three answer options per question, built only from facts already in your profile; pick one or write your own (questions are collapsed, open one to answer). The job is saved as a **draft** at once: leave to edit your profile or settings, and resume it from the Home or New job page later (even after a restart). Reading the same job again continues its draft, and the four steps at the top link back to every level you reached.
 3. **Options**: language (same as the job, German, English or both), CV layout, photo and signature, place and date, optional personal details, "Keep the CV on one page", and a preview of exactly what is sent to the model. Without the one-page choice the CV can run as long as it needs; with it, Tailrd shrinks the type and drops the least relevant items, and stops with a message if it still does not fit, so you can shorten your profile. The cover letter always tries one page and uses a second only when it must. Editable Word files are created by default.
-4. **Report**: the PDFs, the fit analysis and a next-steps list. Every run adds a draft entry to **Applications**.
+4. **Report**: the PDFs, the fit analysis, a short next-steps list and interview preparation. Every job is one entry in **Applications** (search, filter by status, pages; rows open to edit status, reminder and note); generating the same job again updates that entry instead of adding one.
 
 Command line:
 
@@ -78,6 +78,7 @@ tailrd tracker export --out applications.csv
 tailrd tracker diff 3 5 --lang en             # what changed between two CVs
 tailrd apply samples\jd_en.txt --no-docx      # PDFs only (Word files are on by default)
 tailrd apply samples\jd_en.txt --one-page     # keep the CV on one page or stop with an error
+tailrd apply samples\jd_en.txt --cv-mode strict  # copy of the profile, no AI for the CV
 tailrd profile import scan.pdf --ocr          # scanned CV, read locally with Tesseract
 ```
 

@@ -129,10 +129,10 @@ def test_no_llm_uses_candidates_own_wording_ordered_by_relevance() -> None:
     first = exp_bullets(r.cv)[0]
     assert first[-1].startswith("Combined 3 source systems")  # least relevant last
     assert set(first) == {b.text for b in EN_PROFILE.experience[0].bullets}
-    assert r.cv.summary == EN_PROFILE.summary
+    assert r.cv.summary != EN_PROFILE.summary  # rewritten for this job from real facts
+    assert r.cv.summary and "with experience in" in r.cv.summary and not r.replaced
+    assert EN_PROFILE.experience[0].title in r.cv.summary
 
-
-def test_llm_outage_falls_back_with_a_warning() -> None:
     def boom(_r: LlmRequest) -> str:
         raise LlmUnavailableError("The AI provider is down.")
 
@@ -168,3 +168,28 @@ def test_german_cv_labels_and_page_target() -> None:
 def test_heuristic_projects_and_skills_are_capped_and_ordered() -> None:
     d = heuristic_draft(EN_PROFILE, EN_JD)
     assert d.skills[0] in {"Python", "SQL", "pandas", "Power BI", "dbt"} and len(d.projects) <= 2
+
+
+def test_strict_mode_copies_the_profile_without_asking_a_model() -> None:
+    llm = FakeLlmClient(lambda _r: draft_json())
+    r = write_cv(EN_PROFILE, EN_JD, llm, "en", today=TODAY, strict=True)
+    assert llm.requests == [] and r.source == "rules"
+    assert any("copy of your profile" in w for w in r.warnings)
+    assert r.cv.summary == EN_PROFILE.summary and not r.replaced
+    # every bullet of every job, in the stored order
+    assert [b for items in exp_bullets(r.cv) for b in items][:3] == [
+        b.full_text for b in EN_PROFILE.experience[0].bullets
+    ][:3]
+    assert [len(items) for items in exp_bullets(r.cv)] == [
+        len(e.bullets) for e in EN_PROFILE.experience
+    ]
+    skills = next(s for s in r.cv.sections if s.key == "skills")
+    shown = [n.strip() for i in skills.items for n in i.text.split(",")]
+    assert len(shown) == len(EN_PROFILE.skills) and set(shown) == {
+        s.name for s in EN_PROFILE.skills
+    }
+
+
+def test_tailored_mode_is_the_default() -> None:
+    r = write_cv(EN_PROFILE, EN_JD, None, "en", today=TODAY)
+    assert not any("copy of your profile" in w for w in r.warnings)

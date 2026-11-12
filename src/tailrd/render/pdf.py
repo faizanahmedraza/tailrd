@@ -24,6 +24,7 @@ class PdfReport:
     text: str
     fonts: list[tuple[str, bool]] = field(default_factory=list)  # (name, embedded)
     image_sizes: list[tuple[float, float]] = field(default_factory=list)  # in mm
+    last_page_lines: int = 0  # text lines on the final page
 
     @property
     def images(self) -> int:
@@ -65,12 +66,14 @@ def analyse_pdf(data: bytes) -> PdfReport:
         fonts = _fonts(reader)
         with pdfplumber.open(io.BytesIO(data)) as doc:
             text = "\n".join(page.extract_text() or "" for page in doc.pages)
+            last = (doc.pages[-1].extract_text() or "") if doc.pages else ""
+            last_lines = len([ln for ln in last.splitlines() if ln.strip()])
             images = [
                 (float(img["width"]) / 72 * 25.4, float(img["height"]) / 72 * 25.4)
                 for page in doc.pages
                 for img in page.images
             ]
-            return PdfReport(len(doc.pages), text, fonts, images)
+            return PdfReport(len(doc.pages), text, fonts, images, last_lines)
     except (pypdf.errors.PyPdfError, PDFSyntaxError, ValueError, KeyError, OSError) as exc:
         raise RenderError("The generated PDF could not be checked.", detail=str(exc)) from exc
 

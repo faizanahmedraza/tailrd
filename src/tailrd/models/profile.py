@@ -36,6 +36,12 @@ class Bullet(TailrdModel):
     text: str
     metrics: list[str] = Field(default_factory=list)  # numbers the user supplied, verbatim
 
+    @property
+    def full_text(self) -> str:
+        """The bullet with the user's own numbers appended when the text does not hold them yet."""
+        extra = [m for m in self.metrics if m not in self.text]
+        return self.text + (f" ({'; '.join(extra)})" if extra else "")
+
 
 class Contact(TailrdModel):
     full_name: str = ""
@@ -97,6 +103,8 @@ class LanguageSkill(TailrdModel):
 
 class Extras(TailrdModel):
     work_authorization: str | None = None
+    eu_work_permit: str | None = None  # one of profile.choices.WORK_PERMIT, or the user's own words
+    relocation: str | None = None  # one of profile.choices.RELOCATION, or the user's own words
     location: str | None = None
     notice_period: str | None = None
     salary_expectation: str | None = None

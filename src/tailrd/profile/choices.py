@@ -1,0 +1,31 @@
+"""Fixed choices for profile fields, so users pick instead of guessing what to type."""
+
+from __future__ import annotations
+
+WORK_PERMIT = [
+    "EU, EEA or Swiss citizen (no permit needed)",
+    "EU Blue Card",
+    "Permanent residence or settlement permit",
+    "Residence permit with permission to work",
+    "Residence permit, work permission still to be arranged",
+    "Visa or sponsorship needed",
+]
+RELOCATION = [
+    "Not open to relocation",
+    "Open to relocation within my country",
+    "Open to relocation within the EU",
+    "Open to relocation worldwide",
+    "Remote or hybrid only",
+]
+NOTICE_PERIOD = [
+    "Immediately available",
+    "2 weeks",
+    "1 month",
+    "2 months",
+    "3 months",
+    "6 months",
+]
+SKILL_LEVEL = ["Beginner", "Intermediate", "Advanced", "Expert"]
+LANGUAGE_LEVEL = ["A1", "A2", "B1", "B2", "C1", "C2", "native"]
+MARITAL_STATUS = ["Single", "Married", "Registered partnership", "Divorced", "Widowed"]
+LANGUAGE_PREFERENCE = [("de", "German"), ("en", "English"), ("both", "Both")]
