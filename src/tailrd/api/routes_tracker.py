@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import secrets
 from datetime import date
 from pathlib import Path
 from typing import get_args
@@ -12,6 +13,9 @@ from fastapi.responses import FileResponse, HTMLResponse, Response
 from tailrd.api.routes_profile import error_page, redirect, render_page, set_flash
 from tailrd.errors import OutputPathError, ProfileValidationError, TailrdError
 from tailrd.fsutil import ensure_inside
+from tailrd.jd.drafts import DraftRecord, DraftStore
+from tailrd.jd.dupes import jd_hash
+from tailrd.jd.extractor import extract_jd
 from tailrd.models.application import Application, Status
 from tailrd.tracker.compare import cv_lines, diff_lines
 from tailrd.tracker.export import to_csv
@@ -88,8 +92,48 @@ async def tracker_page(
         "flash": flash,
         "files_by_id": files_by_id,
         "counts": counts,
+        "drafts": DraftStore(request.app.state.settings.data_dir / "drafts").list_open(),
     }
     return render_page(request, "tracker.html", ctx)
+
+
+@router.post("/tracker/{app_id}/resume")
+def tracker_resume(request: Request, app_id: int) -> Response:
+    """Reopen the job of a draft application at the options step."""
+    app = _repo(request).get(app_id)
+    if app is None:
+        return error_page(
+            request, ProfileValidationError("That application does not exist."), "/tracker"
+        )
+    store = DraftStore(request.app.state.settings.data_dir / "drafts")
+    for record in store.list_all():
+        if jd_hash(record.shown.raw_text) == app.jd_hash:
+            return redirect(f"/jobs/{record.id}/options")
+    out_dir = request.app.state.settings.output_dir
+    try:
+        folder = ensure_inside(out_dir, Path(app.run_dir))
+        text = (folder / "jd.txt").read_text(encoding="utf-8")
+    except (OutputPathError, OSError):
+        return error_page(
+            request,
+            ProfileValidationError(
+                "The saved job text of this application is gone, so it cannot be reopened. "
+                "Start it again from New job."
+            ),
+            "/tracker",
+        )
+    result = extract_jd(text, None)
+    record = DraftRecord(
+        id=secrets.token_urlsafe(8),
+        source=result.source,
+        result_jd=result.jd,
+        jd=None if result.missing else result.jd,
+        missing=result.missing,
+        warnings=result.warnings,
+        step="options" if not result.missing else "review",
+    )
+    store.save(record)
+    return redirect(f"/jobs/{record.id}/options" if record.jd else f"/jobs/{record.id}")
 
 
 @router.get("/tracker/{app_id}/files/{filename}")

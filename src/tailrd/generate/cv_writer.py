@@ -28,13 +28,14 @@ from tailrd.models.base import TailrdModel
 from tailrd.models.documents import CvContent, CvItem, CvSection, Lang
 from tailrd.models.jd import JobDescription
 from tailrd.models.profile import Experience, PartialDate, Profile
-from tailrd.skills import find_skills, mentions
+from tailrd.skills import find_skills, mentions, similar_hit
 
 log = get_logger("generate.cv")
 MAX_JD_CHARS = 8000
 MAX_RECENT_BULLETS = 4
 MAX_OLD_BULLETS = 2
 MAX_SKILLS = 14
+MAX_PROJECTS = 3
 Order = Literal["chronological", "relevance"]
 
 
@@ -83,7 +84,7 @@ def _jd_terms(jd: JobDescription) -> list[str]:
 
 
 def _score(text: str, terms: list[str]) -> int:
-    return sum(1 for t in terms if mentions(text, t))
+    return sum(1 for t in terms if mentions(text, t) or similar_hit(t, text))
 
 
 def _tailored_summary(
@@ -159,7 +160,7 @@ def heuristic_draft(
         summary_sources=summary_sources,
         experience=experience,
         education=[DraftEntry(id=d.id, relevance=0.5) for d in profile.education],
-        projects=projects if strict else projects[:2],
+        projects=projects if strict else projects[:MAX_PROJECTS],
         skills=skills,
         certifications=[c.id for c in profile.certifications],
     )
@@ -219,6 +220,7 @@ def assemble_cv(
     include_interests: bool = False,
     today: date | None = None,
     strict: bool = False,
+    include_certifications: bool = True,
 ) -> CvContent:
     """Build the document. Structural facts come from the profile; only wording comes from the draft."""
     today = today or date.today()
@@ -271,6 +273,7 @@ def assemble_cv(
         )
     if not strict:
         proj_items.sort(key=lambda i: -i.relevance)
+        proj_items = proj_items[:MAX_PROJECTS]
     sections.append(CvSection(key="projects", items=proj_items))
 
     known = {s.name.casefold(): s.name for s in profile.skills}
@@ -294,7 +297,11 @@ def assemble_cv(
         )
     )
 
-    cert_ids = set(draft.certifications) or {c.id for c in profile.certifications}
+    cert_ids = (
+        (set(draft.certifications) or {c.id for c in profile.certifications})
+        if include_certifications
+        else set()
+    )
     sections.append(
         CvSection(
             key="certifications",
@@ -400,6 +407,7 @@ def write_cv(
     today: date | None = None,
     on_progress: Callable[[str], None] | None = None,
     strict: bool = False,
+    include_certifications: bool = True,
 ) -> CvResult:
     """Draft, assemble, verify, repair. Unsupported lines never reach the finished CV.
 
@@ -445,6 +453,7 @@ def write_cv(
             include_interests=include_interests,
             today=today,
             strict=strict,
+            include_certifications=include_certifications,
         )
         return cv, verify_cv(cv, ledger)
 

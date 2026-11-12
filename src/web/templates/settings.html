@@ -125,13 +125,13 @@
   </fieldset>
 
   <fieldset class="card" style="margin-top:16px">
-    <legend><strong>Link to your documents (optional, for WSL)</strong></legend>
+    <legend><strong>Copy of your output folder (optional, for WSL)</strong></legend>
     <p class="hint" style="margin-top:0">
       {% if is_wsl %}You are running in WSL.{% else %}Useful when Tailrd runs in WSL.{% endif %}
-      Pick a folder and Tailrd adds a symbolic link to every new application folder there, for example a folder on your Windows drive such as <code>/mnt/c/Users/you/Documents/Applications</code>. Leave it empty for no links. The files themselves stay in <code>{{ output_dir }}</code>.
+      Pick a folder and Tailrd copies the complete output folder there after every run, with the same structure: the upload-ready files and every application folder. Real files are copied, not links, so they open normally on Windows. Leave it empty for no copy. The originals stay in <code>{{ output_dir }}</code>.
     </p>
-    <label for="link_dir" style="margin-top:4px">Folder for the links</label>
-    <input id="link_dir" name="link_dir" type="text" value="{{ link_dir }}" maxlength="260" autocomplete="off" placeholder="{{ '/mnt/c/Users/you/Documents/Applications' if is_wsl else 'Leave empty for no links' }}">
+    <label for="link_dir" style="margin-top:4px">Folder for the copy</label>
+    <input id="link_dir" name="link_dir" type="text" value="{{ link_dir }}" maxlength="260" autocomplete="off" placeholder="{{ '/mnt/c/Users/you/Documents/Applications' if is_wsl else 'Leave empty for no copy' }}">
   </fieldset>
 
   <div class="actions">

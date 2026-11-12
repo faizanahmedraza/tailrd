@@ -14,7 +14,7 @@ from tailrd.api.routes_profile import error_page, profile_service, redirect, ren
 from tailrd.config import DEFAULT_EXTRACT_MODELS, DEFAULT_WRITE_MODELS, Provider, Settings
 from tailrd.errors import ConfigError, ProfileValidationError, TailrdError
 from tailrd.llm.ollama import list_models
-from tailrd.output.links import is_wsl
+from tailrd.output.mirror import is_wsl
 from tailrd.paths import FONTS_DIR
 from tailrd.profile.ocr import ocr_available
 from tailrd.render.fonts import DOC_FONT_CHOICES, FONT_SIZE_CHOICES, LINE_SPACING_CHOICES

@@ -42,7 +42,9 @@ class ReportInput:
 
 def build_analysis(inp: ReportInput) -> tuple[Analysis, AtsDetail]:
     detail = score_ats(
-        AtsInputs(inp.profile, inp.jd, inp.cv, inp.pdf, inp.manifest, inp.lang, inp.today)
+        AtsInputs(
+            inp.profile, inp.jd, inp.cv, inp.pdf, inp.manifest, inp.lang, inp.today, inp.answers
+        )
     )
     blockers = find_blockers(inp.profile, inp.jd, inp.answers)
     label, reasons = recommend(detail, blockers, inp.jd)
@@ -99,6 +101,8 @@ def render_markdown(inp: ReportInput, analysis: Analysis, detail: AtsDetail) -> 
         f"Matched keywords: {', '.join(a.ats.matched) or 'none'}",
         "",
         f"Missing keywords: {', '.join(a.ats.missing) or 'none'}",
+        "",
+        f"Covered by your profile (other wording or not on this CV): {', '.join(a.ats.covered) or 'none'}",
         "",
         "Findings:",
         *_bullets(detail.notes),

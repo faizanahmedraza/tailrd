@@ -15,6 +15,7 @@ body { font-size: {{ font_pt }}pt; }
 {% for s in cv.sections %}{% set _ = by_key.update({s.key: s}) %}{% endfor %}
 
 <header class="head">
+  {% if assets.photo %}<img class="photo" src="{{ assets.photo }}" alt="">{% endif %}
   <h1>{{ contact.name }}</h1>
   {% set parts = [] %}
   {% if contact.email %}{% set _ = parts.append(contact.email) %}{% endif %}
@@ -73,6 +74,13 @@ body { font-size: {{ font_pt }}pt; }
   <h2>{{ labels.interests }}</h2>
   <p class="center">{{ by_key["interests"].items[0].text }}</p>
 </section>
+{% endif %}
+{% if assets.signature %}
+<footer class="closing">
+  <div class="placedate">{{ place_date }}</div>
+  <img class="sig" src="{{ assets.signature }}" alt="">
+  <div class="signame">{{ full_name }}</div>
+</footer>
 {% endif %}
 </body>
 </html>

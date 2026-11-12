@@ -95,7 +95,7 @@ data/tailrd.db                                     application tracker
 data/drafts/                                       jobs you started but have not generated yet
 ```
 
-`data/` and `output/` are ignored by git. When running in WSL you can set a link folder under Settings (`TAILRD_LINK_DIR`, for example `/mnt/c/Users/you/Documents/Applications`); every application folder then also gets a symbolic link there.
+`data/` and `output/` are ignored by git. When running in WSL you can set a link folder under Settings (`TAILRD_LINK_DIR`, for example `/mnt/c/Users/you/Documents/Applications`); the whole output folder is then also copied there as real files after each run.
 
 ## Layouts
 

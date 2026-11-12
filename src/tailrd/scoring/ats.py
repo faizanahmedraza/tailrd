@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from typing import Literal
 
-from tailrd.gaps.detector import experience_years
+from tailrd.gaps.detector import experience_years, profile_text
 from tailrd.lang.dates import has_foreign_date_format
 from tailrd.lang.labels import labels
 from tailrd.lang.names import LANG_ALIASES
@@ -17,7 +17,7 @@ from tailrd.models.jd import JobDescription, Requirement
 from tailrd.models.profile import Profile
 from tailrd.render.manifest import Manifest
 from tailrd.render.pdf import PdfReport
-from tailrd.skills import canonical_skill, find_skills, mentions
+from tailrd.skills import canonical_skill, find_skills, mentions, similar_hit
 from tailrd.textutil import norm
 
 W_KEYWORDS, W_STRUCTURE, W_FORMAT, W_FIT = 45, 20, 15, 20
@@ -85,6 +85,7 @@ class AtsInputs:
     manifest: Manifest
     lang: Lang
     today: date
+    answers: dict[str, str] = field(default_factory=dict)  # the user's confirmed answers
 
 
 @dataclass(frozen=True)
@@ -94,13 +95,33 @@ class AtsDetail:
     notes: list[str]  # plain-language findings behind the score
     terms: list[Term]
     matched_terms: list[Term]
+    covered: list[tuple[str, str]] = field(default_factory=list)  # (term, what in the profile)
 
 
-def _keyword_points(inp: AtsInputs) -> tuple[int, list[Term], list[Term], float]:
+def evidence_text(inp: AtsInputs) -> str:
+    """Everything the candidate has told Tailrd, not only what fits on this CV."""
+    langs = " ".join(f"{x.language} {x.level}" for x in inp.profile.languages)
+    return "\n".join([profile_text(inp.profile), langs, *inp.answers.values()])
+
+
+def _keyword_points(
+    inp: AtsInputs,
+) -> tuple[int, list[Term], list[Term], float, list[tuple[str, str]]]:
     terms = build_terms(inp.jd)
     if not terms:
-        return W_KEYWORDS, [], [], 1.0
-    matched = [t for t in terms if term_matches(t, inp.pdf.text)]
+        return W_KEYWORDS, [], [], 1.0, []
+    knowledge = evidence_text(inp)
+    matched: list[Term] = []
+    covered: list[tuple[str, str]] = []
+    for t in terms:
+        if term_matches(t, inp.pdf.text):
+            matched.append(t)
+        elif term_matches(t, knowledge):
+            matched.append(t)
+            covered.append((t.label, t.label))
+        elif t.kind in ("skill", "keyword") and (hit := similar_hit(t.label, knowledge)):
+            matched.append(t)
+            covered.append((t.label, hit))
     total = sum(t.weight for t in terms)
     points = round(W_KEYWORDS * sum(t.weight for t in matched) / total)
     must_total = sum(t.weight for t in terms if t.weight == 2)
@@ -110,6 +131,7 @@ def _keyword_points(inp: AtsInputs) -> tuple[int, list[Term], list[Term], float]
         matched,
         [t for t in terms if t not in matched],
         (must_hit / must_total if must_total else 1.0),
+        covered,
     )
 
 
@@ -226,8 +248,14 @@ def _fit_points(inp: AtsInputs, matched: list[Term], terms: list[Term], notes: l
 
 def score_ats(inp: AtsInputs) -> AtsDetail:
     notes: list[str] = []
-    kw, matched, missing, coverage = _keyword_points(inp)
+    kw, matched, missing, coverage, covered = _keyword_points(inp)
     terms = [*matched, *missing]
+    if covered:
+        shown = "; ".join(t if t == w else f"{t} (as {w})" for t, w in covered[:6])
+        notes.append(
+            f"Your profile covers these job terms in other words or not on this CV: {shown}. "
+            "They are not counted as missing."
+        )
     structure = _structure_points(inp, notes)
     fmt = _format_points(inp, notes)
     fit = _fit_points(inp, matched, terms, notes)
@@ -237,5 +265,6 @@ def score_ats(inp: AtsInputs) -> AtsDetail:
         breakdown=breakdown,
         matched=[t.label for t in matched],
         missing=[t.label for t in missing],
+        covered=[t if t == w else f"{t} (as {w})" for t, w in covered],
     )
-    return AtsDetail(report, coverage, notes, terms, matched)
+    return AtsDetail(report, coverage, notes, terms, matched, covered)

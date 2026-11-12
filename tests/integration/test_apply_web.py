@@ -202,7 +202,7 @@ def test_options_page_explains_choices_and_shows_the_payload(client: TestClient)
     sid = start(client)
     r = client.get(f"/jobs/{sid}/options")
     assert r.status_code == 200
-    for text in ("Same as the job (German)", "In Germany a photo is optional", "This job asks for no photo", "Personal details",
+    for text in ("Same as the job (German)", "A photo is optional", "This job asks for no photo", "Personal details",
                  "Date of birth", "Show exactly what is sent", "Never sent: your photo, signature, name", "Lebenslauf (DE)"):  # fmt: skip
         assert text in r.text, text
     assert "Lena Schneider" not in r.text.split("Show exactly what is sent")[1]
@@ -349,11 +349,9 @@ def test_regenerating_updates_the_application_and_the_report_links_every_step(
     assert "no second entry was added" in again.text
 
 
-def test_generate_keeps_draft_state_and_links_the_run_folder(
-    client: TestClient, tmp_path: Path
-) -> None:
+def test_generate_copies_the_whole_output_folder(client: TestClient, tmp_path: Path) -> None:
     settings = client.app.state.settings  # type: ignore[attr-defined]
-    settings.link_dir = str(tmp_path / "links")
+    settings.link_dir = str(tmp_path / "copy")
     sid = start(client)
     r = client.post(
         f"/jobs/{sid}/generate",
@@ -361,11 +359,14 @@ def test_generate_keeps_draft_state_and_links_the_run_folder(
     )
     assert r.status_code == 200, r.text[:300]
     assert (tmp_path / "out" / "CV_Lena_Schneider.docx").is_file()
-    links = list((tmp_path / "links").iterdir())
-    if links:  # creating links can need extra rights on Windows
-        assert links[0].is_symlink() and "Link to the archive" in r.text
-    else:
-        assert "Could not create a link" in r.text
+    copy = tmp_path / "copy"
+    assert (copy / "CV_Lena_Schneider.pdf").stat().st_size > 1000  # real files, not empty links
+    mirrored = sorted(p.relative_to(copy) for p in copy.rglob("*") if p.is_file())
+    original = sorted(
+        p.relative_to(tmp_path / "out") for p in (tmp_path / "out").rglob("*") if p.is_file()
+    )
+    assert mirrored == original and not any(p.is_symlink() for p in copy.rglob("*"))
+    assert "Copy of the archive" in r.text
     assert "Drafts" not in client.get("/").text  # a finished job is no longer a draft
 
 
@@ -385,3 +386,29 @@ def test_strict_cv_mode_asks_the_model_only_for_the_letter(client: TestClient) -
     assert "copy of your profile" in r.text  # the report warns the CV was not tailored
     client.app.state.settings.cv_mode = "strict"  # type: ignore[attr-defined]
     assert 'name="cv_mode" value="strict" checked' in client.get(f"/jobs/{sid}/options").text
+
+
+def test_options_page_grid_certifications_and_signature_choices(
+    client: TestClient, tmp_path: Path
+) -> None:
+    from tailrd.render.pdf import analyse_pdf
+
+    sid = start(client)
+    page = client.get(f"/jobs/{sid}/options").text
+    left, right = page.split('<div class="opt-col">')[1:3]
+    assert "Language" in left and "Photo and signature" in left and "Place and date line" in left
+    assert "CV layout" in right and "<legend><strong>Photo and signature" not in right
+    assert 'name="certifications" value="1" checked' in page
+    assert 'name="signature"' in page and 'name="letter_signature"' in page
+    assert "German CV and letter" not in page
+    base = {
+        "language": "de",
+        "date": "2026-11-07",
+        "signatures_shown": "1",
+        "certifications_shown": "1",
+    }
+    client.post(f"/jobs/{sid}/generate", data={**base, "certifications": "1"})
+    kept = analyse_pdf((tmp_path / "out" / "CV_Lena_Schneider.pdf").read_bytes()).text
+    client.post(f"/jobs/{sid}/generate", data=base)  # certifications box left unticked
+    dropped = analyse_pdf((tmp_path / "out" / "CV_Lena_Schneider.pdf").read_bytes()).text
+    assert "AWS Certified" in kept and "AWS Certified" not in dropped

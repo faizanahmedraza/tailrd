@@ -86,6 +86,7 @@
 
         <p style="margin-top:12px"><strong>Matched:</strong> {{ a.ats.matched | join(", ") or "none" }}</p>
         <p style="margin-bottom:0"><strong>Missing:</strong> {{ a.ats.missing | join(", ") or "none" }}</p>
+        {% if a.ats.covered %}<p class="hint" style="margin:8px 0 0">Counted as matched through your profile (other wording or not written on this CV): {{ a.ats.covered | join(", ") }}.</p>{% endif %}
       </div>
 
       <div class="card">
@@ -118,7 +119,7 @@
         Archive with the job text and analysis: <code>{{ archive_dir }}</code>
         <button type="button" class="sm" data-copy-text="{{ archive_dir }}">Copy archive path</button>
       </p>
-      {% if link %}<p class="hint" style="margin-bottom:0">Link to the archive: <code>{{ link }}</code></p>{% endif %}
+      {% if link %}<p class="hint" style="margin-bottom:0">Copy of the archive: <code>{{ link }}</code></p>{% endif %}
     </div>
 
     {% if pdf_files %}

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from difflib import SequenceMatcher
 from functools import lru_cache
 
 # canonical name -> aliases (all matched case-insensitively as whole words)
@@ -97,3 +98,101 @@ def mentions(text: str, skill: str) -> bool:
     if canonical:
         return bool(_patterns()[canonical].search(text))
     return bool(re.search(rf"(?<![\w]){re.escape(skill.strip())}(?![\w])", text, re.IGNORECASE))
+
+
+# Words that mean about the same for a recruiter. Every phrase is lower case.
+RELATED_GROUPS: tuple[frozenset[str], ...] = (
+    frozenset({"sql", "postgresql", "postgres", "mysql", "t-sql", "sql server", "sqlite", "oracle", "relational database", "relational databases", "datenbank", "datenbanken"}),
+    frozenset({"power bi", "tableau", "looker", "qlik", "business intelligence", "bi tools", "bi tool"}),
+    frozenset({"rest api", "rest", "restful", "api", "apis", "web service", "web services", "schnittstelle", "schnittstellen", "rest-schnittstellen"}),
+    frozenset({"ci/cd", "continuous integration", "continuous delivery", "gitlab ci", "github actions", "jenkins", "pipelines", "build pipeline"}),
+    frozenset({"pytest", "testing", "unit tests", "unit test", "automated tests", "test automation", "tests", "testautomatisierung", "automatisierte tests"}),
+    frozenset({"agile", "scrum", "kanban", "sprint", "sprints", "agil"}),
+    frozenset({"aws", "azure", "gcp", "google cloud", "cloud", "cloud computing"}),
+    frozenset({"machine learning", "scikit-learn", "sklearn", "predictive modelling", "predictive modeling", "forecasting", "prognose", "maschinelles lernen"}),
+    frozenset({"etl", "elt", "data pipeline", "data pipelines", "airflow", "dbt", "data integration", "datenintegration"}),
+    frozenset({"git", "github", "gitlab", "version control", "versionskontrolle"}),
+    frozenset({"data analysis", "analytics", "pandas", "numpy", "datenanalyse", "analysis", "analyse"}),
+    frozenset({"data warehouse", "dwh", "datawarehouse", "data warehousing", "data lake"}),
+    frozenset({"docker", "containerisation", "containerization", "container", "containers"}),
+    frozenset({"stakeholder", "stakeholders", "stakeholder management", "store managers", "managers", "fachbereich", "fachbereiche"}),
+    frozenset({"python", "python3", "pandas", "numpy"}),
+)  # fmt: skip
+
+_TOKEN = re.compile(r"[\w#+./-]+", re.UNICODE)
+_STEM_SUFFIXES = (
+    "ations",
+    "ation",
+    "ings",
+    "ing",
+    "ers",
+    "er",
+    "ed",
+    "es",
+    "s",
+    "ungen",
+    "ung",
+    "en",
+)
+_STOP = {
+    "and",
+    "und",
+    "the",
+    "for",
+    "with",
+    "mit",
+    "von",
+    "der",
+    "die",
+    "das",
+    "of",
+    "in",
+    "im",
+    "to",
+    "a",
+    "an",
+    "or",
+    "oder",
+}
+
+
+def _stem(token: str) -> str:
+    word = token.casefold().strip("./-")
+    for suffix in _STEM_SUFFIXES:
+        if word.endswith(suffix) and len(word) - len(suffix) >= 4:
+            return word[: -len(suffix)]
+    return word
+
+
+def _whole_word(text: str, phrase: str) -> bool:
+    return bool(re.search(rf"(?<![\w]){re.escape(phrase)}(?![\w])", text, re.IGNORECASE))
+
+
+def similar_hit(term: str, text: str) -> str | None:
+    """A word or phrase in `text` that stands for `term` without being the same wording.
+
+    Three kinds of evidence, strongest first: a word of the same family (SQL and PostgreSQL),
+    the same words in another form (automate and automating), and a near spelling
+    (containerization and containerisation). Returns what was found, or None.
+    """
+    key = term.casefold().strip()
+    canonical = canonical_skill(term)
+    names = {key}
+    if canonical:
+        names |= {canonical.casefold(), *SYNONYMS.get(canonical, ())}
+    for group in RELATED_GROUPS:
+        if names & group:
+            for phrase in sorted(group - names, key=len, reverse=True):
+                if _whole_word(text, phrase):
+                    return phrase
+    words = [w for w in _TOKEN.findall(key) if w not in _STOP and len(w) >= 3]
+    tokens = _TOKEN.findall(text.casefold())
+    if words and any(len(w) >= 5 for w in words):
+        stems = {_stem(t) for t in tokens}
+        if all(_stem(w) in stems for w in words):
+            return term
+    if len(words) == 1 and len(words[0]) >= 7:
+        for token in set(tokens):
+            if len(token) >= 7 and SequenceMatcher(None, words[0], token).ratio() >= 0.88:
+                return str(token)
+    return None

@@ -24,6 +24,7 @@ class ApplicationOptions(TailrdModel):
     date: date
     include_personal: set[PersonalField] = Field(default_factory=set)
     include_interests: bool = False
+    include_certifications: bool = True
     attachments: list[str] = Field(default_factory=list)
     start_date: str | None = None
     include_generated_ref: bool = False

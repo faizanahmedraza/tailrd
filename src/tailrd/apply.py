@@ -72,10 +72,12 @@ def make_options(
     letter_layout: str | None = None,
     photo: bool | None = None,
     signature: bool | None = None,
+    letter_signature: bool | None = None,
     place: str | None = None,
     on_date: date | None = None,
     personal: set[PersonalField] | None = None,
     interests: bool = False,
+    certifications: bool = True,
     docx: bool = True,
     cv_one_page: bool = False,
     attachments: list[str] | None = None,
@@ -106,22 +108,29 @@ def make_options(
         and assets.photo is not None
     )
     use_photo = photo_default if photo is None else photo
-    use_signature = (
-        m.signature.supported and m.signature.default and assets.signature is not None
-        if signature is None
-        else signature
-    )  # fmt: skip
+    letter_m = registry.get("letter", letter_id).manifest
+    cv_signature = (
+        assets.signature is not None and m.signature.default if signature is None else signature
+    )
+    if letter_signature is not None:
+        letter_wants = letter_signature
+    elif signature is not None:
+        letter_wants = signature
+    else:
+        letter_wants = assets.signature is not None and letter_m.signature.default
     allowed = set(personal_available(profile, registry, layout_id))
     return ApplicationOptions(
         language=lang_choice,
         layout=layout_id,
         letter_layout=letter_id,
         include_photo=bool(use_photo and m.photo.supported),
-        include_signature=bool(use_signature and m.signature.supported),
+        include_signature=bool(cv_signature and m.signature.supported),
+        letter_signature=bool(letter_wants and letter_m.signature.supported),
         place=base.place if place is None else place.strip()[:80],
         date=on_date or today,
         include_personal={f for f in (personal or set()) if f in allowed},
         include_interests=interests,
+        include_certifications=certifications,
         export_docx=docx,
         cv_one_page=cv_one_page,
         attachments=[a.strip() for a in (attachments or []) if a.strip()],

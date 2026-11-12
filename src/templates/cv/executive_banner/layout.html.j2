@@ -79,5 +79,12 @@ body { font-size: {{ font_pt }}pt; }
   <p>{{ by_key["interests"].items[0].text }}</p>
 </section>
 {% endif %}
+{% if assets.signature %}
+<footer class="closing">
+  <div class="placedate">{{ place_date }}</div>
+  <img class="sig" src="{{ assets.signature }}" alt="">
+  <div class="signame">{{ full_name }}</div>
+</footer>
+{% endif %}
 </body>
 </html>

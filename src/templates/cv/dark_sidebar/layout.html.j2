@@ -87,6 +87,13 @@ body { font-size: {{ font_pt }}pt; }
     {{ entries("experience") }}
     {{ entries("education") }}
     {{ entries("projects") }}
+    {% if assets.signature %}
+    <footer class="closing">
+      <div class="placedate">{{ place_date }}</div>
+      <img class="sig" src="{{ assets.signature }}" alt="">
+      <div class="signame">{{ full_name }}</div>
+    </footer>
+    {% endif %}
   </main>
 </div>
 </body>

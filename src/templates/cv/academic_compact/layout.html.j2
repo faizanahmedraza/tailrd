@@ -14,6 +14,8 @@ body { font-size: {{ font_pt }}pt; }
 {% set by_key = {} %}
 {% for s in cv.sections %}{% set _ = by_key.update({s.key: s}) %}{% endfor %}
 
+<div class="headrow">
+<div class="headtext">
 <h1>{{ contact.name }}</h1>
 {% set parts = [] %}
 {% if contact.email %}{% set _ = parts.append(contact.email) %}{% endif %}
@@ -21,6 +23,9 @@ body { font-size: {{ font_pt }}pt; }
 {% if contact.address_lines %}{% set _ = parts.append(contact.address_lines[-2:] | join(", ")) %}{% endif %}
 {% for label, url in contact.links %}{% set _ = parts.append(url) %}{% endfor %}
 <p class="contact">{{ parts | join(" | ") }}</p>
+</div>
+{% if assets.photo %}<img class="photo" src="{{ assets.photo }}" alt="">{% endif %}
+</div>
 
 {% if cv.summary %}
 <h2>{{ labels.summary }}</h2>
@@ -63,6 +68,13 @@ body { font-size: {{ font_pt }}pt; }
 {% if "interests" in by_key %}
 <h2>{{ labels.interests }}</h2>
 <p>{{ by_key["interests"].items[0].text }}</p>
+{% endif %}
+{% if assets.signature %}
+<footer class="closing">
+  <div class="placedate">{{ place_date }}</div>
+  <img class="sig" src="{{ assets.signature }}" alt="">
+  <div class="signame">{{ full_name }}</div>
+</footer>
 {% endif %}
 </body>
 </html>

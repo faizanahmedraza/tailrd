@@ -75,10 +75,10 @@ def test_keyword_points_follow_matches_and_must_have_counts_double() -> None:
     terms = {t.label: t.weight for t in build_terms(EN_JD)}
     assert terms["SQL"] == 2 and terms["Python"] == 2 and terms["dbt"] == 1
     full = detail_for(EN_PROFILE, EN_JD, GOOD_TEXT_EN)
-    none = detail_for(EN_PROFILE, EN_JD, "Alex Morgan nothing relevant here")
+    none = detail_for(Profile(), EN_JD, "Alex Morgan nothing relevant here")
     assert full.report.breakdown["keywords"] > 35 and none.report.breakdown["keywords"] == 0
-    must_only = detail_for(EN_PROFILE, EN_JD, "SQL Python Power BI pandas")
-    nice_only = detail_for(EN_PROFILE, EN_JD, "dbt Retail German PL-300")
+    must_only = detail_for(Profile(), EN_JD, "SQL Python Power BI pandas")
+    nice_only = detail_for(Profile(), EN_JD, "dbt Retail German PL-300")
     assert must_only.report.breakdown["keywords"] > nice_only.report.breakdown["keywords"]
     assert "dbt" in nice_only.report.matched and "SQL" in must_only.report.matched
     assert must_only.coverage > nice_only.coverage
@@ -263,3 +263,50 @@ def test_writer_output_scores_well_on_the_matching_sample() -> None:
     assert d.report.score >= 60 and not [
         t for t in d.terms if t.weight == 2 and t.label in d.report.missing
     ]
+
+
+def _only(*requirements: str) -> JobDescription:
+    return EN_JD.model_copy(
+        update={
+            "must_have": [Requirement(text=r, kind="tool") for r in requirements],
+            "nice_to_have": [],
+            "keywords": [],
+        }
+    )
+
+
+def test_similar_wording_in_the_profile_is_not_missing() -> None:
+    from tailrd.models.profile import Skill
+
+    profile = Profile(skills=[Skill(name="PostgreSQL"), Skill(name="Docker")])
+    d = detail_for(profile, _only("SQL experience"), "Alex Morgan nothing relevant here")
+    assert d.report.missing == [] and d.report.matched == ["SQL"]
+    assert d.report.covered == ["SQL (as postgresql)"]
+    assert any("not counted as missing" in n for n in d.notes)
+    assert d.report.breakdown["keywords"] == 45
+
+
+def test_an_unrelated_skill_stays_missing() -> None:
+    from tailrd.models.profile import Skill
+
+    profile = Profile(skills=[Skill(name="PostgreSQL"), Skill(name="Docker")])
+    d = detail_for(profile, _only("Kubernetes experience"), "Alex Morgan nothing relevant here")
+    assert d.report.missing == ["Kubernetes"] and d.report.covered == []
+
+
+def test_wording_on_the_cv_needs_no_help_from_the_profile() -> None:
+    d = detail_for(Profile(), _only("SQL experience"), "Alex Morgan SQL")
+    assert d.report.matched == ["SQL"] and d.report.covered == []
+
+
+def test_confirmed_answers_count_as_evidence() -> None:
+    cv = CvContent(language="en", page_target=1)
+    m = REG.get("cv", "international_en").manifest
+    jd = _only("Kubernetes experience")
+    d = score_ats(
+        AtsInputs(
+            Profile(), jd, cv, pdf("Alex Morgan"), m, "en", TODAY,
+            {"tool:kubernetes": "Yes, I ran Kubernetes clusters at BrightMart."},
+        )
+    )  # fmt: skip
+    assert d.report.missing == [] and d.report.covered == ["Kubernetes"]

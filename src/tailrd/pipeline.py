@@ -21,7 +21,7 @@ from tailrd.models.application import Application
 from tailrd.models.documents import ApplicationOptions, CvContent, Lang, LetterContent
 from tailrd.models.jd import JobDescription
 from tailrd.models.profile import Profile
-from tailrd.output.links import link_run_folder
+from tailrd.output.mirror import mirror_output
 from tailrd.output.writer import DocFile, WrittenFiles, write_outputs
 from tailrd.profile.store import ProfileStore
 from tailrd.render.chromium import ChromiumRenderer
@@ -168,7 +168,7 @@ def run_application(
 
     if options.include_photo and assets.photo is None:
         warnings.append("No photo is stored in your profile, so the CV has no photo.")
-    if options.include_signature and assets.signature is None:
+    if (options.include_signature or options.letter_signature) and assets.signature is None:
         warnings.append(
             "No signature is stored in your profile, so the documents have no signature."
         )
@@ -186,6 +186,7 @@ def run_application(
                 answers=answers, order=cv_layout.manifest.experience_order,
                 include_interests=options.include_interests, today=moment.date(),
                 strict=options.cv_mode == "strict",
+                include_certifications=options.include_certifications,
             )  # fmt: skip
             progress(f"Rendering CV{tag}")
             m = cv_layout.manifest
@@ -348,7 +349,7 @@ def run_application(
         settings.output_dir, company=jd.company, job_id=jd.job_id, full_name=profile.contact.full_name,
         moment=moment, docs=docs, analyses=reports, jd_text=jd.raw_text,
     )  # fmt: skip
-    linked = link_run_folder(settings.link_dir, files.archive_dir)
+    linked = mirror_output(settings.link_dir, settings.output_dir, files.archive_dir)
     if linked.warning:
         warnings.append(linked.warning)
     repo = TrackerRepo(settings.data_dir / "tailrd.db")
@@ -371,5 +372,5 @@ def run_application(
             )
         )
     return RunResult(
-        files, runs, application, analyses, warnings, linked.link, existing is not None
+        files, runs, application, analyses, warnings, linked.folder, existing is not None
     )

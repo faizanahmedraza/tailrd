@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- ATS score: terms already backed by your profile (experience, education, skills, projects, confirmed answers) or written in similar words (SQL and PostgreSQL, automate and automating, containerization and containerisation) count as matched and are no longer listed as missing. The report shows them as "covered by your profile".
+- Cover letter: the gap between the subject and the company or department is gone, and the recipient block no longer overlaps your contact details (DIN 5008 and standard English).
+- Photo and signature are no longer limited to German documents: every CV layout except ATS-Safe (which stays image-free) and every letter layout accepts them in any language. The options page has separate signature choices for the CV and the cover letter (`--signature`, `--letter-signature`).
+- Applications: draft rows have a Continue button (reopens the job's options); Home lists only the latest three applications in a compact table with the same button.
+- Output folder setting (`TAILRD_LINK_DIR`): the complete output folder is now copied as real files instead of symbolic links (which produced empty files on some Windows shares).
+- CV: a tailored CV shows at most the three projects that fit the job best; a strict copy keeps all of them.
+- Options: a "Certifications" choice (on by default, `--no-certifications` on the command line); the page is laid out in two stacked columns without gaps.
+
 ## 0.5.0 (2026-11-12)
 
 - CV content: a new setting (and per-application choice, `tailrd apply --cv-mode`) picks "Tailored to the job" (fresh summary, reworded relevant bullets, trimmed skills) or "Strict copy of my profile" (your own summary, every bullet and skill as saved, no AI model for the CV).

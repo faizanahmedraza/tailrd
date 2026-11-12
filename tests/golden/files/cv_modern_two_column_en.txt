@@ -10,16 +10,16 @@ Data Analyst Mar 2022 – Present
 United Kingdom
 BrightMart Ltd, London
 https://linkedin.com/in/alexm
-Built weekly sales dashboards in Power BI used by 12 store managers.
-organ-example
 Cut report preparation time from 6 hours to 1 hour by automating SQL and
-https://github.com/alexmorga Python scripts.
+organ-example
+Python scripts.
+https://github.com/alexmorga Built weekly sales dashboards in Power BI used by 12 store managers.
 n-example
 Combined 3 source systems (POS, CRM, inventory) into one reporting
 model.
 Skills
 Junior Analyst Sep 2020 – Feb 2022
-Python, SQL, pandas, Power BI,
+Python, pandas, SQL, Power BI,
 Northfield Logistics, Manchester
 dbt, Excel, Git
 Prepared data in Python (pandas) for the forecasting team.

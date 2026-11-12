@@ -8,3 +8,9 @@ p { margin: 0 0 1mm; }
 .t { font-weight: 600; }
 ul { margin: 0.5mm 0 0; padding-left: 4mm; }
 li { margin: 0 0 0.4mm; }
+.closing { margin-top: 5mm; break-inside: avoid; }
+.sig { display: block; width: 45mm; height: 15mm; object-fit: contain; margin: 1.5mm 0 0.5mm; }
+.signame { font-weight: 600; }
+.headrow { display: flex; justify-content: space-between; align-items: flex-start; gap: 6mm; }
+.headtext { flex: 1; min-width: 0; }
+.photo { width: 24mm; height: 32mm; object-fit: cover; flex: none; }

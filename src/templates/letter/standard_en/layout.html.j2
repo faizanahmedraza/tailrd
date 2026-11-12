@@ -19,11 +19,12 @@ body { font-size: {{ font_pt }}pt; }
     {% if contact.email %}<div>{{ contact.email }}</div>{% endif %}
   </div>
 
-  <div class="recipient">
-    {% for line in recipient_lines %}<div>{{ line }}</div>{% endfor %}
+  <div class="addr">
+    <div class="recipient">
+      {% for line in recipient_lines %}<div>{{ line }}</div>{% endfor %}
+    </div>
+    <div class="placedate">{{ place_date }}</div>
   </div>
-
-  <div class="placedate">{{ place_date }}</div>
 
   <div class="flow">
     <p class="subject">{{ letter.subject }}</p>

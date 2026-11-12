@@ -6,8 +6,8 @@ Data Analyst with experience in Python, SQL, pandas and Power BI, matching what 
 Experience
 Data Analyst Mar 2022 – Present
 BrightMart Ltd, London
-Built weekly sales dashboards in Power BI used by 12 store managers.
 Cut report preparation time from 6 hours to 1 hour by automating SQL and Python scripts.
+Built weekly sales dashboards in Power BI used by 12 store managers.
 Combined 3 source systems (POS, CRM, inventory) into one reporting model.
 Junior Analyst Sep 2020 – Feb 2022
 Northfield Logistics, Manchester
@@ -21,7 +21,7 @@ Projects
 Bike-share demand forecast
 personal project predicting daily rentals from public weather data. (Python, scikit-learn)
 Skills
-Python, SQL, pandas, Power BI, dbt, Excel, Git
+Python, pandas, SQL, Power BI, dbt, Excel, Git
 Certifications
 Microsoft PL-300 Power BI Data Analyst 2023
 Languages

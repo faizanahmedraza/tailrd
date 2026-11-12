@@ -99,7 +99,7 @@ def print_report(result: RunResult, jd: JobDescription) -> None:
         typer.echo(f"  {path}")
     typer.echo(f"Archive (job text, analysis, PDFs): {result.files.archive_dir}")
     if result.link is not None:
-        typer.echo(f"Link: {result.link}")
+        typer.echo(f"Copy of the output folder: {result.link}")
     typer.echo(f"Tracker: draft entry #{result.application.id}")
 
 
@@ -176,6 +176,9 @@ def apply(
     on_date: str | None = typer.Option(None, "--date", help="Date for the date line, 2026-11-07."),
     personal: str = typer.Option("", "--personal", help="Comma list: birth_date, nationality ..."),
     interests: bool = typer.Option(False, "--interests", help="Include your interests."),
+    certifications: bool = typer.Option(
+        True, "--certifications/--no-certifications", help="Include your certifications."
+    ),
     docx: bool = typer.Option(
         True, "--docx/--no-docx", help="Also write editable Word files (on by default)."
     ),
@@ -220,6 +223,7 @@ def apply(
             profile, jd, registry, assets, today,
             language=choice, layout=layout, letter_layout=letter_layout, photo=photo, signature=signature, place=place,
             on_date=chosen_date, personal=personal_fields, interests=interests, docx=docx,
+            certifications=certifications,
             cv_one_page=one_page,
             cv_mode=chosen_mode,  # type: ignore[arg-type]
             attachments=attach, start_date=start_date,

@@ -23,3 +23,6 @@ p { margin: 0 0 1.5mm; }
 .s { color: #222222; }
 ul { margin: 0.8mm 0 0; padding-left: 4mm; }
 li { margin: 0 0 0.6mm; }
+.closing { margin-top: 5mm; break-inside: avoid; }
+.sig { display: block; width: 45mm; height: 15mm; object-fit: contain; margin: 1.5mm 0 0.5mm; }
+.signame { font-weight: 600; }

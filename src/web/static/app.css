@@ -879,3 +879,14 @@ code { overflow-wrap: anywhere; }
 .ai-options[hidden] { display: none; }
 .ai-options .option { display: flex; align-items: flex-start; gap: 8px; margin: 8px 0; font-weight: 400; cursor: pointer; }
 .ai-options .option input { margin-top: 4px; }
+
+/* Options page: two stacked columns so short cards do not leave gaps */
+.options-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); gap: 16px; align-items: start; }
+.opt-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.opt-col > .card { margin: 0; }
+
+/* Applications: action column and the compact home table */
+.tracker-table .col-action { white-space: nowrap; width: 1%; text-align: right; }
+.tracker-table .col-action form { margin: 0; display: inline; }
+.tracker-table .col-action button { white-space: nowrap; }
+.recent-table { min-width: 640px; }

@@ -17,7 +17,12 @@ DE = (ROOT / "samples/jd_de.txt").read_text(encoding="utf-8")
 
 @pytest.fixture
 def client(tmp_path: Path) -> Iterator[TestClient]:
-    settings = Settings(_env_file=None, TAILRD_LLM_PROVIDER="fake", TAILRD_DATA_DIR=str(tmp_path))  # type: ignore[call-arg]
+    settings = Settings(  # type: ignore[call-arg]
+        _env_file=None,
+        TAILRD_LLM_PROVIDER="fake",
+        TAILRD_DATA_DIR=str(tmp_path),
+        TAILRD_OUTPUT_DIR=str(tmp_path / "out"),
+    )
     ProfileStore(settings.profile_dir).save(
         parse_with_rules((ROOT / "tests/fixtures/cv_de.txt").read_text(encoding="utf-8"))
     )
@@ -113,3 +118,57 @@ def test_steps_link_back_to_every_level_reached(client: TestClient) -> None:
     assert f'href="/jobs/{sid}/report"' not in options  # nothing generated yet
     back = client.get(f"/jobs/{sid}").text  # left at step 3: step 3 stays clickable
     assert f'href="/jobs/{sid}/options"' in back
+
+
+def test_home_shows_three_recent_applications_with_continue_for_drafts(client: TestClient) -> None:
+    repo = client.repo  # type: ignore[attr-defined]
+    for n in range(1, 6):
+        add(repo, n, f"Company {n}", "draft" if n % 2 else "applied")
+    page = client.get("/").text
+    section = page.split('id="recent-title"')[1]
+    assert (
+        section.count('class="app-row"') == 3
+        and "Company 5" in section
+        and "Company 2" not in section
+    )
+    assert section.count('action="/tracker/') == 2  # drafts 5 and 3 (4 is applied)
+    assert "View all (5)" in page
+
+
+def test_continue_reopens_the_job_of_a_draft_application(
+    client: TestClient, tmp_path: Path
+) -> None:
+    from tailrd.jd.dupes import jd_hash
+    from tailrd.jd.extractor import extract_jd
+
+    out = client.app.state.settings.output_dir  # type: ignore[attr-defined]
+    folder = out / "Isarwerk" / "IW_20261107-140509"
+    folder.mkdir(parents=True)
+    (folder / "jd.txt").write_text(DE, encoding="utf-8")
+    jd = extract_jd(DE, None).jd
+    app = client.repo.add(  # type: ignore[attr-defined]
+        Application(
+            company=jd.company, role=jd.role_title, job_id=jd.job_id,
+            jd_hash=jd_hash(jd.raw_text), run_dir=str(folder),
+        )
+    )  # fmt: skip
+    tracker = client.get("/tracker").text
+    assert f'action="/tracker/{app.id}/resume"' in tracker and "Continue" in tracker
+    r = client.post(f"/tracker/{app.id}/resume")
+    assert r.status_code == 200 and "Options for" in r.text and jd.company in r.text
+    again = client.post(f"/tracker/{app.id}/resume")  # the draft is reused, not duplicated
+    assert str(again.url) == str(r.url)
+    assert len(list((client.app.state.settings.data_dir / "drafts").glob("*.json"))) == 1  # type: ignore[attr-defined]
+
+
+def test_continue_explains_when_the_saved_job_text_is_gone(client: TestClient) -> None:
+    add(client.repo, 1, "Acme")  # type: ignore[attr-defined]
+    r = client.post("/tracker/1/resume")
+    assert r.status_code == 400 and "cannot be reopened" in r.text
+    assert client.post("/tracker/99/resume").status_code == 400
+
+
+def test_open_drafts_are_listed_on_the_applications_page(client: TestClient) -> None:
+    client.post("/jobs/analyze", data={"text": DE})
+    page = client.get("/tracker").text
+    assert 'id="drafts-title"' in page and "Resume" in page

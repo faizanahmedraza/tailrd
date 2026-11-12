@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_drafts_card.html" import drafts_card %}
 {% block title %}Applications - Tailrd{% endblock %}
 {% block content %}
 <div class="card-head">
@@ -17,6 +18,7 @@
 {% endif %}
 
 {% set query = {"status": chosen, "q": q, "per_page": per_page} %}
+{{ drafts_card(drafts) }}
 <form method="get" action="/tracker" class="card tracker-toolbar" role="search" aria-label="Filter applications">
   <div>
     <label for="tracker-q" style="margin-top:0">Search</label>
@@ -54,6 +56,7 @@
           <th scope="col">Status</th>
           <th scope="col" class="col-date">Applied</th>
           <th scope="col" class="col-date">Follow-up</th>
+          <th scope="col"><span class="sr-only">Action</span></th>
         </tr>
       </thead>
       <tbody>
@@ -66,10 +69,15 @@
           <td class="col-status"><span class="badge {% if a.status in ('offer', 'interview') %}badge-success{% elif a.status == 'applied' %}badge-primary{% elif a.status == 'rejected' %}badge-danger{% else %}badge-muted{% endif %}">{{ a.status | capitalize }}</span></td>
           <td class="col-date">{{ a.applied_on.isoformat() if a.applied_on else "-" }}</td>
           <td class="col-date">{{ a.follow_up_on.isoformat() if a.follow_up_on else "-" }}</td>
+          <td class="col-action">
+            {% if a.status == "draft" %}
+            <form method="post" action="/tracker/{{ a.id }}/resume"><button type="submit" class="sm primary">Continue</button></form>
+            {% endif %}
+          </td>
         </tr>
         <tr class="app-detail" id="app-{{ a.id }}" hidden>
           <td></td>
-          <td colspan="6">
+          <td colspan="7">
             <form method="post" action="/tracker/{{ a.id }}">
               <input type="hidden" name="back" value="/tracker?{{ query | urlencode }}&page={{ page }}">
               <div class="tracker-edit">

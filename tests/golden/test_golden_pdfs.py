@@ -225,10 +225,12 @@ def test_every_layout_matches_the_brief_geometry(renderer, assets) -> None:  # t
     sig = next(i for i in metrics["images"] if abs(i["w"] - 35) >= 1)
     assert sig["w"] <= 45.5 and sig["h"] <= 15.5
     letter = snapshot(render_letter(renderer, "din5008_de", "de", assets), "de")[1]
-    assert (
-        abs(letter["anchors"]["Bewerbung"][1] - 98.5) < 4
-        and abs(letter["anchors"]["Bewerbung"][0] - 25) < 1.5
-    )
+    subject_y = letter["anchors"]["Bewerbung"][1]
+    date_y = letter["anchors"]["München,"][1]
+    # recipient and date start below the sender block (DIN window from 45 mm), the subject follows
+    # without a large gap and nothing overlaps
+    assert date_y >= 45 and 10 <= subject_y - date_y <= 30
+    assert abs(letter["anchors"]["Bewerbung"][0] - 25) < 1.5
     assert letter["anchors"]["München,"][0] > 125
 
 

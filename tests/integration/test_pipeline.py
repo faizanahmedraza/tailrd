@@ -247,15 +247,17 @@ def test_the_same_job_is_one_application_whatever_its_status(tmp_path: Path) -> 
     assert len(repo.list_all()) == 2
 
 
-def test_run_folder_link_is_created_or_explained(tmp_path: Path) -> None:
+def test_output_folder_is_copied_in_full_when_a_copy_folder_is_set(tmp_path: Path) -> None:
     s = settings_for(tmp_path)
-    s.link_dir = str(tmp_path / "links")
+    s.link_dir = str(tmp_path / "copy")
     profile, _ = save_profile(s, "cv_en.txt")
     res = run_application(s, profile, jd("jd_en.txt"), options(), None, now=lambda: CLOCK)
-    if res.link is not None:
-        assert res.link.is_symlink() and res.link.resolve() == res.files.archive_dir.resolve()
-    else:
-        assert any("Could not create a link" in w for w in res.warnings)
+    assert res.link is not None and res.link.is_dir() and not res.link.is_symlink()
+    assert res.link == tmp_path / "copy" / res.files.archive_dir.relative_to(s.output_dir)
+    for path in s.output_dir.rglob("*"):
+        if path.is_file():
+            twin = tmp_path / "copy" / path.relative_to(s.output_dir)
+            assert twin.read_bytes() == path.read_bytes()
 
 
 def test_requests_sent_to_the_model_contain_no_personal_data(tmp_path: Path) -> None:
@@ -573,3 +575,48 @@ def test_make_options_resolves_the_letter_layout(tmp_path: Path) -> None:
         profile, jd("jd_en.txt"), REGISTRY, Assets(), date(2026, 11, 7), letter_layout="x"
     )
     assert odd.letter_layout == "standard_en"
+
+
+def test_photo_and_signature_work_on_an_english_cv_and_letter(tmp_path: Path) -> None:
+    s = settings_for(tmp_path)
+    profile, _ = save_profile(s, "cv_en.txt")
+    run_application(
+        s, profile, jd("jd_en.txt"),
+        options(include_photo=True, include_signature=True, letter_signature=True),
+        None, now=lambda: CLOCK,
+    )  # fmt: skip
+    cv = analyse_pdf((s.output_dir / "CV_Alex_Morgan.pdf").read_bytes())
+    letter = analyse_pdf((s.output_dir / "CoverLetter_Alex_Morgan.pdf").read_bytes())
+    assert (
+        cv.images == 2 and letter.images == 1
+    )  # photo and signature on the CV, signature on the letter
+
+
+@pytest.mark.parametrize(
+    "layout",
+    [
+        "academic_compact",
+        "minimal_centered",
+        "executive_banner",
+        "dark_sidebar",
+        "modern_two_column",
+    ],
+)
+def test_every_layout_but_ats_safe_accepts_photo_and_signature(tmp_path: Path, layout: str) -> None:
+    s = settings_for(tmp_path)
+    profile, _ = save_profile(s, "cv_en.txt")
+    run_application(
+        s, profile, jd("jd_en.txt"), options(layout=layout, include_photo=True, include_signature=True),
+        None, now=lambda: CLOCK,
+    )  # fmt: skip
+    assert analyse_pdf((s.output_dir / "CV_Alex_Morgan.pdf").read_bytes()).images == 2
+
+
+def test_ats_safe_stays_free_of_images(tmp_path: Path) -> None:
+    s = settings_for(tmp_path)
+    profile, _ = save_profile(s, "cv_en.txt")
+    run_application(
+        s, profile, jd("jd_en.txt"), options(layout="ats_safe", include_photo=True, include_signature=True),
+        None, now=lambda: CLOCK,
+    )  # fmt: skip
+    assert analyse_pdf((s.output_dir / "CV_Alex_Morgan.pdf").read_bytes()).images == 0

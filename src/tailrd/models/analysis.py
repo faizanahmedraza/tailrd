@@ -15,6 +15,7 @@ class AtsReport(TailrdModel):
     breakdown: dict[str, int]
     matched: list[str] = Field(default_factory=list)
     missing: list[str] = Field(default_factory=list)
+    covered: list[str] = Field(default_factory=list)  # matched through the profile, not the CV text
 
     @model_validator(mode="after")
     def _breakdown_sums(self) -> AtsReport:

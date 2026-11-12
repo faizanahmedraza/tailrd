@@ -193,3 +193,39 @@ def test_strict_mode_copies_the_profile_without_asking_a_model() -> None:
 def test_tailored_mode_is_the_default() -> None:
     r = write_cv(EN_PROFILE, EN_JD, None, "en", today=TODAY)
     assert not any("copy of your profile" in w for w in r.warnings)
+
+
+def _with_projects(n: int):  # type: ignore[no-untyped-def]
+    from tailrd.profile.edit import add_item
+
+    profile = EN_PROFILE
+    for i in range(n):
+        profile = add_item(
+            profile,
+            "projects",
+            {"name": f"Project {i}", "description": "Dashboards in Power BI" if i == 4 else "Misc"},
+        )
+    return profile
+
+
+def test_a_tailored_cv_shows_at_most_the_three_best_projects() -> None:
+    profile = _with_projects(6)
+    r = write_cv(profile, EN_JD, None, "en", today=TODAY)
+    projects = next(s for s in r.cv.sections if s.key == "projects")
+    assert len(projects.items) == 3
+    assert "Project 4" in [i.title for i in projects.items]  # the one that fits the job is kept
+
+
+def test_a_strict_copy_keeps_every_project() -> None:
+    profile = _with_projects(6)
+    r = write_cv(profile, EN_JD, None, "en", today=TODAY, strict=True)
+    projects = next(s for s in r.cv.sections if s.key == "projects")
+    assert [i.title for i in projects.items] == [p.name for p in profile.projects]
+    assert len(projects.items) == 7
+
+
+def test_certifications_can_be_left_out() -> None:
+    with_certs = write_cv(EN_PROFILE, EN_JD, None, "en", today=TODAY)
+    without = write_cv(EN_PROFILE, EN_JD, None, "en", today=TODAY, include_certifications=False)
+    assert any(s.key == "certifications" for s in with_certs.cv.sections)
+    assert not any(s.key == "certifications" for s in without.cv.sections)

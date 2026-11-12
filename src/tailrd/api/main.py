@@ -146,7 +146,7 @@ def create_app(settings: Settings | None = None, llm: LlmClient | None = None) -
             "profile_name": profile.contact.full_name if profile else "",
             "exp_count": len(profile.experience) if profile else 0,
             "skill_count": len(profile.skills) if profile else 0,
-            "recent_apps": all_apps[:5],
+            "recent_apps": all_apps[:3],
             "total_apps": len(all_apps),
             "due_apps": due_apps,
             "drafts": DraftStore(settings.data_dir / "drafts").list_open(),
