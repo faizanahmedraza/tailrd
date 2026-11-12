@@ -134,7 +134,8 @@ def test_home_shows_three_recent_applications_with_continue_for_drafts(client: T
         and "Company 2" not in section
     )
     assert section.count("/resume") == 2  # drafts 5 and 3 (4 is applied)
-    assert section.count("/delete") == 3 and section.count('href="/tracker/') == 3
+    assert section.count("/delete") == 3 and section.count('href="/tracker/') == 0
+    assert ">View<" not in section
     assert ">Actions<" in section
     assert "View all (5)" in page
 
@@ -170,29 +171,24 @@ def test_numbers_continue_on_the_next_page(client: TestClient) -> None:
     assert re.findall(r'class="col-num">(\d+)<', page) == ["11", "12"]
 
 
-def test_view_shows_the_application_and_delete_removes_it(client: TestClient) -> None:
+def test_delete_removes_the_application_and_there_is_no_detail_page(client: TestClient) -> None:
     repo = client.repo  # type: ignore[attr-defined]
     add(repo, 1, "Acme", "applied", "Call on Friday")
     add(repo, 2, "Birch")
-    detail = client.get("/tracker/1").text
-    assert "Acme" in detail and "Role 1" in detail and "Call on Friday" in detail
-    assert 'data-confirm="Delete' in detail
-    assert 'href="/tracker/1"' not in detail and ">View<" not in detail  # no View on its own page
-    assert 'name="status"' in detail and 'name="follow_up"' in detail and 'name="notes"' in detail
+    assert client.get("/tracker/1").status_code in (404, 405)
     saved = client.post(
         "/tracker/1",
         data={
             "status": "interview",
             "follow_up": "2026-12-01",
             "notes": "Moved to Monday",
-            "back": "/tracker/1",
+            "back": "/tracker?page=1",
         },
     )
-    assert saved.url.path == "/tracker/1" and "Saved: Acme" in saved.text
+    assert saved.url.path == "/tracker" and "Saved: Acme" in saved.text
     updated = repo.get(1)
     assert updated is not None and updated.status == "interview"
     assert updated.follow_up_on == date(2026, 12, 1) and updated.notes == "Moved to Monday"
-    assert client.get("/tracker/99").status_code == 400
     r = client.post("/tracker/1/delete", data={"back": "/"})
     assert r.url.path == "/" and "Deleted: Acme" in r.text
     assert [a.company for a in repo.list_all()] == ["Birch"]
@@ -205,7 +201,8 @@ def test_the_applications_table_names_its_action_column(client: TestClient) -> N
     add(client.repo, 1, "Acme")  # type: ignore[attr-defined]
     page = client.get("/tracker").text
     assert 'class="col-action">Actions<' in page and "/tracker/1/delete" in page
-    assert 'href="/tracker/1"' in page and "/tracker/1/resume" in page
+    assert 'href="/tracker/1"' not in page and ">View<" not in page
+    assert "/tracker/1/resume" in page
 
 
 def test_continue_reopens_the_job_of_a_draft_application(

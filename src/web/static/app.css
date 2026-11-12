@@ -900,3 +900,8 @@ code { overflow-wrap: anywhere; }
 .kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 20px; margin: 0 0 12px; }
 .kv dt { color: var(--text-muted); }
 .kv dd { margin: 0; overflow-wrap: anywhere; }
+
+.to-top { position: fixed; right: 20px; bottom: 20px; z-index: 50; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border-radius: 50%; border: 1px solid var(--primary); background: var(--primary); color: var(--on-primary); cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+.to-top[hidden] { display: none; }
+.to-top:hover { filter: brightness(1.1); }
+.to-top:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }

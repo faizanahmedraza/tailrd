@@ -4,7 +4,7 @@
 {% block content %}
 <h1>Review before saving</h1>
 <p>
-  Read with {% if pending.source == "llm" %}the AI model{% else %}built-in rules{% endif %}.
+  {% if pending.source == "json" %}Loaded from your JSON file.{% else %}Read with {% if pending.source == "llm" %}the AI model{% else %}built-in rules{% endif %}.{% endif %}
   Nothing is saved until you confirm. Review, edit, modify, or add any details in the interactive form below before saving.
 </p>
 

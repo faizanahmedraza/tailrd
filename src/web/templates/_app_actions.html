@@ -1,9 +1,8 @@
-{% macro app_actions(a, back, show_view=true) %}
+{% macro app_actions(a, back) %}
 <div class="row-actions">
   {% if a.status == "draft" %}
   <form method="post" action="/tracker/{{ a.id }}/resume"><button type="submit" class="sm primary">Continue</button></form>
   {% endif %}
-  {% if show_view %}<a class="button sm" href="/tracker/{{ a.id }}" aria-label="View {{ a.company }}, {{ a.role }}">View</a>{% endif %}
   <form method="post" action="/tracker/{{ a.id }}/delete" data-confirm="Delete the application at {{ a.company }} ({{ a.role }})? Its files in the output folder are kept.">
     <input type="hidden" name="back" value="{{ back }}">
     <button type="submit" class="sm danger" aria-label="Delete {{ a.company }}, {{ a.role }}">Delete</button>

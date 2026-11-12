@@ -500,4 +500,53 @@
   });
 
   document.addEventListener("DOMContentLoaded", initInteractive);
+
+  // Add pages: "Add another entry" appends a blank copy of the fields below; one Save stores all.
+  function numberEntries(form) {
+    form.querySelectorAll("[data-entries] [data-entry]").forEach((box, i) => {
+      const no = box.querySelector("[data-entry-no]");
+      if (no) no.textContent = String(i + 1);
+    });
+  }
+  document.addEventListener("click", (ev) => {
+    if (!(ev.target instanceof Element)) return;
+    const form = ev.target.closest("[data-entry-form]");
+    if (!form) return;
+    if (ev.target.closest("[data-add-entry]")) {
+      const tpl = form.parentElement.querySelector("template[data-entry-template]");
+      const holder = form.querySelector("[data-entries]");
+      if (!tpl || !holder) return;
+      const prefix = "e" + form.dataset.nextIndex + "__";
+      form.dataset.nextIndex = String(Number(form.dataset.nextIndex) + 1);
+      const box = tpl.content.firstElementChild.cloneNode(true);
+      box.querySelectorAll("[id],[for],[name],[aria-describedby]").forEach((el) => {
+        ["id", "for", "name", "aria-describedby"].forEach((attr) => {
+          if (el.hasAttribute(attr)) el.setAttribute(attr, el.getAttribute(attr).replace("__P__", prefix));
+        });
+      });
+      holder.appendChild(box);
+      numberEntries(form);
+      const first = box.querySelector("input, textarea, select");
+      if (first) first.focus();
+    } else if (ev.target.closest("[data-remove-entry]")) {
+      const box = ev.target.closest("[data-entry]");
+      if (box) box.remove();
+      numberEntries(form);
+    }
+  });
+
+  // Back-to-top button: shown after scrolling; the page body is swapped on navigation, so look it up each time.
+  const toTop = () => document.querySelector(".to-top");
+  const updateToTop = () => {
+    const btn = toTop();
+    if (btn) btn.hidden = window.scrollY < 400;
+  };
+  window.addEventListener("scroll", updateToTop, { passive: true });
+  document.addEventListener("tailrd:page-updated", updateToTop);
+  document.addEventListener("DOMContentLoaded", updateToTop);
+  document.addEventListener("click", (ev) => {
+    if (ev.target instanceof Element && ev.target.closest(".to-top")) {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  });
 })();

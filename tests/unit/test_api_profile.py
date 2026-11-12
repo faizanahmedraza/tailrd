@@ -170,7 +170,8 @@ def test_add_and_delete_items(client: TestClient) -> None:
 
 
 def _field_names(html: str) -> set[str]:
-    return set(re.findall(r'name="([\w.]+)"', html)) - {"path", "another"}
+    names = set(re.findall(r'name="([\w.]+)"', html))
+    return {n for n in names if not n.startswith("__P__")} - {"path"}
 
 
 def test_add_form_has_the_same_fields_as_edit(client: TestClient) -> None:
@@ -185,15 +186,32 @@ def test_add_form_has_the_same_fields_as_edit(client: TestClient) -> None:
         assert _field_names(add) == _field_names(edit)
 
 
-def test_add_another_returns_to_the_form(client: TestClient) -> None:
+def test_add_page_offers_a_blank_entry_template(client: TestClient) -> None:
+    import_en(client)
+    html = client.get("/profile/add/skills").text
+    assert "data-add-entry" in html and 'name="__P__name"' in html
+
+
+def test_several_entries_are_saved_together(client: TestClient) -> None:
     import_en(client)
     r = client.post(
-        "/profile/add/skills", data={"name": "Zig", "another": "1"}, follow_redirects=False
+        "/profile/add/skills",
+        data={"name": "Zig", "e1__name": "Nim", "e2__name": "", "e3__name": "Crystal"},
     )
-    assert r.status_code == 303 and r.headers["location"] == "/profile/add/skills"
-    assert "Added" in client.get("/profile/add/skills").text
-    r = client.post("/profile/add/interests", data={"__value__": "Chess"})
-    assert "Chess" in r.text
+    assert "Added 3 entries" in r.text
+    assert all(s in r.text for s in ("Zig", "Nim", "Crystal"))
+    r = client.post("/profile/add/interests", data={"__value__": "Chess", "e1____value__": "Go"})
+    assert "Chess" in r.text and "Go" in r.text
+
+
+def test_a_bad_entry_keeps_all_entries_on_the_form(client: TestClient) -> None:
+    import_en(client)
+    r = client.post(
+        "/profile/add/experience",
+        data={"company": "A", "title": "T", "start.year": "2020", "e1__company": "B"},
+    )
+    assert r.status_code == 422 and "Entry 2" in r.text
+    assert 'value="A"' in r.text and 'value="B"' in r.text
 
 
 def test_wipe_requires_typed_confirmation(client: TestClient, tmp_path: Path) -> None:
@@ -247,6 +265,30 @@ def test_about_me_and_review_inline_edits_and_export(client: TestClient) -> None
     exported = client.get("/profile/export.json")
     assert exported.status_code == 200
     assert exported.json()["contact"]["full_name"] == "Alex M. Edited"
+
+
+def test_export_downloads_and_import_goes_through_review(client: TestClient) -> None:
+    import_en(client)
+    dl = client.get("/profile/export.json", params={"download": 1})
+    assert dl.headers["content-disposition"].startswith("attachment")
+    assert (
+        "Export JSON" in client.get("/profile").text
+        and "Import JSON" in client.get("/profile").text
+    )
+    r = client.post("/profile/import-json", files={"file": ("p.json", dl.content)})
+    assert r.status_code == 200 and "Review before saving" in r.text
+    assert "Loaded from your JSON file" in r.text
+    pid = str(r.url).rsplit("/", 1)[-1]
+    r = client.post(f"/profile/review/{pid}", data={"action": "confirm"})
+    assert "Profile saved" in r.text
+
+
+def test_import_json_rejects_bad_files(client: TestClient) -> None:
+    r = client.post("/profile/import-json", files={"file": ("p.json", b"not json")})
+    assert r.status_code == 400 and "not a Tailrd profile" in r.text
+    r = client.post("/profile/import-json", files={"file": ("p.json", b'{"experience": 5}')})
+    assert r.status_code == 400
+    assert client.post("/profile/import-json").status_code == 400
 
 
 def test_no_sample_buttons_on_main_pages_and_demo_page_works(client: TestClient) -> None:

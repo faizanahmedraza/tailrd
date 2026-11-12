@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.0 (2026-11-13)
+
+- Profile: Export JSON downloads your whole profile as a file, and Import JSON loads such a file into the review page first, so nothing is replaced until you confirm. Use it for a backup or to move to another computer.
+- Profile: an Add page lets you fill in several entries at once. "Add another entry" appends a blank set of fields (Remove drops it), and one Save stores them all; untouched extra entries are skipped and an error names the entry it belongs to.
+- Profile: the Edit page of a section shows an "Editing" badge above the section name.
+- Pages: a back-to-top button appears after scrolling.
+- Applications: the View button and the detail page are gone. Status, reminder and note are changed in the opened row of the list; Continue and Delete stay in the Actions column.
+
 ## 0.8.0 (2026-11-12)
 
 - Profile: every Add page now has the same fields as the Edit page of that section (for example experience and education get full start and end dates, technologies and achievements; skills get years of use). Experience needs a start year.

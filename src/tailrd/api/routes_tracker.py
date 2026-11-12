@@ -241,22 +241,6 @@ async def tracker_compare(request: Request, a: int, b: int, lang: str = "") -> R
     return render_page(request, "tracker_compare.html", ctx)
 
 
-@router.get("/tracker/{app_id}", response_class=HTMLResponse)
-async def tracker_detail(request: Request, app_id: int) -> Response:
-    app = _repo(request).get(app_id)
-    if app is None:
-        return error_page(
-            request, ProfileValidationError("That application does not exist."), "/tracker"
-        )
-    files = _app_files(request.app.state.settings.output_dir, app)
-    flash, request.app.state.flash = request.app.state.flash, None
-    return render_page(
-        request,
-        "tracker_detail.html",
-        {"app": app, "files": files, "statuses": STATUSES, "flash": flash},
-    )
-
-
 @router.post("/tracker/{app_id}")
 async def tracker_update(
     request: Request,
@@ -292,6 +276,4 @@ async def tracker_update(
             request, ProfileValidationError("That application does not exist."), "/tracker"
         )
     set_flash(request, f"Saved: {updated.company}, {updated.role} is now {updated.status}.")
-    return redirect(
-        back if back.startswith("/tracker?") or back == f"/tracker/{app_id}" else "/tracker"
-    )
+    return redirect(back if back.startswith("/tracker?") else "/tracker")

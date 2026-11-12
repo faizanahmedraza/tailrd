@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import secrets
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -10,6 +11,7 @@ from typing import Any
 
 from fastapi import APIRouter, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from pydantic import ValidationError
 
 from tailrd.api.profile_forms import (
     CardField,
@@ -53,7 +55,7 @@ from tailrd.profile.extract_text import normalize_text
 from tailrd.profile.ocr import ocr_available
 from tailrd.profile.registry import ProfileRegistry
 from tailrd.profile.service import ProfileService
-from tailrd.profile.store import ProfileStore
+from tailrd.profile.store import ProfileStore, migrate
 
 router = APIRouter()
 
@@ -244,15 +246,43 @@ async def profile_page(request: Request) -> Response:
 
 
 @router.get("/profile/export.json")
-async def export_profile_json(request: Request) -> Response:
+async def export_profile_json(request: Request, download: int = 0) -> Response:
     profile = profile_service(request).store.load()
     if profile is None:
         return redirect("/profile")
+    disposition = "attachment" if download else "inline"
     return Response(
         profile.model_dump_json(indent=2),
         media_type="application/json; charset=utf-8",
-        headers={"Content-Disposition": 'inline; filename="profile.json"'},
+        headers={"Content-Disposition": f'{disposition}; filename="profile.json"'},
     )
+
+
+@router.post("/profile/import-json")
+def import_profile_json(request: Request, file: UploadFile | None = File(None)) -> Response:
+    limit = request.app.state.settings.max_cv_upload_bytes
+    try:
+        if file is None or not file.filename:
+            raise ProfileValidationError("Choose a profile JSON file.")
+        data = file.file.read(limit + 1)
+        if len(data) > limit:
+            raise ProfileValidationError("This file is too large to be a profile.")
+        try:
+            raw = json.loads(data.decode("utf-8-sig"))
+            if not isinstance(raw, dict):
+                raise ValueError("not an object")
+            profile = Profile.model_validate(migrate(raw))
+        except (ValueError, ValidationError) as exc:
+            raise ProfileValidationError(
+                "This file is not a Tailrd profile. Use a file saved with Export JSON.",
+                detail=str(exc)[:500],
+            ) from exc
+    except TailrdError as exc:
+        return error_page(request, exc)
+    pid = secrets.token_urlsafe(8)
+    pending: dict[str, PendingImport] = request.app.state.pending
+    pending[pid] = PendingImport(profile, [], "json")
+    return redirect(f"/profile/review/{pid}")
 
 
 @router.post("/profile/import")
@@ -482,22 +512,50 @@ async def delete_item(request: Request, path: str = Form(...)) -> Response:
     return redirect("/profile")
 
 
+_ENTRY_KEY = re.compile(r"^e(\d+)__(.+)$")
+
+
+def _split_entries(form: Mapping[str, str]) -> list[dict[str, str]]:
+    """The first entry has plain field names; extra ones are prefixed e<N>__."""
+    found: dict[int, dict[str, str]] = {0: {}}
+    for key, value in form.items():
+        m = _ENTRY_KEY.match(key)
+        if m:
+            found.setdefault(int(m[1]), {})[m[2]] = value
+        elif key != "another":
+            found[0][key] = value
+    return [found[i] for i in sorted(found)]
+
+
+def _is_blank(fields: list[CardField], values: Mapping[str, str]) -> bool:
+    chosen = {f.name for f in fields if f.kind == "select"}
+    return not any(v.strip() for k, v in values.items() if k not in chosen)
+
+
 def _add_ctx(
-    request: Request, list_path: str, values: dict[str, str], error: str | None
-) -> dict[str, Any]:
-    kind = "links" if list_path == "contact.links" else list_path
-    fields = fields_for(kind)
+    request: Request, list_path: str, fields: list[CardField],
+    entries: list[dict[str, str]], error: str | None,
+) -> dict[str, Any]:  # fmt: skip
     flash = getattr(request.app.state, "flash", None)
     request.app.state.flash = None
+    shown = [
+        {"prefix": "" if i == 0 else f"e{i}__", "vals": form_values(fields, e)}
+        for i, e in enumerate(entries)
+    ]
     return {"title": ADD_TITLES[list_path], "list_path": list_path, "fields": fields,
-            "values": values, "error": error, "flash": flash}  # fmt: skip
+            "entries": shown, "next_index": len(shown), "error": error, "flash": flash}  # fmt: skip
+
+
+def _add_fields(list_path: str) -> list[CardField]:
+    return fields_for("links" if list_path == "contact.links" else list_path)
 
 
 @router.get("/profile/add/{list_path:path}", response_class=HTMLResponse)
 async def add_page(request: Request, list_path: str) -> Response:
     if list_path not in ADD_TITLES:
         return error_page(request, ProfileValidationError("You cannot add items here."))
-    return render_page(request, "add_item.html", _add_ctx(request, list_path, {}, None))
+    ctx = _add_ctx(request, list_path, _add_fields(list_path), [{}], None)
+    return render_page(request, "add_item.html", ctx)
 
 
 @router.post("/profile/add/{list_path:path}")
@@ -506,19 +564,26 @@ async def add_submit(request: Request, list_path: str) -> Response:
     if list_path not in ADD_TITLES:
         return error_page(request, ProfileValidationError("You cannot add items here."))
     form = {k: str(v) for k, v in (await request.form()).items()}
-    another = bool(form.get("another"))
-    kind = "links" if list_path == "contact.links" else list_path
-    fields = fields_for(kind)
+    fields = _add_fields(list_path)
+    entries = _split_entries(form)
+    # Untouched extra entries are skipped; a lone blank entry still reports what is missing.
+    filled = [e for e in entries if not _is_blank(fields, e)] or entries[:1]
     profile = service.store.load() or Profile()
     try:
-        values = parse_form(fields, form)
-        item = values.get(VALUE_KEY, values)
-        service.commit(add_item(profile, list_path, item), confirm=True)
+        for n, entry in enumerate(filled, 1):
+            try:
+                values = parse_form(fields, entry)
+            except ProfileValidationError as exc:
+                if len(filled) == 1:
+                    raise
+                raise ProfileValidationError(f"Entry {n}: {exc.user_message}") from exc
+            profile = add_item(profile, list_path, values.get(VALUE_KEY, values))
+        service.commit(profile, confirm=True)
     except TailrdError as exc:
-        ctx = _add_ctx(request, list_path, form_values(fields, form), exc.user_message)
+        ctx = _add_ctx(request, list_path, fields, entries, exc.user_message)
         return render_page(request, "add_item.html", ctx, 422)
-    set_flash(request, "Added. Enter the next one below." if another else "Added.")
-    return redirect(f"/profile/add/{list_path}" if another else "/profile")
+    set_flash(request, "Added." if len(filled) == 1 else f"Added {len(filled)} entries.")
+    return redirect("/profile")
 
 
 @router.post("/profile/wipe")

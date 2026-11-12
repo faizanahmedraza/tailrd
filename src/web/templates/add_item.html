@@ -8,14 +8,35 @@
 </div>
 {% if flash %}<p class="notice" role="status" data-toast="info">{{ flash }}</p>{% endif %}
 {% if error %}<p id="err" class="alert" role="alert" data-toast="error"><strong>Could not save.</strong> {{ error }}</p>{% endif %}
-<section class="card" aria-label="{{ title }}">
-  <form method="post" action="/profile/add/{{ list_path }}">
-    {{ card_fields(fields, values) }}
+<section aria-label="{{ title }}">
+  <form method="post" action="/profile/add/{{ list_path }}" data-entry-form data-next-index="{{ next_index }}">
+    <div data-entries>
+      {% for e in entries %}
+      <div class="card entry" data-entry>
+        <div class="card-head">
+          <h2 style="margin:0;font-size:1rem">Entry <span data-entry-no>{{ loop.index }}</span></h2>
+          {% if not loop.first %}<button type="button" class="sm" data-remove-entry>Remove</button>{% endif %}
+        </div>
+        {{ card_fields(fields, e.vals, e.prefix, strict=loop.first) }}
+      </div>
+      {% endfor %}
+    </div>
     <div class="actions">
-      <button type="submit" class="primary">Add</button>
-      <button type="submit" name="another" value="1">Add and enter another</button>
-      <a class="button" href="/profile">Done</a>
+      <button type="button" data-add-entry>Add another entry</button>
+    </div>
+    <div class="actions">
+      <button type="submit" class="primary">Save</button>
+      <a class="button" href="/profile">Cancel</a>
     </div>
   </form>
+  <template data-entry-template>
+    <div class="card entry" data-entry>
+      <div class="card-head">
+        <h2 style="margin:0;font-size:1rem">Entry <span data-entry-no></span></h2>
+        <button type="button" class="sm" data-remove-entry>Remove</button>
+      </div>
+      {{ card_fields(fields, {}, "__P__", strict=false) }}
+    </div>
+  </template>
 </section>
 {% endblock %}
