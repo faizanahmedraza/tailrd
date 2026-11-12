@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.1 (2026-11-12)
+
+- CV: a bold label with its text beside it (skill groups, personal data, languages) keeps a fixed label column and a gap; a long label wraps inside its column instead of eating the gap. The same holds in the Word file.
+- CV: skills and keywords the job asks for that your own experience, education or projects already mention are added to the skills list automatically (at most 6, never anything you did not write about; not in the strict copy). With skill groups they appear under "Weitere Kenntnisse" / "Further skills".
+- ATS formatting: a longer CV than usual for the job is advice only. Points are lost only for a near-empty last page; the page fit now drops the least relevant content to avoid one.
+
 ## 0.7.0 (2026-11-12)
 
 - Word files now follow the layout you chose: same fonts (embedded in the file, so Word needs no install), colours, banner or side column, date column, photo and signature as the PDF. Cover letters keep their header, recipient block and DIN 5008 fold marks. ATS-Safe stays free of pictures.

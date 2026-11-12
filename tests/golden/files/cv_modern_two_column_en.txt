@@ -21,7 +21,7 @@ Skills
 Junior Analyst Sep 2020 – Feb 2022
 Python, pandas, SQL, Power BI,
 Northfield Logistics, Manchester
-dbt, Excel, Git
+dbt, Excel, Git, Dashboards
 Prepared data in Python (pandas) for the forecasting team.
 Languages Maintained Excel and SQL reports on delivery performance.
 English Education

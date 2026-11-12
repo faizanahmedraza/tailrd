@@ -15,7 +15,7 @@ Pflege eines internen Verwaltungswerkzeugs in Java.
 ZERTIFIKATE
 2022 AWS Certified Cloud Practitioner
 KENNTNISSE
-Python, FastAPI, PostgreSQL, Docker, Git, pytest, Java
+Python, FastAPI, PostgreSQL, Docker, Git, pytest, Java, AWS, REST API
 SPRACHEN
 Deutsch (Muttersprache), Englisch (C1)
 INTERESSEN

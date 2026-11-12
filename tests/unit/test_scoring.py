@@ -111,6 +111,19 @@ def test_formatting_checks() -> None:
     assert any("no selectable text" in n for n in empty.notes)
 
 
+def test_a_long_cv_is_advice_not_a_deduction() -> None:
+    cv = CvContent(language="en", page_target=1)
+    m = REG.get("cv", "international_en").manifest
+    report = PdfReport(2, GOOD_TEXT_EN, [("SourceSans3", True)], [], 30)  # a real second page
+    d = score_ats(AtsInputs(EN_PROFILE, EN_JD, cv, report, m, "en", TODAY))
+    assert d.report.breakdown["formatting"] == 15 and any("2 pages" in n for n in d.notes)
+    spill = PdfReport(
+        2, GOOD_TEXT_EN, [("SourceSans3", True)], [], 3
+    )  # only a few lines spill over
+    d = score_ats(AtsInputs(EN_PROFILE, EN_JD, cv, spill, m, "en", TODAY))
+    assert d.report.breakdown["formatting"] == 12 and any("only a few lines" in n for n in d.notes)
+
+
 def test_experience_fit_considers_years_and_seniority() -> None:
     junior = parse_with_rules(
         "Sam Lee\nsam@example.com\n\nExperience\nIntern, Acme Ltd, Leeds\nJan 2026 - Present\n- Helped with SQL reports.\n"

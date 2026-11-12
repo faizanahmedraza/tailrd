@@ -8,6 +8,7 @@ from datetime import date
 from typing import Literal
 
 from tailrd.gaps.detector import experience_years, profile_text
+from tailrd.generate.fitter import SPILL_LINES
 from tailrd.lang.dates import has_foreign_date_format
 from tailrd.lang.labels import labels
 from tailrd.lang.names import LANG_ALIASES
@@ -197,10 +198,16 @@ def _format_points(inp: AtsInputs, notes: list[str]) -> int:
         points += 3
     else:
         notes.append("Dates in two different formats were found.")
-    if inp.pdf.pages <= inp.cv.page_target:
+    spill = inp.pdf.pages > 1 and inp.pdf.last_page_lines <= SPILL_LINES
+    if not spill:
         points += 3
     else:
-        notes.append(f"The CV has {inp.pdf.pages} pages; the target is {inp.cv.page_target}.")
+        notes.append("The last page holds only a few lines.")
+    if inp.pdf.pages > inp.cv.page_target:
+        notes.append(
+            f"The CV has {inp.pdf.pages} pages; about {inp.cv.page_target} is usual for this job. "
+            "It does not change the score."
+        )
     allowed_images = ("photo" in inp.manifest.images_allowed) + (
         "signature" in inp.manifest.images_allowed
     )

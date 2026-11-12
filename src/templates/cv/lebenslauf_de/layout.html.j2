@@ -37,9 +37,9 @@ body { font-size: {{ font_pt }}pt; }
 {% if personal %}
 <section>
   <h2>{{ labels.personal }}</h2>
-  <table class="grid">
+  <table class="grid"><colgroup><col class="c1"><col></colgroup>
     {% for label, value in personal.items() %}
-    <tr><td class="when"><strong>{{ label }}:</strong></td><td class="what">{{ value }}</td></tr>
+    <tr><td class="when lbl"><strong>{{ label }}:</strong></td><td class="what">{{ value }}</td></tr>
     {% endfor %}
   </table>
 </section>
@@ -49,7 +49,7 @@ body { font-size: {{ font_pt }}pt; }
 {% if key in by_key %}
 <section>
   <h2>{{ labels[key] }}</h2>
-  <table class="grid">
+  <table class="grid"><colgroup><col class="c1"><col></colgroup>
     {% for item in by_key[key].items %}
     <tr>
       <td class="when">
@@ -76,9 +76,9 @@ body { font-size: {{ font_pt }}pt; }
 {% if "skills" in by_key %}
 <section>
   <h2>{{ labels.skills }}</h2>
-  <table class="grid">
+  <table class="grid"><colgroup><col class="c1"><col></colgroup>
     {% for item in by_key["skills"].items %}
-    <tr>{% if item.title %}<td class="when"><strong>{{ item.title }}:</strong></td><td class="what">{{ item.text }}</td>{% else %}<td class="what" colspan="2">{{ item.text }}</td>{% endif %}</tr>
+    <tr>{% if item.title %}<td class="when lbl"><strong>{{ item.title }}:</strong></td><td class="what">{{ item.text }}</td>{% else %}<td class="what" colspan="2">{{ item.text }}</td>{% endif %}</tr>
     {% endfor %}
   </table>
 </section>
@@ -87,9 +87,9 @@ body { font-size: {{ font_pt }}pt; }
 {% if "languages" in by_key %}
 <section>
   <h2>{{ labels.languages }}</h2>
-  <table class="grid">
+  <table class="grid"><colgroup><col class="c1"><col></colgroup>
     {% for item in by_key["languages"].items %}
-    <tr><td class="when"><strong>{{ item.title }}:</strong></td><td class="what">{{ item.text }}</td></tr>
+    <tr><td class="when lbl"><strong>{{ item.title }}:</strong></td><td class="what">{{ item.text }}</td></tr>
     {% endfor %}
   </table>
 </section>

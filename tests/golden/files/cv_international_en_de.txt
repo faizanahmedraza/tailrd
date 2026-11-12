@@ -18,7 +18,7 @@ B.Sc. Informatik 10/2015 – 09/2018
 Universität Augsburg
 Note: 1,9
 Kenntnisse
-Python, FastAPI, PostgreSQL, Docker, Git, pytest, Java
+Python, FastAPI, PostgreSQL, Docker, Git, pytest, Java, AWS, REST API
 Zertifikate
 AWS Certified Cloud Practitioner 2022
 Sprachen

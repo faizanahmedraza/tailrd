@@ -227,7 +227,7 @@ def run_application(
                     # Only the tail (last lines, date, signature) would sit alone on a new page.
                     cv_fit = fit_pages(
                         render_cv, cv.cv, target_pages=first.pages - 1, font_pt=cv_start,
-                        min_pt=cv_min, allow_overflow=True,
+                        min_pt=cv_min, allow_overflow=True, drop=drop_one,
                         render_spaced=render_cv, spacing=lang_options.line_spacing,
                     )  # fmt: skip
             cv_fit = fill_page(

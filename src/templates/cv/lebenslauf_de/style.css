@@ -7,11 +7,13 @@ p { margin: 0 0 2mm; }
 .head .id { flex: 1; }
 .contact { font-size: 9.5pt; color: #222222; }
 .photo { width: 35mm; height: 45mm; object-fit: cover; margin-left: 8mm; flex: none; }
-table.grid { width: 100%; border-collapse: collapse; }
+table.grid { width: 100%; border-collapse: collapse; table-layout: fixed; }
+table.grid col.c1 { width: 40mm; }
 table.grid tr { break-inside: avoid; }
 table.grid td { vertical-align: top; padding: 0 0 1.6mm 0; }
 td.when { width: 34mm; padding-right: 6mm; color: #444444; white-space: nowrap; }
-td.what { width: auto; }
+td.what { width: auto; overflow-wrap: break-word; }
+td.lbl { white-space: normal; overflow-wrap: break-word; hyphens: auto; }
 .t { font-weight: 600; }
 .s { color: #222222; }
 .x { color: #222222; }

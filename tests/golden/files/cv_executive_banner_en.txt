@@ -21,7 +21,7 @@ Projects
 Bike-share demand forecast
 personal project predicting daily rentals from public weather data. (Python, scikit-learn)
 Skills
-Python, pandas, SQL, Power BI, dbt, Excel, Git
+Python, pandas, SQL, Power BI, dbt, Excel, Git, Dashboards
 Certifications
 Microsoft PL-300 Power BI Data Analyst 2023
 Languages

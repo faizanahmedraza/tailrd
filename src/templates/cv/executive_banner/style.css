@@ -16,6 +16,9 @@ h1 { font-size: 26pt; font-weight: 600; margin: 0 0 2mm; line-height: 1.05; colo
 .photo { width: 28mm; height: 37mm; object-fit: cover; border: 1.2mm solid #ffffff; flex: none; }
 h2 { font-size: 11pt; font-weight: 600; color: #14304f; margin: 5mm 0 2mm; padding-left: 3mm; border-left: 1.6mm solid #14304f; break-after: avoid; }
 p { margin: 0 0 1.5mm; }
+.kv { display: flex; gap: 2mm; align-items: baseline; }
+.kv .k { flex: 0 0 40mm; min-width: 0; overflow-wrap: anywhere; }
+.kv .v { flex: 1 1 0; min-width: 0; }
 .entry { margin: 0 0 2.5mm; break-inside: avoid; }
 .line { display: flex; justify-content: space-between; gap: 6mm; }
 .t { font-weight: 600; }

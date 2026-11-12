@@ -237,3 +237,26 @@ def test_language_names_are_written_in_the_cv_language() -> None:
     names_en = [i.title for i in next(s for s in en.cv.sections if s.key == "languages").items]
     names_de = [i.title for i in next(s for s in de.cv.sections if s.key == "languages").items]
     assert names_en == ["German", "English"] and names_de == ["Deutsch", "Englisch"]
+
+
+def _skill_names(result) -> list[str]:  # type: ignore[no-untyped-def]
+    section = next(s for s in result.cv.sections if s.key == "skills")
+    return [n.strip() for i in section.items for n in i.text.split(",")]
+
+
+def test_skills_the_work_backs_up_are_added_automatically() -> None:
+    profile = EN_PROFILE.model_copy(
+        update={"skills": [s for s in EN_PROFILE.skills if s.name.casefold() != "sql"]}
+    )
+    assert "SQL" in " ".join(b.text for e in profile.experience for b in e.bullets)  # the evidence
+    tailored = write_cv(profile, EN_JD, None, "en", today=TODAY)
+    assert "SQL" in _skill_names(tailored)
+    assert "SQL" not in _skill_names(write_cv(profile, EN_JD, None, "en", today=TODAY, strict=True))
+    assert len(_skill_names(tailored)) <= 14
+
+
+def test_nothing_is_added_that_the_candidate_never_mentioned() -> None:
+    profile = EN_PROFILE.model_copy(update={"skills": [], "projects": []})
+    jd = EN_JD.model_copy(update={"keywords": [*EN_JD.keywords, "Kubernetes", "Terraform"]})
+    names = [n.casefold() for n in _skill_names(write_cv(profile, jd, None, "en", today=TODAY))]
+    assert "kubernetes" not in names and "terraform" not in names

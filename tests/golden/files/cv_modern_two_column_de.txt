@@ -18,18 +18,19 @@ Kenntnisse
 Indexierung in PostgreSQL.
 Python, FastAPI, PostgreSQL,
 Einführung automatisierter Tests mit pytest und GitLab CI.
-Docker, Git, pytest, Java
-Werkstudentin 10/2018 – 02/2021
-Sprachen Alpenbyte Software, Augsburg
-Pflege eines internen Verwaltungswerkzeugs in Java.
+Docker, Git, pytest, Java, AWS,
+REST API Werkstudentin 10/2018 – 02/2021
+Alpenbyte Software, Augsburg
+Sprachen Pflege eines internen Verwaltungswerkzeugs in Java.
 Deutsch
-Muttersprache
 Ausbildung
-Englisch
+Muttersprache
 B.Sc. Informatik 10/2015 – 09/2018
-C1
+Englisch
 Universität Augsburg
-Zertifikate Note: 1,9
+C1
+Note: 1,9
+Zertifikate
 AWS Certified Cloud
 Practitioner
 2022

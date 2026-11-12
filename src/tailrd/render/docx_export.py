@@ -435,9 +435,9 @@ class _CvWriter:
         p = k.para(self.doc, align=k.CENTER if s.centered else None, after_mm=1.5, line=self.line)
         k.run(p, self.cv.summary)
 
-    def _label_grid(self, rows: list[tuple[str, str]]) -> None:
-        """Label in the first column, value in the second (the German layout's grids)."""
-        first = self.s.date_mm + self.s.date_gap
+    def _label_grid(self, rows: list[tuple[str, str]], first_mm: float | None = None) -> None:
+        """Label in the first column, value in the second; a long label wraps inside its column."""
+        first = first_mm or self.s.date_mm + self.s.date_gap
         t = k.table(self.doc, [first, self.width - first], rows=len(rows))
         for index, (row, (label, value)) in enumerate(zip(t.rows, rows, strict=True)):
             after = 1.6 if index < len(rows) - 1 else max(0.0, 1.6 - self.s.head.before)
@@ -470,6 +470,9 @@ class _CvWriter:
         self.heading(self.doc, self.lab["skills"], s.head)
         if s.labelled:
             self._label_grid([(item.title, item.text) for item in sec.items])
+            return
+        if not s.centered and s.entry != "plain":
+            self._label_grid([(item.title, item.text) for item in sec.items], 42.0)
             return
         for item in sec.items:
             p = k.para(

@@ -18,7 +18,7 @@ B.Sc. Informatik, Universität Augsburg
 10/2015 – 09/2018
 Note: 1,9
 Kenntnisse
-Python, FastAPI, PostgreSQL, Docker, Git, pytest, Java
+Python, FastAPI, PostgreSQL, Docker, Git, pytest, Java, AWS, REST API
 Sprachen
 Deutsch (Muttersprache), Englisch (C1)
 Zertifikate

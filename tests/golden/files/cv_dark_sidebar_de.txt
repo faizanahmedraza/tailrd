@@ -11,19 +11,19 @@ Softwareentwicklerin 03/2021 – heute
 Kenntnisse
 Rheinwerk Logistik GmbH, München
 Python, FastAPI, PostgreSQL, Entwicklung von REST-Schnittstellen mit Python und FastAPI für die
-Docker, Git, pytest, Java Sendungsverfolgung.
-Reduzierung der Antwortzeit einer Kernabfrage von 1,8 s auf 0,4 s durch
-Sprachen Indexierung in PostgreSQL.
-Einführung automatisierter Tests mit pytest und GitLab CI.
-Deutsch
-Muttersprache Werkstudentin 10/2018 – 02/2021
-Alpenbyte Software, Augsburg
-Englisch
-C1 Pflege eines internen Verwaltungswerkzeugs in Java.
+Docker, Git, pytest, Java, AWS, Sendungsverfolgung.
+REST API Reduzierung der Antwortzeit einer Kernabfrage von 1,8 s auf 0,4 s durch
+Indexierung in PostgreSQL.
+Sprachen Einführung automatisierter Tests mit pytest und GitLab CI.
+Deutsch Werkstudentin 10/2018 – 02/2021
+Muttersprache Alpenbyte Software, Augsburg
+Englisch Pflege eines internen Verwaltungswerkzeugs in Java.
+C1
 Ausbildung
 Zertifikate
-AWS Certified Cloud B.Sc. Informatik 10/2015 – 09/2018
-Practitioner Universität Augsburg
-2022 Note: 1,9
+B.Sc. Informatik 10/2015 – 09/2018
+AWS Certified Cloud Universität Augsburg
+Practitioner Note: 1,9
+2022
 Interessen
 Klettern, Fotografie

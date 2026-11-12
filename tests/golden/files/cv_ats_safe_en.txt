@@ -18,7 +18,7 @@ BSc Mathematics and Statistics, University of Leeds
 2016 – 2020
 Grade: 2:1
 Skills
-Python, pandas, SQL, Power BI, dbt, Excel, Git
+Python, pandas, SQL, Power BI, dbt, Excel, Git, Dashboards
 Languages
 English (native), German (B1)
 Projects

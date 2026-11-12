@@ -20,7 +20,7 @@ AUSBILDUNG
 Universität Augsburg
 Note: 1,9
 KENNTNISSE
-Python, FastAPI, PostgreSQL, Docker, Git, pytest, Java
+Python, FastAPI, PostgreSQL, Docker, Git, pytest, Java, AWS, REST API
 ZERTIFIKATE
 2022 AWS Certified Cloud Practitioner
 SPRACHEN

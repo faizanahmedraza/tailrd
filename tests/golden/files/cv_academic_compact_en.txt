@@ -20,6 +20,6 @@ personal project predicting daily rentals from public weather data. (Python, sci
 CERTIFICATIONS
 2023 Microsoft PL-300 Power BI Data Analyst
 SKILLS
-Python, pandas, SQL, Power BI, dbt, Excel, Git
+Python, pandas, SQL, Power BI, dbt, Excel, Git, Dashboards
 LANGUAGES
 English (native), German (B1)

@@ -13,7 +13,7 @@ Cut report preparation time from 6 hours to 1 hour by automating SQL and
 Skills Python scripts.
 Built weekly sales dashboards in Power BI used by 12 store managers.
 Python, pandas, SQL, Power BI,
-dbt, Excel, Git Combined 3 source systems (POS, CRM, inventory) into one reporting model.
+dbt, Excel, Git, Dashboards Combined 3 source systems (POS, CRM, inventory) into one reporting model.
 Junior Analyst Sep 2020 – Feb 2022
 Languages
 Northfield Logistics, Manchester

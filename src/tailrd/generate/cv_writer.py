@@ -19,7 +19,7 @@ from tailrd.errors import (
 )
 from tailrd.gaps.detector import experience_years
 from tailrd.generate.verifier import Issue, verify_cv
-from tailrd.lang.labels import level_label
+from tailrd.lang.labels import labels, level_label
 from tailrd.lang.names import language_label
 from tailrd.llm.base import LlmClient, LlmRequest
 from tailrd.llm.payload import Ledger, build_ledger
@@ -29,7 +29,7 @@ from tailrd.models.base import TailrdModel
 from tailrd.models.documents import CvContent, CvItem, CvSection, Lang
 from tailrd.models.jd import JobDescription
 from tailrd.models.profile import Experience, PartialDate, Profile
-from tailrd.skills import find_skills, mentions, similar_hit
+from tailrd.skills import canonical_skill, find_skills, mentions, similar_hit
 
 log = get_logger("generate.cv")
 MAX_JD_CHARS = 8000
@@ -37,6 +37,7 @@ MAX_RECENT_BULLETS = 4
 MAX_OLD_BULLETS = 2
 MAX_SKILLS = 14
 MAX_PROJECTS = 3
+MAX_EXTRA_SKILLS = 6
 Order = Literal["chronological", "relevance"]
 
 
@@ -86,6 +87,34 @@ def _jd_terms(jd: JobDescription) -> list[str]:
 
 def _score(text: str, terms: list[str]) -> int:
     return sum(1 for t in terms if mentions(text, t) or similar_hit(t, text))
+
+
+def _evidence_text(profile: Profile) -> str:
+    """What the candidate wrote about their work, studies and projects (not the skills list)."""
+    parts = [profile.summary or ""]
+    for e in profile.experience:
+        parts += [e.title, *(b.text for b in e.bullets), *e.technologies]
+    for p in profile.projects:
+        parts += [p.name, p.description, *p.technologies, *(b.text for b in p.bullets)]
+    for d in profile.education:
+        parts += [d.degree, d.field or "", *d.notes]
+    parts += [c.name for c in profile.certifications]
+    return "\n".join(parts)
+
+
+def evidenced_skills(profile: Profile, jd: JobDescription, have: list[str]) -> list[str]:
+    """Skills and keywords the job asks for that the candidate's own experience, education or
+    projects already mention, but that are missing from the skills list."""
+    evidence = _evidence_text(profile)
+    found: list[str] = []
+    for term in _jd_terms(jd):
+        if len(term) > 30 or len(term.split()) > 3 or not mentions(evidence, term):
+            continue
+        name = canonical_skill(term) or term.strip()
+        if any(mentions(h, name) or mentions(name, h) for h in (*have, *found)):
+            continue
+        found.append(name)
+    return found[:MAX_EXTRA_SKILLS]
 
 
 def _tailored_summary(
@@ -283,11 +312,17 @@ def assemble_cv(
     chosen = list(dict.fromkeys(known[s.casefold()] for s in draft.skills if s.casefold() in known))
     if not chosen:
         chosen = [s.name for s in profile.skills]
-    chosen = chosen if strict else chosen[:MAX_SKILLS]
+    extra: list[str] = []
+    if not strict:  # the draft's order stays; what the work backs up is added after it
+        extra = evidenced_skills(profile, jd, chosen)
+        chosen = [*chosen[: MAX_SKILLS - len(extra)], *extra]
     category_of = {s.name.casefold(): s.category for s in profile.skills}
+    more = labels(lang)["skills_more"] if any(category_of.get(n.casefold()) for n in chosen) else ""
+    added = {e.casefold() for e in extra}
     groups: dict[str, list[str]] = {}
     for name in chosen:
-        groups.setdefault(category_of.get(name.casefold()) or "", []).append(name)
+        cat = category_of.get(name.casefold()) or (more if name.casefold() in added else "")
+        groups.setdefault(cat, []).append(name)
     sections.append(
         CvSection(
             key="skills",

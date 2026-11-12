@@ -18,7 +18,7 @@ BSc Mathematics and Statistics 2016 – 2020
 University of Leeds
 Grade: 2:1
 Skills
-Python, pandas, SQL, Power BI, dbt, Excel, Git
+Python, pandas, SQL, Power BI, dbt, Excel, Git, Dashboards
 Projects
 Bike-share demand forecast
 personal project predicting daily rentals from public weather data. (Python, scikit-learn)
