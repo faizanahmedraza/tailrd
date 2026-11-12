@@ -11,9 +11,9 @@ table.grid { width: 100%; border-collapse: collapse; table-layout: fixed; }
 table.grid col.c1 { width: 40mm; }
 table.grid tr { break-inside: avoid; }
 table.grid td { vertical-align: top; padding: 0 0 1.6mm 0; }
-td.when { width: 34mm; padding-right: 6mm; color: #444444; white-space: nowrap; }
-td.what { width: auto; overflow-wrap: break-word; }
-td.lbl { white-space: normal; overflow-wrap: break-word; hyphens: auto; }
+table.grid td.when { width: 34mm; padding-right: 6mm; color: #444444; white-space: nowrap; }
+table.grid td.what { width: auto; overflow-wrap: break-word; }
+table.grid td.lbl { white-space: normal; overflow-wrap: break-word; hyphens: auto; }
 .t { font-weight: 600; }
 .s { color: #222222; }
 .x { color: #222222; }

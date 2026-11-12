@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.2 (2026-11-12)
+
+- CV: a long skill-group label (such as "Agentic AI & LLM Systems") no longer sticks to its text. In the German layout the label column keeps its 6 mm gap (a padding rule was being overridden), and in the ATS-Safe and Centered layouts a long label gets its own line. The Word file does the same.
+
 ## 0.7.1 (2026-11-12)
 
 - CV: a bold label with its text beside it (skill groups, personal data, languages) keeps a fixed label column and a gap; a long label wraps inside its column instead of eating the gap. The same holds in the Word file.

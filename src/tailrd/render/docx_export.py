@@ -478,7 +478,11 @@ class _CvWriter:
             p = k.para(
                 self.doc, align=k.CENTER if s.centered else None, after_mm=1.0, line=self.line
             )
-            if item.title:
+            if item.title and len(item.title) > 22:  # a long label gets its own line, as in the PDF
+                k.run(p, f"{item.title}:", bold=True)
+                p.add_run().add_break()
+                k.run(p, item.text)
+            elif item.title:
                 self.label_value(p, item.title, item.text)
             else:
                 k.run(p, item.text)

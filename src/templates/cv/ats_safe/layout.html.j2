@@ -48,7 +48,7 @@ body { font-size: {{ font_pt }}pt; }
 {% if "skills" in by_key %}
 <h2>{{ labels.skills }}</h2>
 {% for item in by_key["skills"].items %}
-<p>{% if item.title %}<strong>{{ item.title }}:</strong> {% endif %}{{ item.text }}</p>
+<p>{% if item.title %}<strong>{{ item.title }}:</strong>{% if item.title | length > 22 %}<br>{% else %} {% endif %}{% endif %}{{ item.text }}</p>
 {% endfor %}
 {% endif %}
 
