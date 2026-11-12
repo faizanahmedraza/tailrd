@@ -9,9 +9,16 @@ from tailrd.lang.names import LANG_ALIASES
 from tailrd.models.jd import JobDescription
 from tailrd.models.profile import Profile
 from tailrd.scoring import constants as c
-from tailrd.scoring.ats import AtsDetail
+from tailrd.scoring.ats import LEVEL_NAMES, LEVELS, AtsDetail
 
 Recommendation = Literal["Strong Yes", "Yes", "Maybe", "No"]
+_MEANING = {
+    "intern": "an internship or working-student role",
+    "junior": "an entry-level role (up to about 2 years)",
+    "mid": "a role for about 2 to 5 years of experience",
+    "senior": "a role for 5 or more years of experience",
+    "lead": "a role that leads a team or an area",
+}
 _CEFR = {"A1": 1, "A2": 2, "B1": 3, "B2": 4, "C1": 5, "C2": 6, "native": 7}
 _NATIVE = {"native", "muttersprache", "muttersprachlich", "mother tongue"}
 _CERT_CODE = re.compile(r"\b[A-Za-z]{1,4}-?\d{2,4}\b")
@@ -81,6 +88,23 @@ def recommend(
     return label, _reasons(detail, blockers, jd)
 
 
+def _fit_reason(detail: AtsDetail, jd: JobDescription, fit: int) -> str:
+    level = LEVELS.get(jd.seniority)
+    if level is None or detail.level not in LEVEL_NAMES:
+        return f"Experience fit is {fit} of 20."
+    gap = abs(level - LEVEL_NAMES.index(detail.level))
+    close = (
+        "The level of the job and your experience match."
+        if gap == 0
+        else f"The level of the job and your experience are {gap} step{'s' if gap > 1 else ''} apart; "
+        "the further apart, the lower the score, whether you have more or less experience than the job asks for."
+    )
+    return (
+        f"Experience and seniority fit is {fit} of 20. The job reads as {_MEANING[jd.seniority]}; "
+        f"your profile shows about {detail.years:g} years, which looks {detail.level}-level. {close}"
+    )
+
+
 def _reasons(detail: AtsDetail, blockers: list[str], jd: JobDescription) -> list[str]:
     r = detail.report
     reasons: list[str] = []
@@ -98,12 +122,8 @@ def _reasons(detail: AtsDetail, blockers: list[str], jd: JobDescription) -> list
     for b in blockers[:2]:
         reasons.append(f"Possible blocker: {b}.")
     fit = r.breakdown["experience_fit"]
-    reasons.append(
-        f"Experience and seniority fit is {fit} of 20 for a {jd.seniority} role."
-        if jd.seniority != "unknown"
-        else f"Experience fit is {fit} of 20."
-    )
-    reasons.extend(n for n in detail.notes[:1])
+    reasons.append(_fit_reason(detail, jd, fit))
+    reasons.extend([n for n in detail.notes if not n.startswith("Layout tip")][:1])
     while len(reasons) < 3:
         reasons.append(f"Overall ATS score is {r.score} of 100.")
     return reasons[:5]

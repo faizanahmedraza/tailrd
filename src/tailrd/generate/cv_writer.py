@@ -20,6 +20,7 @@ from tailrd.errors import (
 from tailrd.gaps.detector import experience_years
 from tailrd.generate.verifier import Issue, verify_cv
 from tailrd.lang.labels import level_label
+from tailrd.lang.names import language_label
 from tailrd.llm.base import LlmClient, LlmRequest
 from tailrd.llm.payload import Ledger, build_ledger
 from tailrd.llm.prompt_loader import load_prompt
@@ -316,7 +317,8 @@ def assemble_cv(
         CvSection(
             key="languages",
             items=[
-                CvItem(title=x.language, text=level_label(x.level, lang)) for x in profile.languages
+                CvItem(title=language_label(x.language, lang), text=level_label(x.level, lang))
+                for x in profile.languages
             ],
         )
     )

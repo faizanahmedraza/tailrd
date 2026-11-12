@@ -8,7 +8,7 @@ from typing import Generic, TypeVar
 
 from tailrd.errors import LayoutFitError
 from tailrd.models.documents import CvContent
-from tailrd.render.pdf import analyse_pdf
+from tailrd.render.pdf import analyse_pdf, last_page_fill
 
 T = TypeVar("T")
 MIN_JOBS_KEPT = 2
@@ -23,7 +23,8 @@ class FitResult(Generic[T]):
     font_pt: float
     pages: int
     dropped: list[str] = field(default_factory=list)
-    spacing: float | None = None  # set when the line spacing was tightened to fit
+    spacing: float | None = None  # set when the line spacing was tightened (or loosened) to fit
+    gap_mm: float = 0.0  # extra space between sections and entries added to use the page
 
 
 def _start_key(start: str | None) -> str:
@@ -72,6 +73,43 @@ def drop_one(cv: CvContent) -> tuple[CvContent, str] | None:
         experience.items.remove(worst_job)
         return new, f"job: {worst_job.subtitle or worst_job.title}"
     return None
+
+
+def fill_page(
+    render: Callable[[CvContent, float, float, float], bytes],
+    fit: FitResult[CvContent],
+    *,
+    spacing: float,
+    max_font_pt: float,
+    target: float = 0.88,
+    max_spacing: float = 1.5,
+    max_gap_mm: float = 3.0,
+    max_steps: int = 12,
+) -> FitResult[CvContent]:
+    """Use a half-empty last page gently: a little more air between sections and lines and a
+    slightly larger font, one small step each in turn, as long as the page count stays the same."""
+    best = fit
+    size, line, gap = fit.font_pt, fit.spacing or spacing, fit.gap_mm
+    fill = last_page_fill(fit.pdf)
+    for turn in range(max_steps):
+        knob = turn % 3
+        next_size, next_line, next_gap = size, line, gap
+        if knob == 0 and gap + 0.5 <= max_gap_mm + 1e-9:
+            next_gap = round(gap + 0.5, 2)
+        elif knob == 1 and line + 0.05 <= max_spacing + 1e-9:
+            next_line = round(line + 0.05, 2)
+        elif knob == 2 and size + 0.25 <= max_font_pt + 1e-9:
+            next_size = round(size + 0.25, 2)
+        else:
+            continue
+        if fill >= target:
+            break
+        pdf = render(fit.content, next_size, next_line, next_gap)
+        if analyse_pdf(pdf).pages != fit.pages:
+            break
+        size, line, gap, fill = next_size, next_line, next_gap, last_page_fill(pdf)
+        best = FitResult(pdf, fit.content, size, fit.pages, fit.dropped, line, gap)
+    return best
 
 
 def fit_pages(

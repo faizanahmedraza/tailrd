@@ -110,7 +110,7 @@ data/drafts/                                       jobs you started but have not
 | `dark_sidebar` | Dark left column for contact, skills and languages; photo optional |
 | `minimal_centered` | Airy, centered name and thin lines, chronological |
 
-Cover letters have four layouts: `din5008_de` (German, with fold marks), `standard_en` (English), and `modern_letter` and `minimal_letter` (both languages). Pick one on the options page, set a default under Settings, or use `tailrd apply --letter-layout`. The layout lists are collapsed until you open them. New layouts are folders under `src/templates/` with a manifest; no code change is needed. Word versions (`--no-docx` or the checkbox on the options page turn them off) are plain and ATS-friendly: real headings and bullets, no photo or signature.
+Cover letters have four layouts: `din5008_de` (German, with fold marks), `standard_en` (English), and `modern_letter` and `minimal_letter` (both languages). Pick one on the options page, set a default under Settings, or use `tailrd apply --letter-layout`. The layout lists are collapsed until you open them. New layouts are folders under `src/templates/` with a manifest; no code change is needed. Word versions (`--no-docx` or the checkbox on the options page turn them off) follow the chosen layout, including photo and signature (the ATS-Safe layout has none), and carry their font inside the file.
 
 ## Privacy
 

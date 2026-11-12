@@ -35,7 +35,7 @@ body { font-size: {{ font_pt }}pt; }
   {{ [item.title, item.subtitle, item.location] | select | join(", ") }}<br>
   {% set when = fmt.month(item.start) if key == "certifications" else fmt.period(item.start, item.end, item.open_end) %}
   {% if when %}{{ when }}<br>{% endif %}
-  {% if item.text %}{% if key == "education" %}{{ labels.grade }}: {% endif %}{{ item.text }}<br>{% endif %}
+  {% if item.text %}{% if key == "education" %}<strong>{{ labels.grade }}:</strong> {% endif %}{{ item.text }}<br>{% endif %}
   {% for b in item.bullets %}- {{ b }}<br>{% endfor %}
 </p>
 {% endfor %}
@@ -48,7 +48,7 @@ body { font-size: {{ font_pt }}pt; }
 {% if "skills" in by_key %}
 <h2>{{ labels.skills }}</h2>
 {% for item in by_key["skills"].items %}
-<p>{% if item.title %}{{ item.title }}: {% endif %}{{ item.text }}</p>
+<p>{% if item.title %}<strong>{{ item.title }}:</strong> {% endif %}{{ item.text }}</p>
 {% endfor %}
 {% endif %}
 

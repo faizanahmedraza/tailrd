@@ -229,3 +229,11 @@ def test_certifications_can_be_left_out() -> None:
     without = write_cv(EN_PROFILE, EN_JD, None, "en", today=TODAY, include_certifications=False)
     assert any(s.key == "certifications" for s in with_certs.cv.sections)
     assert not any(s.key == "certifications" for s in without.cv.sections)
+
+
+def test_language_names_are_written_in_the_cv_language() -> None:
+    en = write_cv(DE_PROFILE, DE_JD, None, "en", today=TODAY)
+    de = write_cv(DE_PROFILE, DE_JD, None, "de", today=TODAY)
+    names_en = [i.title for i in next(s for s in en.cv.sections if s.key == "languages").items]
+    names_de = [i.title for i in next(s for s in de.cv.sections if s.key == "languages").items]
+    assert names_en == ["German", "English"] and names_de == ["Deutsch", "Englisch"]

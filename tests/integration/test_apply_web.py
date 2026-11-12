@@ -248,7 +248,7 @@ def test_generate_shows_report_and_serves_pdfs(client: TestClient, tmp_path: Pat
 
     text = analyse_pdf((out / "CV_Lena_Schneider.pdf").read_bytes()).text
     assert (
-        "Geburtsdatum 31.01.1990" in text and "Staatsangehörigkeit" not in text
+        "Geburtsdatum: 31.01.1990" in text and "Staatsangeh÷rigkeit" not in text
     )  # only the ticked field
     assert "30 Kollegen" not in (tmp_path / "data" / "profile" / "profile.json").read_text(
         encoding="utf-8"

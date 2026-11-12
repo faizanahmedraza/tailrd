@@ -86,7 +86,7 @@
 
         <p style="margin-top:12px"><strong>Matched:</strong> {{ a.ats.matched | join(", ") or "none" }}</p>
         <p style="margin-bottom:0"><strong>Missing:</strong> {{ a.ats.missing | join(", ") or "none" }}</p>
-        {% if a.ats.covered %}<p class="hint" style="margin:8px 0 0">Counted as matched through your profile (other wording or not written on this CV): {{ a.ats.covered | join(", ") }}.</p>{% endif %}
+        {% if a.ats.covered %}<p class="hint" style="margin:8px 0 0">Not on this CV, but your profile or answers show them (or something close), so they count as matched and not as missing: {{ a.ats.covered | join(", ") }}. "SQL (as postgresql)" means the job says SQL and your profile says PostgreSQL.</p>{% endif %}
       </div>
 
       <div class="card">

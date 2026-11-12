@@ -310,3 +310,48 @@ def test_confirmed_answers_count_as_evidence() -> None:
         )
     )  # fmt: skip
     assert d.report.missing == [] and d.report.covered == ["Kubernetes"]
+
+
+def test_a_clean_file_scores_full_formatting_in_every_layout() -> None:
+    for manifest in REG.list("cv"):
+        if "en" not in manifest.languages:
+            continue
+        d = detail_for(EN_PROFILE, EN_JD, GOOD_TEXT_EN, layout=manifest.id)
+        assert d.report.breakdown["formatting"] == 15, manifest.id
+        assert d.report.breakdown["structure"] == 20, manifest.id
+    column = detail_for(EN_PROFILE, EN_JD, GOOD_TEXT_EN, layout="modern_two_column")
+    assert any(n.startswith("Layout tip") for n in column.notes)  # advice, not a deduction
+    assert not any(
+        n.startswith("Layout tip")
+        for n in detail_for(EN_PROFILE, EN_JD, GOOD_TEXT_EN, layout="ats_safe").notes
+    )
+
+
+def test_headings_in_capitals_are_still_headings() -> None:
+    shouted = (
+        GOOD_TEXT_EN.replace("Experience", "EXPERIENCE")
+        .replace("Skills", "SKILLS")
+        .replace("Education", "EDUCATION")
+    )
+    assert detail_for(EN_PROFILE, EN_JD, shouted).report.breakdown["structure"] == 20
+    assert (
+        detail_for(
+            EN_PROFILE, EN_JD, shouted.replace("Alex Morgan", "ALEX MORGAN")
+        ).report.breakdown["structure"]
+        == 20
+    )
+
+
+def test_the_seniority_sentence_explains_the_levels() -> None:
+    jd = EN_JD.model_copy(update={"seniority": "intern"})
+    d = detail_for(EN_PROFILE, jd, GOOD_TEXT_EN)
+    _, reasons = recommend(d, [], jd)
+    text = next(r for r in reasons if r.startswith("Experience and seniority fit"))
+    assert "internship or working-student role" in text and "years" in text
+    assert d.level in text and "step" in text and "more or less experience" in text
+    same = EN_JD.model_copy(update={"seniority": d.level if d.level != "entry" else "junior"})
+    _, reasons = recommend(detail_for(EN_PROFILE, same, GOOD_TEXT_EN), [], same)
+    assert any("Experience and seniority fit" in r for r in reasons)
+    unknown = EN_JD.model_copy(update={"seniority": "unknown"})
+    _, reasons = recommend(detail_for(EN_PROFILE, unknown, GOOD_TEXT_EN), [], unknown)
+    assert any(r.startswith("Experience fit is") for r in reasons)

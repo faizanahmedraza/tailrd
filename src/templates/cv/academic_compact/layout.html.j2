@@ -40,7 +40,7 @@ body { font-size: {{ font_pt }}pt; }
   <div class="when">{% if key == "certifications" %}{{ fmt.month(item.start) }}{% else %}{{ fmt.period(item.start, item.end, item.open_end) }}{% endif %}</div>
   <div class="body">
     <div><span class="t">{{ item.title }}</span>{% if item.subtitle or item.location %}, {{ item.subtitle }}{% if item.subtitle and item.location %}, {% endif %}{{ item.location }}{% endif %}</div>
-    {% if item.text %}<div>{% if key == "education" %}{{ labels.grade }}: {% endif %}{{ item.text }}</div>{% endif %}
+    {% if item.text %}<div>{% if key == "education" %}<strong>{{ labels.grade }}:</strong> {% endif %}{{ item.text }}</div>{% endif %}
     {% if item.bullets %}<ul>{% for b in item.bullets %}<li>{{ b }}</li>{% endfor %}</ul>{% endif %}
   </div>
 </div>

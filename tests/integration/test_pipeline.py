@@ -429,7 +429,23 @@ def test_layout_and_language_helpers(tmp_path: Path) -> None:
     )
 
 
-def test_docx_export_keeps_headings_dates_and_language(tmp_path: Path) -> None:
+def _docx_text(path: Path) -> str:
+    from docx import Document
+    from docx.oxml.ns import qn
+
+    body = Document(str(path)).element.body
+    lines = ("".join(t.text or "" for t in p.iter(qn("w:t"))) for p in body.iter(qn("w:p")))
+    return " ".join(" ".join(lines).split())
+
+
+def _docx_parts(path: Path) -> list[str]:
+    import zipfile
+
+    with zipfile.ZipFile(path) as z:
+        return z.namelist()
+
+
+def test_docx_export_keeps_headings_dates_language_and_pictures(tmp_path: Path) -> None:
     from docx import Document
 
     s = settings_for(tmp_path)
@@ -447,24 +463,50 @@ def test_docx_export_keeps_headings_dates_and_language(tmp_path: Path) -> None:
     }  # fmt: skip
     assert len(list(res.files.archive_dir.glob("*.docx"))) == 4
 
-    de = Document(str(out / "CV_Lena_Schneider_DE.docx"))
+    de_path = out / "CV_Lena_Schneider_DE.docx"
+    de = Document(str(de_path))
     headings = [p.text for p in de.paragraphs if p.style.name.startswith("Heading")]
-    assert headings[:2] == ["Lena Schneider", "Persönliche Daten"]
-    assert {"Berufserfahrung", "Ausbildung", "Kenntnisse"} <= set(headings)
-    text = "\n".join(p.text for p in de.paragraphs)
+    assert _docx_text(de_path).startswith("Lena Schneider")  # the name sits beside the photo
+    assert {"Persönliche Daten", "Berufserfahrung", "Ausbildung", "Kenntnisse"} <= set(headings)
+    text = _docx_text(de_path)
     assert "Geburtsdatum: 31.01.1990" in text and "03/2021" in text and "heute" in text.lower()
-    assert any(p.style.name == "List Bullet" for p in de.paragraphs)
-    assert not de.inline_shapes and not de.tables
+    assert de.element.body.xpath('.//w:pStyle[@w:val="ListBullet"]')  # real bullets, in the grid
+    assert de.tables  # the date column of the layout
+    parts = _docx_parts(de_path)
+    assert len([n for n in parts if n.startswith("word/media/")]) == 2  # photo and signature
+    assert "word/fonts/font1.odttf" in parts  # the PDF's font travels with the file
 
-    en = Document(str(out / "CV_Lena_Schneider_EN.docx"))
-    assert "Experience" in [p.text for p in en.paragraphs if p.style.name.startswith("Heading")]
-    assert "Mar 2021" in "\n".join(p.text for p in en.paragraphs)
+    en_path = out / "CV_Lena_Schneider_EN.docx"
+    assert "Experience" in [
+        p.text for p in Document(str(en_path)).paragraphs if p.style.name.startswith("Heading")
+    ]
+    assert "Mar 2021" in _docx_text(en_path)
 
-    letter = "\n".join(
-        p.text for p in Document(str(out / "CoverLetter_Lena_Schneider_DE.docx")).paragraphs
-    )
+    letter_path = out / "CoverLetter_Lena_Schneider_DE.docx"
+    letter = _docx_text(letter_path)
     assert "Anlagen: Zeugnisse" in letter and "Isarwerk Software GmbH" in letter
     assert "Sehr geehrte Frau Brandt" in letter and "München, " in letter
+    letter_parts = _docx_parts(letter_path)
+    assert len([n for n in letter_parts if n.startswith("word/media/")]) == 1  # the signature
+    assert "word/header1.xml" in letter_parts  # DIN 5008 fold marks
+
+
+@pytest.mark.parametrize("layout", [m.id for m in REGISTRY.list("cv") if "de" in m.languages])
+def test_every_layout_gets_a_word_file_with_the_same_pictures(tmp_path: Path, layout: str) -> None:
+    s = settings_for(tmp_path)
+    profile, _ = save_profile(s, "cv_de.txt")
+    run_application(
+        s, profile, jd("jd_de.txt"),
+        options(language="de", layout=layout, include_photo=True, include_signature=True,
+                place="München", export_docx=True), None, now=lambda: CLOCK,
+    )  # fmt: skip
+    path = s.output_dir / "CV_Lena_Schneider.docx"
+    pdf = analyse_pdf((s.output_dir / "CV_Lena_Schneider.pdf").read_bytes())
+    media = [n for n in _docx_parts(path) if n.startswith("word/media/")]
+    assert len(media) == pdf.images  # ATS-Safe has none; the others photo and signature
+    text = _docx_text(path)
+    for word in ("Lena Schneider", "Berufserfahrung", "Kenntnisse", "Note: 1,9"):
+        assert word in text, word
 
 
 def test_docx_is_on_by_default_and_can_be_switched_off(tmp_path: Path) -> None:

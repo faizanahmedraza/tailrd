@@ -183,3 +183,43 @@ def test_spacing_is_left_alone_when_the_font_is_enough(renderer) -> None:  # typ
         render_spaced=render, spacing=1.3,
     )  # fmt: skip
     assert res.pages == 1 and res.spacing is None
+
+
+def filling_fn(r: ChromiumRenderer):  # type: ignore[no-untyped-def]
+    def render(
+        cv: CvContent, font_pt: float, spacing: float | None = None, gap: float = 0.0
+    ) -> bytes:
+        ctx = cv_context(
+            LAYOUT, cv, PROFILE, OPTIONS, Assets(), font_pt=font_pt, line_spacing=spacing,
+            gap_extra=gap,
+        )  # fmt: skip
+        return r.render(render_html(LAYOUT, ctx))
+
+    return render
+
+
+def test_a_half_empty_page_is_used_gently_and_stays_one_page(renderer) -> None:  # type: ignore[no-untyped-def]
+    from tailrd.generate.fitter import fill_page
+    from tailrd.render.pdf import analyse_pdf, last_page_fill
+
+    render = filling_fn(renderer)
+    first = fit_pages(render, long_cv(jobs=2, bullets=1), target_pages=1, font_pt=10, min_pt=9)
+    filled = fill_page(render, first, spacing=1.3, max_font_pt=11)
+    assert analyse_pdf(filled.pdf).pages == 1 and filled.pages == 1
+    assert last_page_fill(filled.pdf) > last_page_fill(first.pdf)
+    assert filled.font_pt <= 11 and (filled.spacing or 1.3) <= 1.5 and filled.gap_mm <= 3.0
+    assert filled.font_pt > 10 or (filled.spacing or 1.3) > 1.3 or filled.gap_mm > 0
+
+
+def test_a_full_page_is_left_as_it_is(renderer) -> None:  # type: ignore[no-untyped-def]
+    from tailrd.generate.fitter import fill_page
+    from tailrd.render.pdf import last_page_fill
+
+    render = filling_fn(renderer)
+    full = fit_pages(
+        render, long_cv(jobs=8, bullets=4), target_pages=1, font_pt=10, min_pt=9, drop=drop_one
+    )
+    if last_page_fill(full.pdf) < 0.88:
+        pytest.skip("this machine's fonts leave the page less full")
+    again = fill_page(render, full, spacing=1.3, max_font_pt=11)
+    assert again is full

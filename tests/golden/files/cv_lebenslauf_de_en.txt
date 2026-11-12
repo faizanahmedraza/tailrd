@@ -8,8 +8,8 @@ GitHub: https://github.com/alexmorgan-example
 Summary
 Data Analyst with experience in Python, SQL, pandas and Power BI, matching what this role asks for.
 Personal details
-Date of birth 31 January 1990
-Nationality deutsch
+Date of birth: 31 January 1990
+Nationality: deutsch
 Experience
 Mar 2022 – Present Data Analyst
 BrightMart Ltd, London
@@ -32,7 +32,7 @@ Certifications
 Skills
 Python, pandas, SQL, Power BI, dbt, Excel, Git
 Languages
-English native
-German B1
+English: native
+German: B1
 Munich, 7 November 2026
 Alex Morgan

@@ -177,6 +177,21 @@ def test_view_shows_the_application_and_delete_removes_it(client: TestClient) ->
     detail = client.get("/tracker/1").text
     assert "Acme" in detail and "Role 1" in detail and "Call on Friday" in detail
     assert 'data-confirm="Delete' in detail
+    assert 'href="/tracker/1"' not in detail and ">View<" not in detail  # no View on its own page
+    assert 'name="status"' in detail and 'name="follow_up"' in detail and 'name="notes"' in detail
+    saved = client.post(
+        "/tracker/1",
+        data={
+            "status": "interview",
+            "follow_up": "2026-12-01",
+            "notes": "Moved to Monday",
+            "back": "/tracker/1",
+        },
+    )
+    assert saved.url.path == "/tracker/1" and "Saved: Acme" in saved.text
+    updated = repo.get(1)
+    assert updated is not None and updated.status == "interview"
+    assert updated.follow_up_on == date(2026, 12, 1) and updated.notes == "Moved to Monday"
     assert client.get("/tracker/99").status_code == 400
     r = client.post("/tracker/1/delete", data={"back": "/"})
     assert r.url.path == "/" and "Deleted: Acme" in r.text

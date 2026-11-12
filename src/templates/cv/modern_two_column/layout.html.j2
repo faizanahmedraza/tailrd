@@ -80,7 +80,7 @@ body { font-size: {{ font_pt }}pt; }
           <span class="when">{{ fmt.period(item.start, item.end, item.open_end) }}</span>
         </div>
         {% if item.subtitle or item.location %}<div class="s">{{ item.subtitle }}{% if item.subtitle and item.location %}, {% endif %}{{ item.location }}</div>{% endif %}
-        {% if item.text %}<div class="x">{% if key == "education" %}{{ labels.grade }}: {% endif %}{{ item.text }}</div>{% endif %}
+        {% if item.text %}<div class="x">{% if key == "education" %}<strong>{{ labels.grade }}:</strong> {% endif %}{{ item.text }}</div>{% endif %}
         {% if item.bullets %}<ul>{% for b in item.bullets %}<li>{{ b }}</li>{% endfor %}</ul>{% endif %}
       </div>
       {% endfor %}

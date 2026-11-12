@@ -7,8 +7,8 @@ GitHub: https://github.com/lenaschneider-example
 Profil
 Softwareentwicklerin mit Erfahrung in Python, FastAPI, PostgreSQL und Docker, passend zu den Anforderungen dieser Stelle.
 Persönliche Daten
-Geburtsdatum 31.01.1990
-Staatsangehörigkeit deutsch
+Geburtsdatum: 31.01.1990
+Staatsangehörigkeit: deutsch
 Berufserfahrung
 03/2021 – heute Softwareentwicklerin
 Rheinwerk Logistik GmbH, München
@@ -27,7 +27,7 @@ Zertifikate
 Kenntnisse
 Python, FastAPI, PostgreSQL, Docker, Git, pytest, Java
 Sprachen
-Deutsch Muttersprache
-Englisch C1
+Deutsch: Muttersprache
+Englisch: C1
 München, 07.11.2026
 Lena Schneider

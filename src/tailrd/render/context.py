@@ -16,6 +16,7 @@ from tailrd.models.jd import JobDescription
 from tailrd.models.profile import Profile
 from tailrd.profile.views import personal_for_cv
 from tailrd.render.engine import Layout, image_data_uri
+from tailrd.render.manifest import Manifest
 
 
 class Formatter:
@@ -64,18 +65,28 @@ class Assets:
     signature: Path | None = None
 
 
+def image_files(
+    manifest: Manifest, options: ApplicationOptions, assets: Assets, *, signature: bool
+) -> tuple[Path | None, Path | None]:
+    """The photo and the signature a document shows: asked for, allowed by the layout, and stored."""
+    want_photo = (
+        options.include_photo and manifest.photo.supported and "photo" in manifest.images_allowed
+    )
+    want_sig = signature and manifest.signature.supported and "signature" in manifest.images_allowed
+    return (
+        assets.photo if want_photo else None,
+        assets.signature if want_sig else None,
+    )
+
+
 def _images(
     layout: Layout, options: ApplicationOptions, assets: Assets, *, signature: bool
 ) -> dict[str, str | None]:
-    m = layout.manifest
-    want_photo = options.include_photo and m.photo.supported and "photo" in m.images_allowed
-    want_sig = signature and m.signature.supported and "signature" in m.images_allowed
-    out: dict[str, str | None] = {"photo": None, "signature": None}
-    if want_photo and assets.photo is not None:
-        out["photo"] = image_data_uri(assets.photo)
-    if want_sig and assets.signature is not None:
-        out["signature"] = image_data_uri(assets.signature)
-    return out
+    photo, sig = image_files(layout.manifest, options, assets, signature=signature)
+    return {
+        "photo": image_data_uri(photo) if photo is not None else None,
+        "signature": image_data_uri(sig) if sig is not None else None,
+    }
 
 
 def _check_language(layout: Layout, lang: Lang) -> None:
@@ -92,6 +103,7 @@ def cv_context(
     *,
     font_pt: float | None = None,
     line_spacing: float | None = None,
+    gap_extra: float = 0.0,
 ) -> dict[str, Any]:
     _check_language(layout, cv.language)
     allowed = set(layout.manifest.personal_fields_allowed)
@@ -116,6 +128,7 @@ def cv_context(
         "font_pt": font_pt or layout.manifest.font.size_pt,
         "font_family": options.font_family,
         "line_spacing": line_spacing or options.line_spacing,
+        "gap_extra": gap_extra,
     }
 
 

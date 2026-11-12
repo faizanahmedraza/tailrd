@@ -22,7 +22,7 @@ from tailrd.textutil import norm
 
 W_KEYWORDS, W_STRUCTURE, W_FORMAT, W_FIT = 45, 20, 15, 20
 _CERT_CODE = re.compile(r"\b[A-Za-z]{1,4}-?\d{2,4}\b")
-_LEVELS = {"intern": 0, "junior": 1, "mid": 2, "senior": 3, "lead": 4}
+LEVELS = {"intern": 0, "junior": 1, "mid": 2, "senior": 3, "lead": 4}
 _TITLE_STOP = {"m/w/d", "w/m/d", "m/f/d", "the", "und", "and", "for", "bei", "als"}
 
 TermKind = Literal["skill", "language", "cert", "keyword"]
@@ -96,6 +96,8 @@ class AtsDetail:
     terms: list[Term]
     matched_terms: list[Term]
     covered: list[tuple[str, str]] = field(default_factory=list)  # (term, what in the profile)
+    years: float = 0.0  # years of experience the profile shows
+    level: str = ""  # what those years look like: entry, junior, mid, senior or lead
 
 
 def evidence_text(inp: AtsInputs) -> str:
@@ -138,13 +140,14 @@ def _keyword_points(
 def _structure_points(inp: AtsInputs, notes: list[str]) -> int:
     lab = labels(inp.lang)
     text = inp.pdf.text
+    low = text.casefold()  # headings in capitals (a layout choice) are the same headings
     points = 0.0
     c = inp.profile.contact
-    if c.full_name and c.full_name in text:
+    if c.full_name and c.full_name.casefold() in low:
         points += 3
     else:
         notes.append("Your name is not found in the PDF text.")
-    if c.email and c.email in text:
+    if c.email and c.email.casefold() in low:
         points += 2
     if c.phone and re.sub(r"\D", "", c.phone) in re.sub(r"\D", "", text):
         points += 1
@@ -162,7 +165,7 @@ def _structure_points(inp: AtsInputs, notes: list[str]) -> int:
     else:
         per = 10 / len(expected)
         for key in expected:
-            if lab[key] in text:
+            if lab[key].casefold() in low:
                 points += per
             else:
                 notes.append(f"The standard heading '{lab[key]}' is missing.")
@@ -170,7 +173,7 @@ def _structure_points(inp: AtsInputs, notes: list[str]) -> int:
     foreign = [
         other[k]
         for k in ("experience", "education", "skills")
-        if other[k] in text and other[k] != lab[k]
+        if other[k].casefold() in low and other[k].casefold() != lab[k].casefold()
     ]
     if foreign:
         notes.append(f"Headings from the other language were found: {', '.join(foreign)}.")
@@ -180,13 +183,16 @@ def _structure_points(inp: AtsInputs, notes: list[str]) -> int:
 
 
 def _format_points(inp: AtsInputs, notes: list[str]) -> int:
+    """Document hygiene: everything here is in Tailrd's hands, so a clean file scores in full."""
     points = 0
     if inp.pdf.text.strip():
-        points += 4
+        points += 5
     else:
         notes.append("The PDF has no selectable text.")
     if inp.pdf.all_fonts_embedded:
-        points += 2
+        points += 3
+    else:
+        notes.append("Some fonts are not embedded in the PDF.")
     if not has_foreign_date_format(inp.pdf.text, inp.lang):
         points += 3
     else:
@@ -200,13 +206,21 @@ def _format_points(inp: AtsInputs, notes: list[str]) -> int:
     )
     if inp.pdf.images <= allowed_images:
         points += 1
-    if inp.manifest.ats_safe:
-        points += 2
     else:
+        notes.append("The PDF holds more pictures than the layout allows.")
+    if not inp.manifest.ats_safe:
         notes.append(
-            "This layout uses a table-like structure; the ATS-Safe layout is the safest for strict portals."
+            "Layout tip: this layout uses columns or a table; for a strict application portal the "
+            "ATS-Safe layout is the safest. It does not change the score."
         )
     return min(points, W_FORMAT)
+
+
+LEVEL_NAMES = ["entry", "junior", "mid", "senior", "lead"]
+
+
+def _have_level(years: float) -> int:
+    return 0 if years < 1 else 1 if years < 2 else 2 if years < 5 else 3 if years < 9 else 4
 
 
 def _title_words(title: str) -> set[str]:
@@ -223,8 +237,8 @@ def _fit_points(inp: AtsInputs, matched: list[Term], terms: list[Term], notes: l
             notes.append(f"The job asks for {need:g}+ years; your profile shows about {have:g}.")
     else:
         points += 7
-    jd_level = _LEVELS.get(inp.jd.seniority)
-    have_level = 0 if have < 1 else 1 if have < 2 else 2 if have < 5 else 3 if have < 9 else 4
+    jd_level = LEVELS.get(inp.jd.seniority)
+    have_level = _have_level(have)
     if jd_level is None:
         points += 4
     else:
@@ -232,7 +246,7 @@ def _fit_points(inp: AtsInputs, matched: list[Term], terms: list[Term], notes: l
         points += 6 if gap == 0 else 3 if gap == 1 else 0
         if gap >= 2:
             notes.append(
-                f"The job looks {inp.jd.seniority}-level; your experience looks {['entry', 'junior', 'mid', 'senior', 'lead'][have_level]}-level."
+                f"The job looks {inp.jd.seniority}-level; your experience looks {LEVEL_NAMES[have_level]}-level."
             )
     recent = max(inp.profile.experience, key=lambda e: e.start.sort_key(), default=None)
     if recent is not None:
@@ -267,4 +281,7 @@ def score_ats(inp: AtsInputs) -> AtsDetail:
         missing=[t.label for t in missing],
         covered=[t if t == w else f"{t} (as {w})" for t, w in covered],
     )
-    return AtsDetail(report, coverage, notes, terms, matched, covered)
+    years = experience_years(inp.profile.experience, inp.today)
+    return AtsDetail(
+        report, coverage, notes, terms, matched, covered, years, LEVEL_NAMES[_have_level(years)]
+    )

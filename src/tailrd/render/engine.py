@@ -143,6 +143,14 @@ def render_html(layout: Layout, context: dict[str, Any]) -> str:
         overrides.append(f"line-height: {float(line_spacing):.2f} !important;")
     if overrides:
         css_text = f"{css_text}\nbody {{ {' '.join(overrides)} }}"
+    gap = context.get("gap_extra")
+    if isinstance(gap, (int, float)) and gap > 0:
+        # Added on top of each layout's own spacing, so every layout keeps its rhythm.
+        css_text += (
+            f"\nh2 {{ padding-top: {gap:.2f}mm; }}"
+            f"\n.entry, p.entry, section {{ padding-bottom: {gap * 0.6:.2f}mm; }}"
+            f"\ntable.grid td {{ padding-bottom: {1.6 + gap * 0.6:.2f}mm !important; }}"
+        )
     base = {
         "manifest": m,
         "css": css_text,

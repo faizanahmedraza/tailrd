@@ -78,6 +78,17 @@ def analyse_pdf(data: bytes) -> PdfReport:
         raise RenderError("The generated PDF could not be checked.", detail=str(exc)) from exc
 
 
+def last_page_fill(data: bytes) -> float:
+    """How far down the last page the text reaches, from 0 (top) to 1 (bottom edge)."""
+    try:
+        with pdfplumber.open(io.BytesIO(data)) as doc:
+            page = doc.pages[-1]
+            words = page.extract_words()
+            return max((float(w["bottom"]) for w in words), default=0.0) / float(page.height)
+    except (PDFSyntaxError, ValueError, KeyError, IndexError, OSError) as exc:
+        raise RenderError("The generated PDF could not be checked.", detail=str(exc)) from exc
+
+
 def check_pdf(report: PdfReport, manifest: Manifest, *, expected_images: int) -> None:
     """Fail loudly when a PDF breaks the rules: embedded fonts, text layer, only expected images."""
     if not report.text.strip():

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.0 (2026-11-12)
+
+- Word files now follow the layout you chose: same fonts (embedded in the file, so Word needs no install), colours, banner or side column, date column, photo and signature as the PDF. Cover letters keep their header, recipient block and DIN 5008 fold marks. ATS-Safe stays free of pictures.
+- CV text: every label with a value is bold with a colon and a space (Telefon:, E-Mail:, Note:, Geburtsdatum:, skills and language labels); language names are written in the CV language (German CV: Deutsch, Englisch; English CV: German, English); the German layout's header no longer reserves empty space without a photo.
+- Page use: a CV that leaves much of the last page empty gets a little more air between sections and lines and a slightly larger font, never more pages.
+- ATS score: formatting and structure are full marks for a clean file in every layout. Headings in capitals count as headings. A layout with columns now shows a tip instead of losing points.
+- Apply recommendation: the seniority line says what the job's level means, what your years of experience look like and how far apart the two are. The note about terms "counted through your profile" is reworded.
+- Applications: the detail page lets you change the status, reminder and note, and no longer shows a View button.
+- AI replies: small JSON slips from a model are repaired instead of failing.
+
 ## 0.6.0 (2026-11-12)
 
 - AI replies: small JSON slips from a model (a missing or extra closing bracket, a trailing comma, a reply cut off at the end) are repaired instead of failing, so the cover letter is no longer replaced by the plain template for such a slip.

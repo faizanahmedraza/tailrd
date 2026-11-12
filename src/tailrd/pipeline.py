@@ -11,7 +11,7 @@ from pathlib import Path
 from tailrd.config import Settings
 from tailrd.errors import RenderError
 from tailrd.generate.cv_writer import CvResult, write_cv
-from tailrd.generate.fitter import SPILL_LINES, FitResult, drop_one, fit_pages
+from tailrd.generate.fitter import SPILL_LINES, FitResult, drop_one, fill_page, fit_pages
 from tailrd.generate.letter_writer import LetterResult, write_letter
 from tailrd.jd.dupes import jd_hash
 from tailrd.llm.base import LlmClient
@@ -196,13 +196,15 @@ def run_application(
                 content: CvContent,
                 font_pt: float,
                 spacing: float | None = None,
+                gap: float = 0.0,
                 *,
                 _l: Layout = cv_layout,
                 _o: ApplicationOptions = lang_options,
             ) -> bytes:
                 ctx = cv_context(
-                    _l, content, profile, _o, assets, font_pt=font_pt, line_spacing=spacing
-                )
+                    _l, content, profile, _o, assets, font_pt=font_pt, line_spacing=spacing,
+                    gap_extra=gap,
+                )  # fmt: skip
                 return renderer.render(render_html(_l, ctx))
 
             if options.cv_one_page:
@@ -228,6 +230,10 @@ def run_application(
                         min_pt=cv_min, allow_overflow=True,
                         render_spaced=render_cv, spacing=lang_options.line_spacing,
                     )  # fmt: skip
+            cv_fit = fill_page(
+                render_cv, cv_fit, spacing=lang_options.line_spacing,
+                max_font_pt=cv_start if options.font_size_pt else min(cv_start + 1.0, 12.0),
+            )  # fmt: skip
             expected = int(
                 bool(
                     lang_options.include_photo
@@ -331,7 +337,10 @@ def run_application(
             docs.append(
                 DocFile(
                     "cv", r.lang,
-                    cv_to_docx(r.cv_fit.content, profile, lang_options, r.manifest, r.cv_fit.font_pt),
+                    cv_to_docx(
+                        r.cv_fit.content, profile, lang_options, r.manifest, r.cv_fit.font_pt,
+                        assets, r.cv_fit.spacing, r.cv_fit.gap_mm,
+                    ),
                     "docx",
                 )
             )  # fmt: skip
@@ -341,6 +350,7 @@ def run_application(
                     letter_to_docx(
                         r.letter_fit.content, profile, jd, lang_options,
                         registry.get("letter", r.letter_layout).manifest, r.letter_fit.font_pt,
+                        assets, r.letter_fit.spacing,
                     ),
                     "docx",
                 )

@@ -98,3 +98,18 @@ def test_subject_lines_and_closings() -> None:
         "Data Analyst", "ref-ab12cd", "en", job_id_generated=True, include_ref=True
     ).endswith("(Ref. ref-ab12cd)")
     assert CLOSING == {"de": "Mit freundlichen Grüßen", "en": "Kind regards"}
+
+
+def test_language_names_follow_the_document_language() -> None:
+    from tailrd.lang.names import language_label
+
+    assert (
+        language_label("Deutsch", "en") == "German"
+        and language_label("Englisch", "en") == "English"
+    )
+    assert (
+        language_label("german", "de") == "Deutsch"
+        and language_label("English", "de") == "Englisch"
+    )
+    assert language_label("Französisch", "en") == "French"
+    assert language_label("Klingon", "en") == "Klingon"  # unknown names stay as typed
