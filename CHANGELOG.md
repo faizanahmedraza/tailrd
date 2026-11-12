@@ -1,7 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 (2026-11-12)
 
+- AI replies: small JSON slips from a model (a missing or extra closing bracket, a trailing comma, a reply cut off at the end) are repaired instead of failing, so the cover letter is no longer replaced by the plain template for such a slip.
+- Applications and Home: the action column is named "Actions" and holds Continue (drafts), View and Delete. View opens a detail page with the entry's facts and files. Delete asks for confirmation and removes only the list entry; the files in the output folder stay.
+- Applications: the first column is a running row number (1, 2, 3, ...) instead of the database id, and continues across pages. Every column header sorts the list (click again to reverse; empty dates stay last); the sort is kept while searching, filtering and paging.
 - ATS score: terms already backed by your profile (experience, education, skills, projects, confirmed answers) or written in similar words (SQL and PostgreSQL, automate and automating, containerization and containerisation) count as matched and are no longer listed as missing. The report shows them as "covered by your profile".
 - Cover letter: the gap between the subject and the company or department is gone, and the recipient block no longer overlaps your contact details (DIN 5008 and standard English).
 - Photo and signature are no longer limited to German documents: every CV layout except ATS-Safe (which stays image-free) and every letter layout accepts them in any language. The options page has separate signature choices for the CV and the cover letter (`--signature`, `--letter-signature`).

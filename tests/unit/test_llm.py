@@ -85,6 +85,51 @@ def test_schema_failure_twice_raises() -> None:
         c.complete_json(REQ, Out)
 
 
+LETTER_SLIP = """{
+  "paragraphs": [
+    {
+      "text": "I am applying, with {braces} and a \\"quote\\".",
+      "source_ids": ["exp.1", "skill.2"],
+    },
+    {
+      "text": "Second paragraph.",
+      "source_ids": ["exp.1"]
+    }
+  }
+}"""
+
+
+class Paragraph(BaseModel):
+    text: str
+    source_ids: list[str] = []
+
+
+class Draft(BaseModel):
+    paragraphs: list[Paragraph] = []
+
+
+def test_a_missing_array_bracket_and_trailing_comma_are_repaired_without_a_retry() -> None:
+    calls: list[int] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        return gemini_ok(LETTER_SLIP)
+
+    c, _ = client_with(handler)
+    draft = c.complete_json(REQ, Draft)
+    assert [p.text for p in draft.paragraphs] == [
+        'I am applying, with {braces} and a "quote".',
+        "Second paragraph.",
+    ]
+    assert len(calls) == 1
+
+
+def test_a_reply_cut_off_in_the_middle_is_closed() -> None:
+    cut = '{"paragraphs": [{"text": "One.", "source_ids": ["a", "b"]}, {"text": "Two", "source_ids": ["c"'
+    c, _ = client_with(lambda r: gemini_ok(cut + "}"))
+    assert [p.text for p in c.complete_json(REQ, Draft).paragraphs] == ["One.", "Two"]
+
+
 def test_gemini_request_shape() -> None:
     seen: dict[str, object] = {}
 

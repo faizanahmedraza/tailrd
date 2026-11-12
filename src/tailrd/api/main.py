@@ -141,7 +141,9 @@ def create_app(settings: Settings | None = None, llm: LlmClient | None = None) -
         repo = TrackerRepo(settings.data_dir / "tailrd.db")
         all_apps = repo.list_all()
         due_apps = repo.due(date.today())
+        flash, request.app.state.flash = request.app.state.flash, None
         ctx = {
+            "flash": flash,
             "has_profile": profile is not None,
             "profile_name": profile.contact.full_name if profile else "",
             "exp_count": len(profile.experience) if profile else 0,

@@ -890,3 +890,13 @@ code { overflow-wrap: anywhere; }
 .tracker-table .col-action form { margin: 0; display: inline; }
 .tracker-table .col-action button { white-space: nowrap; }
 .recent-table { min-width: 640px; }
+.row-actions { display: inline-flex; flex-wrap: nowrap; gap: 6px; align-items: center; justify-content: flex-end; }
+.row-actions form { margin: 0; display: inline; }
+.tracker-table .col-action { min-width: 15rem; }
+.tracker-table thead th.col-action { text-align: right; }
+.sort-link { color: inherit; text-decoration: none; display: inline-block; }
+.sort-link:hover, .sort-link:focus-visible { color: var(--primary); text-decoration: underline; }
+.sort-mark { font-size: 0.7em; }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 20px; margin: 0 0 12px; }
+.kv dt { color: var(--text-muted); }
+.kv dd { margin: 0; overflow-wrap: anywhere; }

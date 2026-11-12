@@ -49,6 +49,60 @@ def extract_json_text(raw: str) -> str:
     return text[start : end + 1]
 
 
+def repair_json(text: str) -> str:
+    """Fix the slips models make: a missing or extra closing bracket, a cut-off end, trailing commas."""
+    out: list[str] = []
+    stack: list[str] = []
+    in_string = escaped = False
+
+    def close(opener: str) -> None:
+        while out and (out[-1].isspace() or out[-1] == ","):
+            out.pop()
+        out.append("}" if opener == "{" else "]")
+
+    for ch in text:
+        if in_string:
+            out.append(ch)
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_string = False
+        elif ch == '"':
+            in_string = True
+            out.append(ch)
+        elif ch in "{[":
+            stack.append(ch)
+            out.append(ch)
+        elif ch in "}]":
+            opener = "{" if ch == "}" else "["
+            if opener not in stack:
+                continue  # a closer with nothing to close
+            while stack[-1] != opener:
+                close(stack.pop())
+            close(stack.pop())
+            if not stack:
+                break
+        else:
+            out.append(ch)
+    if in_string:
+        out.append('"')
+    while stack:
+        close(stack.pop())
+    return "".join(out)
+
+
+def parse_reply(raw: str, schema: type[T]) -> T:
+    text = extract_json_text(raw)
+    try:
+        return schema.model_validate_json(text)
+    except ValidationError as exc:
+        if any(e["type"] == "json_invalid" for e in exc.errors()):
+            return schema.model_validate_json(repair_json(text))
+        raise
+
+
 class BaseLlmClient(ABC):
     provider: str = "base"
     is_local: bool = False
@@ -91,7 +145,7 @@ class BaseLlmClient(ABC):
         for attempt in range(2):
             raw = self._call(current, json_mode=True)
             try:
-                return schema.model_validate_json(extract_json_text(raw))
+                return parse_reply(raw, schema)
             except (ValueError, ValidationError) as exc:
                 last_error = str(exc)
                 if attempt == 0:

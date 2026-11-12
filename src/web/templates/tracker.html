@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_drafts_card.html" import drafts_card %}
+{% from "_app_actions.html" import app_actions %}
 {% block title %}Applications - Tailrd{% endblock %}
 {% block content %}
 <div class="card-head">
@@ -17,9 +18,11 @@
 </div>
 {% endif %}
 
-{% set query = {"status": chosen, "q": q, "per_page": per_page} %}
+{% set query = {"status": chosen, "q": q, "per_page": per_page, "sort": sort, "dir": direction} %}
 {{ drafts_card(drafts) }}
 <form method="get" action="/tracker" class="card tracker-toolbar" role="search" aria-label="Filter applications">
+  <input type="hidden" name="sort" value="{{ sort }}">
+  <input type="hidden" name="dir" value="{{ direction }}">
   <div>
     <label for="tracker-q" style="margin-top:0">Search</label>
     <input id="tracker-q" name="q" type="search" value="{{ q }}" maxlength="100" placeholder="Company, role, reference or note" autocomplete="off">
@@ -50,30 +53,23 @@
       <thead>
         <tr>
           <th scope="col"><span class="sr-only">Details</span></th>
-          <th scope="col" class="col-num">#</th>
-          <th scope="col">Company</th>
-          <th scope="col">Role</th>
-          <th scope="col">Status</th>
-          <th scope="col" class="col-date">Applied</th>
-          <th scope="col" class="col-date">Follow-up</th>
-          <th scope="col"><span class="sr-only">Action</span></th>
+          {% for key, h in headers.items() %}
+          <th scope="col" class="{% if key == 'added' %}col-num{% elif key in ('applied', 'follow_up') %}col-date{% endif %}" aria-sort="{{ h.state }}"><a class="sort-link" href="{{ h.url }}" title="Sort by {{ h.label if key != 'added' else 'order added' }}">{{ h.label }}<span class="sort-mark" aria-hidden="true">{% if h.state == 'ascending' %} &#9650;{% elif h.state == 'descending' %} &#9660;{% endif %}</span></a></th>
+          {% endfor %}
+          <th scope="col" class="col-action">Actions</th>
         </tr>
       </thead>
       <tbody>
       {% for a in rows %}
         <tr class="app-row">
           <td class="col-toggle"><button type="button" class="icon-btn" data-row-toggle="app-{{ a.id }}" aria-expanded="false" aria-controls="app-{{ a.id }}" aria-label="Show details of {{ a.company }}, {{ a.role }}"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M6 8l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></td>
-          <td class="col-num">{{ a.id }}</td>
+          <td class="col-num">{{ first_number + loop.index0 }}</td>
           <td class="cell-text"><strong>{{ a.company }}</strong></td>
           <td class="cell-text">{{ a.role }}{% if a.job_id %} <span class="muted">({{ a.job_id }})</span>{% endif %}</td>
           <td class="col-status"><span class="badge {% if a.status in ('offer', 'interview') %}badge-success{% elif a.status == 'applied' %}badge-primary{% elif a.status == 'rejected' %}badge-danger{% else %}badge-muted{% endif %}">{{ a.status | capitalize }}</span></td>
           <td class="col-date">{{ a.applied_on.isoformat() if a.applied_on else "-" }}</td>
           <td class="col-date">{{ a.follow_up_on.isoformat() if a.follow_up_on else "-" }}</td>
-          <td class="col-action">
-            {% if a.status == "draft" %}
-            <form method="post" action="/tracker/{{ a.id }}/resume"><button type="submit" class="sm primary">Continue</button></form>
-            {% endif %}
-          </td>
+          <td class="col-action">{{ app_actions(a, "/tracker?" ~ (query | urlencode) ~ "&page=" ~ page) }}</td>
         </tr>
         <tr class="app-detail" id="app-{{ a.id }}" hidden>
           <td></td>
@@ -133,11 +129,11 @@
     <div class="two-col">
       <div>
         <label for="cmp-a" style="margin-top:0">First</label>
-        <select id="cmp-a" name="a">{% for a in all_rows %}<option value="{{ a.id }}">#{{ a.id }} {{ a.company }}, {{ a.role }}</option>{% endfor %}</select>
+        <select id="cmp-a" name="a">{% for a in all_rows %}<option value="{{ a.id }}">{{ a.company }}, {{ a.role }}</option>{% endfor %}</select>
       </div>
       <div>
         <label for="cmp-b" style="margin-top:0">Second</label>
-        <select id="cmp-b" name="b">{% for a in all_rows %}<option value="{{ a.id }}"{% if loop.index == 2 %} selected{% endif %}>#{{ a.id }} {{ a.company }}, {{ a.role }}</option>{% endfor %}</select>
+        <select id="cmp-b" name="b">{% for a in all_rows %}<option value="{{ a.id }}"{% if loop.index == 2 %} selected{% endif %}>{{ a.company }}, {{ a.role }}</option>{% endfor %}</select>
       </div>
     </div>
     <label for="cmp-lang">Language (when a run has both)</label>

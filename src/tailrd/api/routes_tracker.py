@@ -6,8 +6,9 @@ import secrets
 from datetime import date
 from pathlib import Path
 from typing import get_args
+from urllib.parse import urlencode
 
-from fastapi import APIRouter, Form, Request
+from fastapi import APIRouter, Form, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, Response
 
 from tailrd.api.routes_profile import error_page, redirect, render_page, set_flash
@@ -47,6 +48,27 @@ def _app_files(output_dir: Path, app: Application) -> list[str]:
 
 
 PER_PAGE_CHOICES = (10, 25, 50)
+# Columns that can be sorted; "added" is the order the applications were created in.
+SORT_COLUMNS: dict[str, str] = {
+    "added": "#",
+    "company": "Company",
+    "role": "Role",
+    "status": "Status",
+    "applied": "Applied",
+    "follow_up": "Follow-up",
+}
+
+
+def _sort_rows(rows: list[Application], sort: str, direction: str) -> list[Application]:
+    reverse = direction == "desc"
+    if sort == "added":
+        return sorted(rows, key=lambda a: a.id or 0, reverse=reverse)
+    if sort in ("applied", "follow_up"):
+        field = "applied_on" if sort == "applied" else "follow_up_on"
+        dated = [a for a in rows if getattr(a, field) is not None]
+        undated = [a for a in rows if getattr(a, field) is None]
+        return sorted(dated, key=lambda a: getattr(a, field), reverse=reverse) + undated
+    return sorted(rows, key=lambda a: str(getattr(a, sort)).casefold(), reverse=reverse)
 
 
 def _matches(app: Application, needle: str) -> bool:
@@ -58,10 +80,18 @@ def _matches(app: Application, needle: str) -> bool:
 
 @router.get("/tracker", response_class=HTMLResponse)
 async def tracker_page(
-    request: Request, status: str = "", q: str = "", page: int = 1, per_page: int = 10
+    request: Request,
+    status: str = "",
+    q: str = "",
+    page: int = 1,
+    per_page: int = 10,
+    sort: str = "added",
+    order: str = Query("", alias="dir"),
 ) -> Response:
     chosen: Status | None = status if status in STATUSES else None  # type: ignore[assignment]
     per_page = per_page if per_page in PER_PAGE_CHOICES else PER_PAGE_CHOICES[0]
+    sort = sort if sort in SORT_COLUMNS else "added"
+    direction = order if order in ("asc", "desc") else ("desc" if sort == "added" else "asc")
     flash, request.app.state.flash = request.app.state.flash, None
     repo = _repo(request)
     all_rows = repo.list_all()
@@ -71,9 +101,17 @@ async def tracker_page(
         for a in all_rows
         if (chosen is None or a.status == chosen) and (not needle or _matches(a, needle))
     ]
+    matching = _sort_rows(matching, sort, direction)
     pages = max(1, -(-len(matching) // per_page))
     page = min(max(page, 1), pages)
     rows = matching[(page - 1) * per_page : page * per_page]
+    headers = {}
+    for key, label in SORT_COLUMNS.items():
+        active = sort == key
+        link = {"status": chosen or "", "q": needle, "per_page": per_page, "sort": key}
+        link["dir"] = "asc" if not active or direction == "desc" else "desc"
+        state = ("ascending" if direction == "asc" else "descending") if active else "none"
+        headers[key] = {"label": label, "url": "/tracker?" + urlencode(link), "state": state}
     out_dir = request.app.state.settings.output_dir
     files_by_id = {a.id: _app_files(out_dir, a) for a in rows if a.id is not None}
     counts = {s: sum(1 for a in all_rows if a.status == s) for s in STATUSES}
@@ -89,6 +127,10 @@ async def tracker_page(
         "pages": pages,
         "per_page": per_page,
         "per_page_choices": PER_PAGE_CHOICES,
+        "sort": sort,
+        "direction": direction,
+        "headers": headers,
+        "first_number": (page - 1) * per_page + 1,
         "flash": flash,
         "files_by_id": files_by_id,
         "counts": counts,
@@ -165,6 +207,23 @@ async def tracker_export(request: Request) -> Response:
     )
 
 
+@router.post("/tracker/{app_id}/delete")
+def tracker_delete(request: Request, app_id: int, back: str = Form("")) -> Response:
+    """Remove the entry from the list; its files in the output folder stay."""
+    repo = _repo(request)
+    app = repo.get(app_id)
+    if app is None:
+        return error_page(
+            request, ProfileValidationError("That application does not exist."), "/tracker"
+        )
+    repo.delete(app_id)
+    set_flash(
+        request,
+        f"Deleted: {app.company}, {app.role}. Its files in the output folder were kept.",
+    )
+    return redirect(back if back == "/" or back.startswith("/tracker?") else "/tracker")
+
+
 @router.get("/tracker/compare", response_class=HTMLResponse)
 async def tracker_compare(request: Request, a: int, b: int, lang: str = "") -> Response:
     repo = _repo(request)
@@ -180,6 +239,17 @@ async def tracker_compare(request: Request, a: int, b: int, lang: str = "") -> R
         return error_page(request, exc, "/tracker")
     ctx = {"first": first, "second": second, "lines": lines, "lang": lang}
     return render_page(request, "tracker_compare.html", ctx)
+
+
+@router.get("/tracker/{app_id}", response_class=HTMLResponse)
+async def tracker_detail(request: Request, app_id: int) -> Response:
+    app = _repo(request).get(app_id)
+    if app is None:
+        return error_page(
+            request, ProfileValidationError("That application does not exist."), "/tracker"
+        )
+    files = _app_files(request.app.state.settings.output_dir, app)
+    return render_page(request, "tracker_detail.html", {"app": app, "files": files})
 
 
 @router.post("/tracker/{app_id}")

@@ -1,4 +1,6 @@
+import re
 from collections.abc import Iterator
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -131,8 +133,64 @@ def test_home_shows_three_recent_applications_with_continue_for_drafts(client: T
         and "Company 5" in section
         and "Company 2" not in section
     )
-    assert section.count('action="/tracker/') == 2  # drafts 5 and 3 (4 is applied)
+    assert section.count("/resume") == 2  # drafts 5 and 3 (4 is applied)
+    assert section.count("/delete") == 3 and section.count('href="/tracker/') == 3
+    assert ">Actions<" in section
     assert "View all (5)" in page
+
+
+def test_applications_are_numbered_in_order_and_can_be_sorted(client: TestClient) -> None:
+    repo = client.repo  # type: ignore[attr-defined]
+    for n, company in enumerate(["Bravo", "Alpha", "Charlie"], start=1):
+        add(repo, n, company)
+    repo.update(1, applied_on=date(2026, 1, 5))
+    repo.update(2, applied_on=date(2026, 1, 9))
+
+    def listing(**params: str) -> list[tuple[str, str]]:
+        page = client.get("/tracker", params=params).text
+        return re.findall(
+            r'class="col-num">(\d+)</td>\s*<td class="cell-text"><strong>(\w+)<', page
+        )
+
+    assert listing() == [("1", "Charlie"), ("2", "Alpha"), ("3", "Bravo")]  # newest first
+    assert listing(sort="added", dir="asc") == [("1", "Bravo"), ("2", "Alpha"), ("3", "Charlie")]
+    assert [c for _, c in listing(sort="company")] == ["Alpha", "Bravo", "Charlie"]
+    assert [n for n, _ in listing(sort="company", dir="desc")] == ["1", "2", "3"]
+    assert [c for _, c in listing(sort="applied", dir="desc")] == ["Alpha", "Bravo", "Charlie"]
+    assert [c for _, c in listing(sort="applied", dir="asc")] == ["Bravo", "Alpha", "Charlie"]
+    assert [c for _, c in listing(sort="nonsense", dir="sideways")] == ["Charlie", "Alpha", "Bravo"]
+    page = client.get("/tracker", params={"sort": "company"}).text
+    assert 'aria-sort="ascending"' in page and "sort=company&amp;dir=desc" in page
+
+
+def test_numbers_continue_on_the_next_page(client: TestClient) -> None:
+    for n in range(1, 13):
+        add(client.repo, n, f"Company{n}")  # type: ignore[attr-defined]
+    page = client.get("/tracker", params={"page": 2}).text
+    assert re.findall(r'class="col-num">(\d+)<', page) == ["11", "12"]
+
+
+def test_view_shows_the_application_and_delete_removes_it(client: TestClient) -> None:
+    repo = client.repo  # type: ignore[attr-defined]
+    add(repo, 1, "Acme", "applied", "Call on Friday")
+    add(repo, 2, "Birch")
+    detail = client.get("/tracker/1").text
+    assert "Acme" in detail and "Role 1" in detail and "Call on Friday" in detail
+    assert 'data-confirm="Delete' in detail
+    assert client.get("/tracker/99").status_code == 400
+    r = client.post("/tracker/1/delete", data={"back": "/"})
+    assert r.url.path == "/" and "Deleted: Acme" in r.text
+    assert [a.company for a in repo.list_all()] == ["Birch"]
+    assert client.post("/tracker/1/delete").status_code == 400
+    r = client.post("/tracker/2/delete", data={"back": "https://evil.example/"})
+    assert r.url.path == "/tracker" and repo.list_all() == []
+
+
+def test_the_applications_table_names_its_action_column(client: TestClient) -> None:
+    add(client.repo, 1, "Acme")  # type: ignore[attr-defined]
+    page = client.get("/tracker").text
+    assert 'class="col-action">Actions<' in page and "/tracker/1/delete" in page
+    assert 'href="/tracker/1"' in page and "/tracker/1/resume" in page
 
 
 def test_continue_reopens_the_job_of_a_draft_application(

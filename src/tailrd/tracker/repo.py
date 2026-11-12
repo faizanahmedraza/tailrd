@@ -66,6 +66,10 @@ class TrackerRepo:
             r = conn.execute("SELECT * FROM applications WHERE id = ?", (app_id,)).fetchone()
         return _row(r) if r else None
 
+    def delete(self, app_id: int) -> bool:
+        with connect(self.db_path) as conn:
+            return conn.execute("DELETE FROM applications WHERE id = ?", (app_id,)).rowcount > 0
+
     def update(
         self,
         app_id: int,
