@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Any
 
 from tailrd.errors import ProfileValidationError
 from tailrd.models.profile import Bullet, PartialDate, Profile
@@ -36,99 +34,16 @@ class Section:
     add_path: str | None = None
 
 
-@dataclass(frozen=True)
-class FormField:
-    name: str
-    label: str
-    kind: str = "text"  # text | number | textarea
-    required: bool = False
-    hint: str = ""
-
-
-@dataclass(frozen=True)
-class AddSpec:
-    title: str
-    fields: tuple[FormField, ...]
-
-
-ADD_SPECS: dict[str, AddSpec] = {
-    "experience": AddSpec("Add experience", (
-        FormField("company", "Company", required=True),
-        FormField("title", "Job title", required=True),
-        FormField("location", "Location"),
-        FormField("start.year", "Start year", "number", True),
-        FormField("start.month", "Start month (1-12)", "number"),
-        FormField("end.year", "End year", "number", hint="Leave empty if this is your current job."),
-        FormField("end.month", "End month (1-12)", "number"),
-        FormField("bullets", "Achievements", "textarea", hint="One per line. Use your own numbers only."),
-    )),
-    "education": AddSpec("Add education", (
-        FormField("institution", "Institution", required=True),
-        FormField("degree", "Degree", required=True),
-        FormField("field", "Field of study"),
-        FormField("start.year", "Start year", "number"),
-        FormField("end.year", "End year", "number"),
-        FormField("grade", "Grade"),
-    )),
-    "projects": AddSpec("Add project", (
-        FormField("name", "Project name", required=True),
-        FormField("description", "Description", "textarea"),
-        FormField("url", "Link", hint="For example the repository or the live site."),
-        FormField("technologies", "Technologies", hint="Separate with commas."),
-    )),
-    "skills": AddSpec("Add skill", (
-        FormField("name", "Skill", required=True),
-        FormField("category", "Category"),
-        FormField("level", "Level"),
-    )),
-    "certifications": AddSpec("Add certification", (
-        FormField("name", "Name", required=True),
-        FormField("issuer", "Issuer"),
-        FormField("date.year", "Year", "number"),
-        FormField("date.month", "Month (1-12)", "number"),
-    )),
-    "languages": AddSpec("Add language", (
-        FormField("language", "Language", required=True),
-        FormField("level", "Level", required=True, hint="For example C1, B2, native."),
-    )),
-    "interests": AddSpec("Add interest", (FormField("text", "Interest", required=True),)),
-    "contact.links": AddSpec("Add link", (
-        FormField("label", "Label", required=True, hint="For example LinkedIn."),
-        FormField("url", "Address", required=True),
-    )),
-}  # fmt: skip
-
-
-def build_item(list_path: str, form: Mapping[str, str]) -> Any:
-    spec = ADD_SPECS.get(list_path)
-    if spec is None:
-        raise ProfileValidationError("You cannot add items here.")
-    values = {f.name: (form.get(f.name) or "").strip() for f in spec.fields}
-    for f in spec.fields:
-        if f.required and not values[f.name]:
-            raise ProfileValidationError(f"'{f.label}' is required.")
-    if list_path == "interests":
-        return values["text"]
-    item: dict[str, Any] = {}
-    for name, raw in values.items():
-        if not raw:
-            continue
-        value: Any = raw
-        if name == "bullets":
-            value = [{"text": line.strip()} for line in raw.splitlines() if line.strip()]
-        elif name == "technologies":
-            value = [t.strip() for t in raw.split(",") if t.strip()]
-        elif name.endswith((".year", ".month")):
-            try:
-                value = int(raw)
-            except ValueError as exc:
-                raise ProfileValidationError("Years and months must be numbers.") from exc
-        target = item
-        *parents, leaf = name.split(".")
-        for p in parents:
-            target = target.setdefault(p, {})
-        target[leaf] = value
-    return item
+ADD_TITLES = {
+    "experience": "Add experience",
+    "education": "Add education",
+    "projects": "Add project",
+    "skills": "Add skill",
+    "certifications": "Add certification",
+    "languages": "Add language",
+    "interests": "Add interest",
+    "contact.links": "Add link",
+}
 
 
 def is_date_path(path: str) -> bool:

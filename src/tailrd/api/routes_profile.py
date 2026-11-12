@@ -20,8 +20,7 @@ from tailrd.api.profile_forms import (
     parse_form,
 )
 from tailrd.api.profile_view import (
-    ADD_SPECS,
-    build_item,
+    ADD_TITLES,
     build_sections,
     date_to_json,
     is_date_path,
@@ -42,7 +41,14 @@ from tailrd.models.profile import (
 )
 from tailrd.profile.assets import PHOTO_NAME, SIGNATURE_NAME
 from tailrd.profile.diff import Change
-from tailrd.profile.edit import add_item, delete_value, get_value, set_value, update_item
+from tailrd.profile.edit import (
+    VALUE_KEY,
+    add_item,
+    delete_value,
+    get_value,
+    set_value,
+    update_item,
+)
 from tailrd.profile.extract_text import normalize_text
 from tailrd.profile.ocr import ocr_available
 from tailrd.profile.registry import ProfileRegistry
@@ -476,38 +482,43 @@ async def delete_item(request: Request, path: str = Form(...)) -> Response:
     return redirect("/profile")
 
 
+def _add_ctx(
+    request: Request, list_path: str, values: dict[str, str], error: str | None
+) -> dict[str, Any]:
+    kind = "links" if list_path == "contact.links" else list_path
+    fields = fields_for(kind)
+    flash = getattr(request.app.state, "flash", None)
+    request.app.state.flash = None
+    return {"title": ADD_TITLES[list_path], "list_path": list_path, "fields": fields,
+            "values": values, "error": error, "flash": flash}  # fmt: skip
+
+
 @router.get("/profile/add/{list_path:path}", response_class=HTMLResponse)
 async def add_page(request: Request, list_path: str) -> Response:
-    spec = ADD_SPECS.get(list_path)
-    if spec is None:
+    if list_path not in ADD_TITLES:
         return error_page(request, ProfileValidationError("You cannot add items here."))
-    return render_page(
-        request,
-        "add_item.html",
-        {"spec": spec, "list_path": list_path, "values": {}, "error": None},
-    )
+    return render_page(request, "add_item.html", _add_ctx(request, list_path, {}, None))
 
 
 @router.post("/profile/add/{list_path:path}")
 async def add_submit(request: Request, list_path: str) -> Response:
     service = profile_service(request)
-    spec = ADD_SPECS.get(list_path)
-    if spec is None:
+    if list_path not in ADD_TITLES:
         return error_page(request, ProfileValidationError("You cannot add items here."))
     form = {k: str(v) for k, v in (await request.form()).items()}
+    another = bool(form.get("another"))
+    kind = "links" if list_path == "contact.links" else list_path
+    fields = fields_for(kind)
     profile = service.store.load() or Profile()
     try:
-        item = build_item(list_path, form)
+        values = parse_form(fields, form)
+        item = values.get(VALUE_KEY, values)
         service.commit(add_item(profile, list_path, item), confirm=True)
     except TailrdError as exc:
-        return render_page(
-            request,
-            "add_item.html",
-            {"spec": spec, "list_path": list_path, "values": form, "error": exc.user_message},
-            422,
-        )
-    set_flash(request, "Added.")
-    return redirect("/profile")
+        ctx = _add_ctx(request, list_path, form_values(fields, form), exc.user_message)
+        return render_page(request, "add_item.html", ctx, 422)
+    set_flash(request, "Added. Enter the next one below." if another else "Added.")
+    return redirect(f"/profile/add/{list_path}" if another else "/profile")
 
 
 @router.post("/profile/wipe")

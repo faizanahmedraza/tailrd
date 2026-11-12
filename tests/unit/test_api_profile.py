@@ -1,3 +1,4 @@
+import re
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -166,6 +167,33 @@ def test_add_and_delete_items(client: TestClient) -> None:
     r = client.post("/profile/delete", data={"path": "experience[exp-3]"})
     assert "NewCo" not in r.text
     assert client.get("/profile/add/nonsense").status_code == 400
+
+
+def _field_names(html: str) -> set[str]:
+    return set(re.findall(r'name="([\w.]+)"', html)) - {"path", "another"}
+
+
+def test_add_form_has_the_same_fields_as_edit(client: TestClient) -> None:
+    import_en(client)
+    for list_path, edit_path in {
+        "experience": "experience[exp-1]",
+        "education": "education[edu-1]",
+        "skills": "skills[0]",
+    }.items():
+        add = client.get(f"/profile/add/{list_path}").text
+        edit = client.get("/profile/edit-card", params={"path": edit_path}).text
+        assert _field_names(add) == _field_names(edit)
+
+
+def test_add_another_returns_to_the_form(client: TestClient) -> None:
+    import_en(client)
+    r = client.post(
+        "/profile/add/skills", data={"name": "Zig", "another": "1"}, follow_redirects=False
+    )
+    assert r.status_code == 303 and r.headers["location"] == "/profile/add/skills"
+    assert "Added" in client.get("/profile/add/skills").text
+    r = client.post("/profile/add/interests", data={"__value__": "Chess"})
+    assert "Chess" in r.text
 
 
 def test_wipe_requires_typed_confirmation(client: TestClient, tmp_path: Path) -> None:

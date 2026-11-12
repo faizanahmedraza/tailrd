@@ -40,7 +40,7 @@ _KINDS: dict[str, tuple[CardField, ...]] = {
         CardField("company", "Company", required=True),
         CardField("title", "Job title", required=True),
         CardField("location", "Location"),
-        CardField("start", "Start", "date", hint="Year and, if you know it, month."),
+        CardField("start", "Start", "date", True, hint="Year and, if you know it, month."),
         CardField("end", "End", "date", hint="Leave empty if this is your current job."),
         CardField("technologies", "Technologies", "csv", hint="Separate with commas."),
         CardField("bullets", "Achievements and responsibilities", "bullets", hint=BULLET_HINT),
@@ -245,6 +245,8 @@ def _parse_date(f: CardField, year: str, month: str) -> dict[str, Any] | None:
     if not year:
         if month:
             raise ProfileValidationError(f"Enter a year as well as the month for '{f.label}'.")
+        if f.required:
+            raise ProfileValidationError(f"'{f.label}' is required.")
         return None
     try:
         PartialDate(year=int(year), month=int(month) if month else None)

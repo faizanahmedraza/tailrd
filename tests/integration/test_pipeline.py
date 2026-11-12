@@ -461,7 +461,7 @@ def test_docx_export_keeps_headings_dates_language_and_pictures(tmp_path: Path) 
         "CV_Lena_Schneider_DE.docx", "CV_Lena_Schneider_EN.docx",
         "CoverLetter_Lena_Schneider_DE.docx", "CoverLetter_Lena_Schneider_EN.docx",
     }  # fmt: skip
-    assert len(list(res.files.archive_dir.glob("*.docx"))) == 4
+    assert not list(res.files.archive_dir.glob("*.docx"))
 
     de_path = out / "CV_Lena_Schneider_DE.docx"
     de = Document(str(de_path))

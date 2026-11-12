@@ -83,10 +83,11 @@ def write_outputs(
         arch_name = f"{kind_name}_{tag}{suffix}.{doc.ext}"
         upload_name = f"{kind_name}_{person}{suffix}.{doc.ext}"
 
-        arch_target = arch_dir / arch_name
-        ensure_inside(arch_dir, arch_target)
-        write_atomic(arch_target, doc.content)
-        archive_paths.append(arch_target)
+        if doc.ext == "pdf":  # Word files go to the main folder only
+            arch_target = arch_dir / arch_name
+            ensure_inside(arch_dir, arch_target)
+            write_atomic(arch_target, doc.content)
+            archive_paths.append(arch_target)
 
         upload_target = base / upload_name
         ensure_inside(base, upload_target)
