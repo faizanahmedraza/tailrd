@@ -122,7 +122,7 @@ def test_steps_link_back_to_every_level_reached(client: TestClient) -> None:
     assert f'href="/jobs/{sid}/options"' in back
 
 
-def test_home_shows_three_recent_applications_with_continue_for_drafts(client: TestClient) -> None:
+def test_home_shows_the_three_latest_applications_without_actions(client: TestClient) -> None:
     repo = client.repo  # type: ignore[attr-defined]
     for n in range(1, 6):
         add(repo, n, f"Company {n}", "draft" if n % 2 else "applied")
@@ -133,10 +133,7 @@ def test_home_shows_three_recent_applications_with_continue_for_drafts(client: T
         and "Company 5" in section
         and "Company 2" not in section
     )
-    assert section.count("/resume") == 2  # drafts 5 and 3 (4 is applied)
-    assert section.count("/delete") == 3 and section.count('href="/tracker/') == 0
-    assert ">View<" not in section
-    assert ">Actions<" in section
+    assert "/resume" not in section and "/delete" not in section and ">Actions<" not in section
     assert "View all (5)" in page
 
 

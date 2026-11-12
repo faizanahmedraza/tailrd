@@ -1,6 +1,5 @@
 {% extends "base.html" %}
 {% from "_drafts_card.html" import drafts_card %}
-{% from "_app_actions.html" import app_actions %}
 {% block content %}
 <h1>Tailrd</h1>
 {% if flash %}<p class="notice" role="status" data-toast="info">{{ flash }}</p>{% endif %}
@@ -93,7 +92,7 @@
   <div class="table-scroll" tabindex="0" role="region" aria-label="Recent applications, scrollable" style="max-height:none">
     <table class="tracker-table recent-table">
       <thead>
-        <tr><th scope="col">Company</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col" class="col-date">Applied</th><th scope="col" class="col-action">Actions</th></tr>
+        <tr><th scope="col">Company</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col" class="col-date">Applied</th></tr>
       </thead>
       <tbody>
       {% for a in recent_apps %}
@@ -102,7 +101,6 @@
           <td class="cell-text">{{ a.role }}{% if a.job_id %} <span class="muted">({{ a.job_id }})</span>{% endif %}</td>
           <td class="col-status"><span class="badge {% if a.status in ('offer', 'interview') %}badge-success{% elif a.status == 'applied' %}badge-primary{% elif a.status == 'rejected' %}badge-danger{% else %}badge-muted{% endif %}">{{ a.status | capitalize }}</span></td>
           <td class="col-date">{{ a.applied_on.isoformat() if a.applied_on else "-" }}</td>
-          <td class="col-action">{{ app_actions(a, "/") }}</td>
         </tr>
       {% endfor %}
       </tbody>
