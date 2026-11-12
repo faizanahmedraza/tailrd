@@ -6,7 +6,8 @@
 - Profile: an Add page lets you fill in several entries at once. "Add another entry" appends a blank set of fields (Remove drops it), and one Save stores them all; untouched extra entries are skipped and an error names the entry it belongs to.
 - Profile: the Edit page of a section shows an "Editing" badge above the section name.
 - Pages: a back-to-top button appears after scrolling.
-- Applications: the View button and the detail page are gone. Status, reminder and note are changed in the opened row of the list; Continue and Delete stay in the Actions column.
+- Applications: the View button and the detail page are gone. Status, reminder and note are changed in the opened row of the list; Continue and Delete stay in the Actions column of the Applications page.
+- Home: "Recent applications" has no Actions column. The Profile page no longer has a "View saved JSON" button (Export JSON stays).
 
 ## 0.8.0 (2026-11-12)
 
