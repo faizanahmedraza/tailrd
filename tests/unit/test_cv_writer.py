@@ -289,3 +289,18 @@ def test_a_short_skill_heading_is_filled_from_the_same_category() -> None:
 def test_a_skill_heading_shows_at_most_thirteen() -> None:
     names = [f"Tool{n}" for n in range(20)]
     assert len(_grouped({"Tools": names}, names)["Tools"]) == 13
+
+
+def test_further_skills_is_always_the_last_heading() -> None:
+    # a heading of that name from the profile itself, listed first
+    groups = _grouped(
+        {"Weitere Kenntnisse": ["Git", "Linux", "Bash"], "Full Stack": ["React", "Node.js", "SQL"]},
+        ["Git", "React"],
+    )
+    assert list(groups)[-1] == "Further skills" and next(iter(groups)) == "Full Stack"
+    # the skills added because the work backs them up
+    groups = _grouped(
+        {"Cat A": ["Power BI", "Tableau", "Excel"], "Cat B": ["Python", "R", "Go"]},
+        ["Power BI", "Python"],
+    )
+    assert "Further skills" in groups and list(groups)[-1] == "Further skills"

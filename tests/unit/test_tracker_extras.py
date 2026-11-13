@@ -232,3 +232,24 @@ def test_import_rejects_files_that_are_not_application_lists(client: TestClient)
     ok = b"company,role,status,applied_on\nZed,Dev,nonsense,not-a-date\n,NoCompany,,\n"
     r = client.post("/tracker/import", files={"file": ("x.csv", ok)})
     assert "Imported 1 application." in r.text
+
+
+def test_import_skips_applications_that_are_already_listed(
+    client: TestClient, tmp_path: Path
+) -> None:
+    repo = TrackerRepo(tmp_path / "data" / "tailrd.db")
+    _add(repo, "Acme")  # Acme, Dev, reference "Ac"
+    rows = (
+        "company,role,job_id,status\n"
+        "Acme,Dev,,applied\n"  # same company and role, no reference: the same application
+        "ACME,dev (m/w/d),AC,draft\n"  # same, whatever the case or the (m/w/d) marker
+        "Acme,Dev,OTHER-9,draft\n"  # two different references: another posting
+        "Acme,Ops,Ac,draft\n"  # another role
+        "Zed,Dev,Z1,draft\n"
+        "Zed,Dev,Z1,draft\n"  # twice in the file
+    )
+    r = client.post("/tracker/import", files={"file": ("apps.csv", rows.encode())})
+    assert "Imported 3 applications. 3 already in the list were skipped." in r.text
+    assert sorted((a.company, a.role, a.job_id) for a in repo.list_all()) == [
+        ("Acme", "Dev", "Ac"), ("Acme", "Dev", "OTHER-9"), ("Acme", "Ops", "Ac"), ("Zed", "Dev", "Z1"),
+    ]  # fmt: skip

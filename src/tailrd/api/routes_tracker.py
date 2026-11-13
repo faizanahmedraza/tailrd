@@ -225,14 +225,19 @@ def tracker_import(request: Request, file: UploadFile | None = File(None)) -> Re
     except TailrdError as exc:
         return error_page(request, exc, "/tracker")
     repo = _repo(request)
-    known = {(a.company.casefold(), role_key(a.role), a.job_id.casefold()) for a in repo.list_all()}
+    # Same company and role is the same application; job references only tell two apart when
+    # both are filled in and different.
+    known: dict[tuple[str, str], set[str]] = {}
+    for a in repo.list_all():
+        known.setdefault((a.company.casefold(), role_key(a.role)), set()).add(a.job_id.casefold())
     added = skipped = 0
     for app in reversed(rows):  # the export lists the newest first; keep that order
-        key = (app.company.casefold(), role_key(app.role), app.job_id.casefold())
-        if key in known:
+        ids = known.setdefault((app.company.casefold(), role_key(app.role)), set())
+        ref = app.job_id.casefold()
+        if ids and (not ref or "" in ids or ref in ids):
             skipped += 1
             continue
-        known.add(key)
+        ids.add(ref)
         repo.add(app)
         added += 1
     note = f" {skipped} already in the list were skipped." if skipped else ""

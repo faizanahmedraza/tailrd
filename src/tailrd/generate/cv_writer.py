@@ -353,12 +353,20 @@ def assemble_cv(
     category_of = {s.name.casefold(): s.category for s in profile.skills}
     more = labels(lang)["skills_more"] if any(category_of.get(n.casefold()) for n in chosen) else ""
     added = {e.casefold() for e in extra}
+    further = {labels(code)["skills_more"].casefold() for code in ("de", "en")}
     groups: dict[str, list[str]] = {}
     for name in chosen:
         cat = category_of.get(name.casefold()) or (more if name.casefold() in added else "")
+        if (
+            cat.casefold() in further
+        ):  # the profile's own "further skills" heading joins the last one
+            cat = labels(lang)["skills_more"]
         groups.setdefault(cat, []).append(name)
     if not strict:
         groups = _balanced_groups(groups, profile, jd, more, added)
+    ordered = [c for c in groups if c.casefold() not in further]
+    ordered += [c for c in groups if c.casefold() in further]  # "Further skills" is always last
+    groups = {c: groups[c] for c in ordered}
     sections.append(
         CvSection(
             key="skills",
