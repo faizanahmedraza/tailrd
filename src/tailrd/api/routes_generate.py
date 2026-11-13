@@ -238,17 +238,24 @@ def _skill_from_form(name: str, years: str, level: str, category: str) -> Skill:
     return Skill(name=name, category=category.strip()[:60] or None, level=level or None, years=used)
 
 
+def _at(values: list[str], i: int) -> str:
+    return values[i] if i < len(values) else ""
+
+
 @router.post("/jobs/{sid}/report/skill")
-def add_missing_skill(
+def add_missing_skills(
     request: Request,
     sid: str,
-    name: str = Form(""),
-    years: str = Form(""),
-    level: str = Form(""),
-    category: str = Form(""),
-    scope: str = Form("application"),
+    name: list[str] = Form([]),
+    years: list[str] = Form([]),
+    level: list[str] = Form([]),
+    category: list[str] = Form([]),
+    scope: list[str] = Form([]),
+    have: list[str] = Form([]),
 ) -> Response:
-    """The user has a skill the report lists as missing: add it, then redo the run in place."""
+    """Skills the report lists as missing that the user has: add the ticked ones, redo the run once.
+
+    The fields are parallel lists, one entry per listed keyword; `have` names the ticked ones."""
     session = get_session(request, sid)
     settings = request.app.state.settings
     store = ProfileStore(settings.profile_dir)
@@ -259,18 +266,30 @@ def add_missing_skill(
     if profile is None or run.moment is None:
         return RedirectResponse(f"/jobs/{sid}/options", status_code=303)
     try:
-        skill = _skill_from_form(name, years, level, category)
-        key = skill.name.casefold()
-        if scope == "profile":
-            skills = [skill if s.name.casefold() == key else s for s in profile.skills]
-            if not any(s.name.casefold() == key for s in profile.skills):
+        chosen: list[tuple[Skill, bool]] = []
+        for i, keyword in enumerate(name):
+            if keyword not in have:
+                continue
+            try:
+                skill = _skill_from_form(keyword, _at(years, i), _at(level, i), _at(category, i))
+            except ProfileValidationError as exc:
+                raise ProfileValidationError(f"{keyword}: {exc.user_message}") from exc
+            chosen.append((skill, _at(scope, i) == "profile"))
+        if not chosen:
+            raise ProfileValidationError("Tick the keywords you have, then add them.")
+        skills = list(profile.skills)
+        for skill, to_profile in chosen:
+            key = skill.name.casefold()
+            session.extra_skills = [s for s in session.extra_skills if s.name.casefold() != key]
+            if not to_profile:
+                session.extra_skills.append(skill)
+            elif any(s.name.casefold() == key for s in skills):
+                skills = [skill if s.name.casefold() == key else s for s in skills]
+            else:
                 skills.append(skill)
+        if any(to_profile for _, to_profile in chosen):
             profile = profile.model_copy(update={"skills": skills})
             ProfileService(store, settings).commit(profile, confirm=True)
-            session.extra_skills = [s for s in session.extra_skills if s.name.casefold() != key]
-        else:
-            others = [s for s in session.extra_skills if s.name.casefold() != key]
-            session.extra_skills = [*others, skill]
         inputs = collect_answers(AnswersLog(store.answers_path), session.answers)
         moment = run.moment
         result = run_application(

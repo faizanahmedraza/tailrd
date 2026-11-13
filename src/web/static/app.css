@@ -905,3 +905,9 @@ code { overflow-wrap: anywhere; }
 .to-top[hidden] { display: none; }
 .to-top:hover { filter: brightness(1.1); }
 .to-top:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+.missing-list { list-style: none; padding: 0; margin: 8px 0 0; }
+.missing-list > li { margin: 6px 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; }
+.missing-list > li:has(input[name=have]:checked) { border-color: var(--primary); }
+.missing-fields { display: none; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0 12px; margin-top: 4px; }
+.missing-list > li:has(input[name=have]:checked) .missing-fields { display: grid; }

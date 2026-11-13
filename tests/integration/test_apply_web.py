@@ -255,7 +255,7 @@ def test_generate_shows_report_and_serves_pdfs(client: TestClient, tmp_path: Pat
     )
 
 
-def test_a_missing_skill_is_added_and_the_same_run_folder_is_rewritten(
+def test_missing_skills_are_added_together_and_the_same_run_folder_is_rewritten(
     client: TestClient, tmp_path: Path
 ) -> None:
     import re
@@ -265,35 +265,52 @@ def test_a_missing_skill_is_added_and_the_same_run_folder_is_rewritten(
     sid = start(client)
     r = client.post(f"/jobs/{sid}/generate", data={"language": "de", "date": "2026-11-07"})
     assert r.status_code == 200 and "I have this" in r.text
-    keyword = re.search(r'name="name" value="([^"]+)"', r.text).group(1)  # type: ignore[union-attr]
+    assert r.text.count("Add ticked keywords and regenerate") == 1  # one button for all
+    keywords = re.findall(r'name="name" value="([^"]+)"', r.text)
+    assert keywords
     out = tmp_path / "out"
     folders = sorted(p for p in out.glob("*/*") if p.is_dir())
     before = (out / "CV_Lena_Schneider.pdf").read_bytes()
     profile_file = tmp_path / "data" / "profile" / "profile.json"
+    n = len(keywords)
+
+    def form(have: list[str], **over: list[str]) -> dict[str, list[str]]:
+        data = {
+            "name": keywords, "years": [""] * n, "level": [""] * n, "category": [""] * n,
+            "scope": ["application"] * n, "have": have,
+        }  # fmt: skip
+        data.update(over)
+        return data
+
+    first = keywords[0]
+    r = client.post(
+        f"/jobs/{sid}/report/skill",
+        data=form([first], years=["2"] + [""] * (n - 1), level=["Advanced"] + [""] * (n - 1)),
+    )
+    assert r.status_code == 200 and "Added for this application only" in r.text
+    assert sorted(p for p in out.glob("*/*") if p.is_dir()) == folders  # the same folder
+    after = (out / "CV_Lena_Schneider.pdf").read_bytes()
+    assert after != before
+    assert first.casefold() in analyse_pdf(after).text.casefold()
+    assert f'"{first}"' not in profile_file.read_text(encoding="utf-8")  # not saved
 
     r = client.post(
         f"/jobs/{sid}/report/skill",
-        data={"name": keyword, "years": "2", "level": "Advanced", "category": "Neu"},
+        data=form([first], scope=["profile"] + ["application"] * (n - 1)),
     )
-    assert r.status_code == 200 and "Added for this application only" in r.text
-    assert sorted(p for p in out.glob("*/*") if p.is_dir()) == folders  # no second folder
-    after = (out / "CV_Lena_Schneider.pdf").read_bytes()
-    assert after != before
-    assert keyword.casefold() in analyse_pdf(after).text.casefold()
-    assert f'"{keyword}"' not in profile_file.read_text(encoding="utf-8")  # not saved
-
-    r = client.post(f"/jobs/{sid}/report/skill", data={"name": keyword, "scope": "profile"})
     assert r.status_code == 200
-    assert f'"{keyword}"' in profile_file.read_text(encoding="utf-8")
+    assert f'"{first}"' in profile_file.read_text(encoding="utf-8")
     assert sorted(p for p in out.glob("*/*") if p.is_dir()) == folders
 
-    r = client.post(f"/jobs/{sid}/report/skill", data={"name": keyword, "years": "lots"})
-    assert r.status_code == 400 and "number" in r.text
+    r = client.post(f"/jobs/{sid}/report/skill", data=form([first], years=["lots"] * n))
+    assert r.status_code == 400 and "number" in r.text and first in r.text
+    r = client.post(f"/jobs/{sid}/report/skill", data=form([]))
+    assert r.status_code == 400 and "Tick the keywords" in r.text
 
 
 def test_adding_a_skill_needs_a_finished_run(client: TestClient) -> None:
     sid = start(client)
-    r = client.post(f"/jobs/{sid}/report/skill", data={"name": "Rust"})
+    r = client.post(f"/jobs/{sid}/report/skill", data={"name": ["Rust"], "have": ["Rust"]})
     assert r.url.path == f"/jobs/{sid}"
 
 

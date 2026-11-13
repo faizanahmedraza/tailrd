@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import get_args
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Form, Query, Request
+from fastapi import APIRouter, File, Form, Query, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, Response
 
 from tailrd.api.routes_profile import error_page, redirect, render_page, set_flash
@@ -17,12 +17,14 @@ from tailrd.fsutil import ensure_inside
 from tailrd.jd.drafts import DraftRecord, DraftStore
 from tailrd.jd.dupes import jd_hash
 from tailrd.jd.extractor import extract_jd
+from tailrd.jd.slug import role_key
 from tailrd.models.application import Application, Status
 from tailrd.tracker.compare import cv_lines, diff_lines
-from tailrd.tracker.export import to_csv
+from tailrd.tracker.export import from_csv, to_csv
 from tailrd.tracker.repo import TrackerRepo
 
 router = APIRouter()
+MAX_IMPORT_BYTES = 2 * 1024 * 1024
 STATUSES: tuple[str, ...] = get_args(Status)
 TRACKER_MEDIA = {
     ".pdf": "application/pdf",
@@ -205,6 +207,37 @@ async def tracker_export(request: Request) -> Response:
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": 'attachment; filename="tailrd-applications.csv"'},
     )
+
+
+@router.post("/tracker/import")
+def tracker_import(request: Request, file: UploadFile | None = File(None)) -> Response:
+    """Add the applications of a CSV exported earlier; ones already in the list are skipped."""
+    try:
+        if file is None or not file.filename:
+            raise ProfileValidationError("Choose a CSV file.")
+        data = file.file.read(MAX_IMPORT_BYTES + 1)
+        if len(data) > MAX_IMPORT_BYTES:
+            raise ProfileValidationError("This file is too large to be an applications list.")
+        try:
+            rows = from_csv(data.decode("utf-8-sig"))
+        except UnicodeDecodeError as exc:
+            raise ProfileValidationError("This is not a CSV text file.") from exc
+    except TailrdError as exc:
+        return error_page(request, exc, "/tracker")
+    repo = _repo(request)
+    known = {(a.company.casefold(), role_key(a.role), a.job_id.casefold()) for a in repo.list_all()}
+    added = skipped = 0
+    for app in reversed(rows):  # the export lists the newest first; keep that order
+        key = (app.company.casefold(), role_key(app.role), app.job_id.casefold())
+        if key in known:
+            skipped += 1
+            continue
+        known.add(key)
+        repo.add(app)
+        added += 1
+    note = f" {skipped} already in the list were skipped." if skipped else ""
+    set_flash(request, f"Imported {added} application{'' if added == 1 else 's'}.{note}")
+    return redirect("/tracker")
 
 
 @router.post("/tracker/{app_id}/delete")

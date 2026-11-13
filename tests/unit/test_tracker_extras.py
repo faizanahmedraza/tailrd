@@ -199,3 +199,36 @@ def test_page_reminders_csv_and_compare(client: TestClient, tmp_path: Path) -> N
     assert served.status_code == 200 and served.headers["content-type"] == "application/pdf"
     assert client.get(f"/tracker/{one.id}/files/missing.pdf").status_code == 404
     assert client.get("/tracker/999/files/CV_Acme_J1.pdf").status_code == 404
+
+
+def test_applications_can_be_imported_from_the_exported_csv(
+    client: TestClient, tmp_path: Path
+) -> None:
+    repo = TrackerRepo(tmp_path / "data" / "tailrd.db")
+    one = _add(repo, "Acme")
+    repo.set_status(one.id, "interview", date(2026, 11, 8), "Call =SUM(A1)")  # type: ignore[arg-type]
+    _add(repo, "Beta")
+    csv_text = client.get("/tracker/export.csv").text
+    page = client.get("/tracker").text
+    assert "Export applications" in page and "Import applications" in page
+
+    r = client.post("/tracker/import", files={"file": ("apps.csv", csv_text.encode())})
+    assert r.status_code == 200 and "Imported 0 applications. 2 already in the list" in r.text
+    for a in repo.list_all():
+        repo.delete(a.id)  # type: ignore[arg-type]
+    r = client.post("/tracker/import", files={"file": ("apps.csv", csv_text.encode())})
+    assert "Imported 2 applications." in r.text
+    rows = {a.company: a for a in repo.list_all()}
+    assert rows["Acme"].status == "interview" and rows["Acme"].notes == "Call =SUM(A1)"
+    assert [a.company for a in repo.list_all()] == ["Beta", "Acme"]  # the same order as before
+
+
+def test_import_rejects_files_that_are_not_application_lists(client: TestClient) -> None:
+    r = client.post("/tracker/import", files={"file": ("x.csv", b"a,b\n1,2\n")})
+    assert r.status_code == 400 and "company and role" in r.text
+    r = client.post("/tracker/import", files={"file": ("x.csv", b"\xff\xfe\x00bad")})
+    assert r.status_code == 400
+    assert client.post("/tracker/import").status_code == 400
+    ok = b"company,role,status,applied_on\nZed,Dev,nonsense,not-a-date\n,NoCompany,,\n"
+    r = client.post("/tracker/import", files={"file": ("x.csv", ok)})
+    assert "Imported 1 application." in r.text

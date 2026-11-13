@@ -6,7 +6,11 @@
 <div class="card-head">
   <h1 style="margin:0">Applications</h1>
   <div class="actions" style="margin:0">
-    <a class="button sm" href="/tracker/export.csv">Download all as CSV</a>
+    <a class="button sm" href="/tracker/export.csv">Export applications (CSV)</a>
+    <form method="post" action="/tracker/import" enctype="multipart/form-data" class="inline" data-busy="Importing your applications...">
+      <button type="button" class="button sm" onclick="document.getElementById('tracker-import').click()">Import applications (CSV)</button>
+      <input id="tracker-import" name="file" type="file" accept=".csv,text/csv" hidden aria-label="Applications CSV file" onchange="this.form.requestSubmit()">
+    </form>
     <a class="button sm primary" href="/jobs/new">New application</a>
   </div>
 </div>

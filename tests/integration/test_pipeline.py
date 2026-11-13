@@ -112,7 +112,7 @@ def test_english_run_with_ai_writes_both_documents_and_archive(tmp_path: Path) -
     res = run_application(
         s, profile, jd("jd_en.txt"), options(), llm, now=lambda: CLOCK, on_progress=events.append
     )
-    tag = "Northwind-Analytics-Ltd_Senior-Data-Analyst-Retail-Insights_NA-2026-0417_20261107-140509"
+    tag = "Northwind-Analytics-Ltd_Senior-Data-Analyst-Retail-Insights_NA-2026-0417"
     assert names(res.files.archive) == sorted(
         [f"CV_{tag}.pdf", f"CoverLetter_{tag}.pdf", "analysis.md", "jd.txt"]
     )
@@ -235,7 +235,7 @@ def test_the_same_job_is_one_application_whatever_its_status(tmp_path: Path) -> 
     assert second.application_updated and second.application.id == first.application.id
     [only] = repo.list_all()
     assert only.status == "interview" and only.notes == "call on Friday"
-    assert only.run_dir == str(second.files.archive_dir) != str(first.files.archive_dir)
+    assert only.run_dir == str(second.files.archive_dir) == str(first.files.archive_dir)
     # the same reference at the same company is the same job even when the text was edited
     edited = job.model_copy(update={"raw_text": job.raw_text + "\nNew paragraph."})
     third = run_application(

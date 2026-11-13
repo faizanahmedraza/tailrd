@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.0 (2026-11-13)
+
+- Application folders: under the company folder each application has one folder named `<Role>_<JobId>` (just `<Role>` when the posting has no job id), without company name or timestamp. Every run of the same role (generate, adjust options, add keywords) rewrites that folder and removes files the new run no longer makes. File names inside are `CV_<Company>_<Role>[_<JobId>].pdf` and `CoverLetter_...`. Older timestamped folders are left as they are.
+- Missing keywords: one form for all of them. Tick "I have this" on each keyword you have, fill in years, level, an optional skills heading and where it goes (this application only, or your profile skills), then one "Add ticked keywords and regenerate" button writes the CV and cover letter once.
+- Applications: "Export applications (CSV)" (was "Download all as CSV") and a new "Import applications (CSV)" next to it. The import reads the exported format (columns company and role needed), skips entries already listed and keeps the order.
+
 ## 0.12.0 (2026-11-13)
 
 - Another role at the same company is now its own application. A job reference was read out of ordinary words ("preferred" gave the reference "erred"), so two postings of one company shared a reference and the second replaced the first entry and draft. A reference now needs a colon or `#` after its label, or a digit in the value, and an application or draft is the same job only when the role matches as well (case, brackets and (m/w/d) are ignored).

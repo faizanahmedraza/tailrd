@@ -78,7 +78,7 @@ Letters map to the product brief.
 - E6 DIN 5008-inspired cover letter.
 - E7 Embedded fonts with full German character support.
 
-**F. Outputs.** Archive per company with timestamped folder, plus upload-ready copies in `output/` root. `_DE`/`_EN` suffixes when both languages are chosen. Sanitised names; idempotent runs.
+**F. Outputs.** One folder per application under its company (`<Role>_<JobID>`, just `<Role>` without a job id), rewritten by every run, plus upload-ready copies in `output/` root. `_DE`/`_EN` suffixes when both languages are chosen. Sanitised names; idempotent runs.
 
 **G. Analysis report.** ATS score with breakdown, matched and missing keywords, apply recommendation with reasons, interview-chance estimate, next-steps checklist, interview prep bullets. Shown in UI, saved as `analysis.md`.
 

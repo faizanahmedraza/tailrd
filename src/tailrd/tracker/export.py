@@ -1,11 +1,14 @@
-"""CSV export of the tracker."""
+"""CSV export and import of the tracker."""
 
 from __future__ import annotations
 
 import csv
 import io
+from datetime import UTC, date, datetime
+from typing import get_args
 
-from tailrd.models.application import Application
+from tailrd.errors import ProfileValidationError
+from tailrd.models.application import Application, Status
 
 COLUMNS = (
     "id",
@@ -34,3 +37,59 @@ def to_csv(rows: list[Application]) -> str:
         data = a.model_dump()
         writer.writerow([_safe(data[c]) for c in COLUMNS])
     return buffer.getvalue()
+
+
+MAX_IMPORT_ROWS = 2000
+_STATUSES: tuple[str, ...] = get_args(Status)
+
+
+def _unsafe(value: str) -> str:
+    """Undo the formula guard that to_csv adds."""
+    text = value.strip()
+    return text[1:] if text[:1] == "'" and text[1:2] in ("=", "+", "-", "@", "\t", "\r") else text
+
+
+def _day(value: str) -> date | None:
+    try:
+        return date.fromisoformat(value.strip()[:10]) if value.strip() else None
+    except ValueError:
+        return None
+
+
+def from_csv(text: str) -> list[Application]:
+    """Applications from a CSV with at least the columns company and role (as written by to_csv).
+
+    Rows without a company or role are left out; a bad status becomes draft, a bad date is empty."""
+    reader = csv.DictReader(io.StringIO(text.lstrip("\ufeff")))
+    names = {(n or "").strip().casefold() for n in reader.fieldnames or []}
+    if not {"company", "role"} <= names:
+        raise ProfileValidationError(
+            "This file is not a Tailrd applications list. It needs the columns company and role."
+        )
+    rows: list[Application] = []
+    for n, raw in enumerate(reader):
+        if n >= MAX_IMPORT_ROWS:
+            break
+        row = {(k or "").strip().casefold(): _unsafe(v or "") for k, v in raw.items() if k}
+        if not row.get("company") or not row.get("role"):
+            continue
+        status = row.get("status", "").casefold()
+        created = row.get("created_at", "")
+        try:
+            made = datetime.fromisoformat(created) if created else datetime.now(UTC)
+        except ValueError:
+            made = datetime.now(UTC)
+        rows.append(
+            Application(
+                company=row["company"][:200],
+                role=row["role"][:200],
+                job_id=row.get("job_id", "")[:60],
+                jd_hash="",
+                status=status if status in _STATUSES else "draft",
+                applied_on=_day(row.get("applied_on", "")),
+                follow_up_on=_day(row.get("follow_up_on", "")),
+                notes=row.get("notes", "")[:2000],
+                created_at=made,
+            )
+        )
+    return rows

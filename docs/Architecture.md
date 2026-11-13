@@ -566,7 +566,7 @@ manifest.json     layout.html.j2     style.css     (optional) partials/
 
 `output/naming.py`: sanitise by Unicode-normalising, keeping letters including umlauts, digits, `-` and `_`, replacing others with `-`, collapsing repeats, trimming to 60 chars, and rejecting reserved Windows names (CON, NUL, ...). Path traversal is impossible because only the sanitised component is joined to a resolved base path and the result is asserted to be inside `output/`.
 
-Per run: `output/<Company>/<JobID>_<YYYYMMDD-HHMMSS>/{CV_..., CoverLetter_..., analysis.md, jd.txt}` and root copies `output/CV_<FullName>[_DE|_EN].pdf`, `output/CoverLetter_<FullName>[_DE|_EN].pdf`. Archive files get the `_DE`/`_EN` suffix too when both languages are chosen. Writes use temp file plus atomic rename; the run timestamp is created once per run and passed through, so rerunning with the same run id overwrites identical paths (idempotent) and root copies are always overwritten.
+Per application: `output/<Company>/<Role>[_<JobID>]/{CV_..., CoverLetter_..., analysis.md, jd.txt}` (PDFs only; the job id is left out when the posting has none) and root copies `output/CV_<FullName>[_DE|_EN].pdf`, `output/CoverLetter_<FullName>[_DE|_EN].pdf` plus the Word files. Archive files get the `_DE`/`_EN` suffix too when both languages are chosen. Writes use temp file plus atomic rename. The folder name has no timestamp, so every run of the same role at a company (generate, adjust options, add missing keywords) replaces the files of the last one and removes files the new run no longer makes; root copies are always overwritten.
 
 ## 13. Scoring (deterministic)
 

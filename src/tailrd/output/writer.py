@@ -5,7 +5,6 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -46,35 +45,35 @@ def _role_part(role: str) -> str:
     return sanitize_component(re.sub(r"\([^)]*\)", " ", role), max_len=40, fallback="")
 
 
-def archive_dir(base: Path, company: str, job_id: str, moment: datetime, role: str = "") -> Path:
-    """Deterministic directory under base for archiving this specific run."""
+def archive_dir(base: Path, company: str, role: str, job_id: str = "") -> Path:
+    """The folder of one application: <company>/<role>_<job id>. Pass no job id when the posting
+    has none, then the folder is just the role."""
     comp = sanitize_component(company, fallback="company")
-    jid = sanitize_component(job_id, fallback="job")
-    parts = (_role_part(role), jid, moment.strftime("%Y%m%d-%H%M%S"))
-    return base / comp / "_".join(p for p in parts if p)
+    parts = (_role_part(role), sanitize_component(job_id, fallback=""))
+    return base / comp / ("_".join(p for p in parts if p) or "job")
 
 
 def write_outputs(
     out: Path,
     company: str,
-    job_id: str,
     full_name: str,
-    moment: datetime,
     docs: list[DocFile],
     analyses: Mapping[Any, str],
     jd_text: str,
     role: str = "",
+    job_id: str = "",
 ) -> WrittenFiles:
-    """Write generated documents both to a run-specific archive folder and to upload-ready paths."""
+    """Write generated documents both to the application's folder and to upload-ready paths.
+
+    The folder name does not change between runs, so a new run replaces the files of the last."""
     base = out
-    arch_dir = archive_dir(base, company, job_id, moment, role)
+    arch_dir = archive_dir(base, company, role, job_id)
     ensure_inside(base, arch_dir)
     arch_dir.mkdir(parents=True, exist_ok=True)
 
     person = person_part(full_name)
     comp = sanitize_component(company, fallback="company")
-    jid = sanitize_component(job_id, fallback="job")
-    parts = (comp, _role_part(role), jid, moment.strftime("%Y%m%d-%H%M%S"))
+    parts = (comp, _role_part(role), sanitize_component(job_id, fallback=""))
     tag = "_".join(p for p in parts if p)
 
     all_langs = {d.lang for d in docs} | set(analyses.keys())
@@ -111,6 +110,12 @@ def write_outputs(
     ensure_inside(arch_dir, jd_target)
     write_atomic(jd_target, jd_text.encode("utf-8"))
     archive_paths.append(jd_target)
+
+    # A rerun may produce other files (another language): drop what the last run left behind.
+    for old in arch_dir.iterdir():
+        generated = old.suffix == ".pdf" or old.name == "jd.txt" or old.name.startswith("analysis")
+        if old.is_file() and generated and old not in archive_paths:
+            old.unlink()
 
     return WrittenFiles(
         archive_dir=arch_dir,

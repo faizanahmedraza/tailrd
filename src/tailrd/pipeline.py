@@ -357,8 +357,9 @@ def run_application(
                 )
             )  # fmt: skip
     files = write_outputs(
-        settings.output_dir, company=jd.company, job_id=jd.job_id, full_name=profile.contact.full_name,
-        moment=moment, docs=docs, analyses=reports, jd_text=jd.raw_text, role=jd.role_title,
+        settings.output_dir, company=jd.company, full_name=profile.contact.full_name,
+        docs=docs, analyses=reports, jd_text=jd.raw_text, role=jd.role_title,
+        job_id="" if jd.job_id_generated else jd.job_id,
     )  # fmt: skip
     linked = mirror_output(settings.link_dir, settings.output_dir, files.archive_dir)
     if linked.warning:
