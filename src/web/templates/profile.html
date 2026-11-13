@@ -2,6 +2,7 @@
 {% from "_import_form.html" import import_form with context %}
 {% from "_media_card.html" import media_card %}
 {% from "_json_card.html" import json_card %}
+{% from "_card_rows.html" import card_rows %}
 {% from "_profiles_card.html" import profiles_card %}
 {% block title %}Profile - Tailrd{% endblock %}
 {% block content %}
@@ -85,16 +86,7 @@
         {% endif %}
       </div>
     </div>
-    <dl>
-      {% for row in card.rows %}
-      <div class="row">
-        <dt>{{ row.label }}</dt>
-        <dd>
-          {% if row.items %}<ul class="card-list">{% for it in row.items %}<li>{{ it }}</li>{% endfor %}</ul>{% else %}{{ row.value }}{% endif %}
-        </dd>
-      </div>
-      {% endfor %}
-    </dl>
+    {{ card_rows(card) }}
   </div>
   {% else %}
   <p class="muted">Nothing here yet.</p>

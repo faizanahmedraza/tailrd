@@ -19,6 +19,7 @@ from tailrd.api.profile_forms import (
     display_values,
     fields_for,
     form_values,
+    parse_bullets,
     parse_form,
 )
 from tailrd.api.profile_view import (
@@ -145,9 +146,7 @@ def _apply_review_edits(profile: Profile, form: Mapping[str, Any]) -> Profile:
             ]
         if f"exp_{i}_bullets" in form:
             raw_bullets = str(form.get(f"exp_{i}_bullets") or "")
-            exp.bullets = [
-                Bullet(text=line.strip()) for line in raw_bullets.splitlines() if line.strip()
-            ]
+            exp.bullets = [Bullet(**b) for b in parse_bullets(raw_bullets)]
         kept_exp.append(exp)
     updated.experience = kept_exp
 
@@ -166,7 +165,7 @@ def _apply_review_edits(profile: Profile, form: Mapping[str, Any]) -> Profile:
                 title=new_exp_title,
                 location=str(form.get("new_exp_location") or "").strip() or None,
                 start=PartialDate(year=max(1950, min(2100, start_yr))),
-                bullets=[Bullet(text=ln.strip()) for ln in raw_b.splitlines() if ln.strip()],
+                bullets=[Bullet(**b) for b in parse_bullets(raw_b)],
             )
         )
 
@@ -338,7 +337,7 @@ async def review_page(request: Request, pid: str) -> Response:
             "changes": changes,
             "existing": existing,
             "active_name": ProfileRegistry(request.app.state.settings.data_dir).active().name,
-            "sections": [] if existing else build_sections(pending.profile),
+            "sections": build_sections(pending.profile),
         },
     )
 

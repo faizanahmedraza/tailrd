@@ -1,8 +1,12 @@
 {% extends "base.html" %}
 {% from "_import_form.html" import import_form with context %}
+{% from "_card_rows.html" import card_rows %}
 {% block title %}Review import - Tailrd{% endblock %}
 {% block content %}
-<h1>Review before saving</h1>
+<div class="card-head">
+  <h1 style="margin:0">Review before saving</h1>
+  <a class="button sm" href="/profile">Back to profile</a>
+</div>
 <p>
   {% if pending.source == "json" %}Loaded from your JSON file.{% else %}Read with {% if pending.source == "llm" %}the AI model{% else %}built-in rules{% endif %}.{% endif %}
   Nothing is saved until you confirm. Review, edit, modify, or add any details in the interactive form below before saving.
@@ -42,6 +46,22 @@
 {% endif %}
 
 {% set p = pending.profile %}
+<details class="card" open>
+  <summary>Everything in this import, section by section</summary>
+  <p class="muted" style="margin-top:8px">Every field of every entry, including achievements with their numbers, dates, skill levels and application details. Check it here, then change what you need in the editor below or after saving.</p>
+  {% for section in sections %}
+  <h3 style="margin:18px 0 8px">{{ section.title }} ({{ section.cards | length }})</h3>
+  {% for card in section.cards %}
+  <div class="card" style="background:var(--surface-2)">
+    <div class="card-head"><h4 style="margin:0">{{ card.title }}</h4></div>
+    {{ card_rows(card) }}
+  </div>
+  {% else %}
+  <p class="muted">Nothing here.</p>
+  {% endfor %}
+  {% endfor %}
+</details>
+
 <form method="post" action="/profile/review/{{ pid }}" data-busy="Saving your profile...">
   <input type="hidden" name="action" value="confirm" id="review-action-input">
 
@@ -149,8 +169,8 @@
             <input id="exp-{{ i }}-tech" name="exp_{{ i }}_technologies" type="text" value="{{ e.technologies | join(', ') }}">
           </div>
         </div>
-        <label for="exp-{{ i }}-bullets">Achievements &amp; responsibilities (one bullet per line)</label>
-        <textarea id="exp-{{ i }}-bullets" name="exp_{{ i }}_bullets" rows="3">{{ e.bullets | map(attribute='text') | join('\n') }}</textarea>
+        <label for="exp-{{ i }}-bullets">Achievements &amp; responsibilities (one per line; add your numbers after a bar: text | 1.8 s to 0.4 s)</label>
+        <textarea id="exp-{{ i }}-bullets" name="exp_{{ i }}_bullets" rows="3">{% for b in e.bullets %}{{ b.text }}{% if b.metrics %} | {{ b.metrics | join('; ') }}{% endif %}{{ '\n' if not loop.last }}{% endfor %}</textarea>
       </div>
       {% endfor %}
     </div>

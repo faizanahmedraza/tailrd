@@ -219,7 +219,7 @@ def _parse_one(f: CardField, raw: Mapping[str, str]) -> Any:
     if f.kind == "lines":
         return [ln.strip() for ln in text.splitlines() if ln.strip()]
     if f.kind == "bullets":
-        return [_bullet(ln) for ln in text.splitlines() if ln.partition("|")[0].strip()]
+        return parse_bullets(text)
     if f.kind == "number":
         if not text:
             return None
@@ -238,6 +238,11 @@ def _bullet(line: str) -> dict[str, Any]:
         "text": body.strip(),
         "metrics": [m.strip() for m in metrics.split(";") if m.strip()],
     }
+
+
+def parse_bullets(text: str) -> list[dict[str, Any]]:
+    """Bullet lines as typed in a form: 'text | metric; metric'."""
+    return [_bullet(ln) for ln in text.splitlines() if ln.partition("|")[0].strip()]
 
 
 def _parse_date(f: CardField, year: str, month: str) -> dict[str, Any] | None:

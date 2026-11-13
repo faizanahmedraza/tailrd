@@ -260,3 +260,32 @@ def test_nothing_is_added_that_the_candidate_never_mentioned() -> None:
     jd = EN_JD.model_copy(update={"keywords": [*EN_JD.keywords, "Kubernetes", "Terraform"]})
     names = [n.casefold() for n in _skill_names(write_cv(profile, jd, None, "en", today=TODAY))]
     assert "kubernetes" not in names and "terraform" not in names
+
+
+def _grouped(names_by_category: dict[str, list[str]], chosen: list[str]) -> dict[str, list[str]]:
+    from tailrd.generate.cv_writer import CvDraft, assemble_cv
+    from tailrd.llm.payload import build_ledger
+    from tailrd.models.profile import Skill
+
+    skills = [Skill(name=n, category=c) for c, ns in names_by_category.items() for n in ns]
+    profile = EN_PROFILE.model_copy(update={"skills": skills})
+    cv = assemble_cv(
+        profile, CvDraft(skills=chosen), "en", EN_JD, build_ledger(profile), today=TODAY
+    )
+    section = next(s for s in cv.sections if s.key == "skills")
+    return {i.title: [n.strip() for n in i.text.split(",")] for i in section.items}
+
+
+def test_a_short_skill_heading_is_filled_from_the_same_category() -> None:
+    groups = _grouped(
+        {"Full Stack": ["TypeScript", "React", "Node.js", "PostgreSQL", "Docker"], "Data": ["R"]},
+        ["TypeScript", "R"],
+    )
+    assert groups["Full Stack"][0] == "TypeScript" and len(groups["Full Stack"]) == 3
+    assert set(groups["Full Stack"]) <= {"TypeScript", "React", "Node.js", "PostgreSQL", "Docker"}
+    assert groups["Data"] == ["R"]  # nothing else to add under that heading
+
+
+def test_a_skill_heading_shows_at_most_thirteen() -> None:
+    names = [f"Tool{n}" for n in range(20)]
+    assert len(_grouped({"Tools": names}, names)["Tools"]) == 13

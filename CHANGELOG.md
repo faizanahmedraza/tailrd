@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.0 (2026-11-13)
+
+- CV skills: every heading (for example Full Stack or AI/ML) shows at least 3 and at most 13 skills. A heading the job only touches with one or two terms is filled with your other skills of the same category, those the job mentions or your work backs up first. The AI prompt asks for the same. The old overall limit of 14 skills is gone; each heading is limited instead.
+- Review before saving: a Back to profile button next to the heading and a section-by-section overview of every entry with all its fields (achievements with their numbers, dates, skill categories and levels, projects, certifications, links, application and personal details). The achievements box keeps your numbers (text | metric) instead of dropping them on save.
+
 ## 0.9.0 (2026-11-13)
 
 - Profile: Export JSON downloads your whole profile as a file, and Import JSON loads such a file into the review page first, so nothing is replaced until you confirm. Use it for a backup or to move to another computer.

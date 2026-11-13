@@ -283,6 +283,32 @@ def test_export_downloads_and_import_goes_through_review(client: TestClient) -> 
     assert "Profile saved" in r.text
 
 
+def test_json_review_shows_every_property_and_keeps_metrics(client: TestClient) -> None:
+    import json
+
+    import_en(client)
+    data = client.get("/profile/export.json").json()
+    data["experience"][0]["bullets"] = [{"text": "Cut load time", "metrics": ["1.8 s to 0.4 s"]}]
+    data["projects"] = [
+        {"id": "proj-1", "name": "Dash", "description": "A board", "technologies": ["Rust"],
+         "bullets": [{"text": "Shipped it", "metrics": ["40 users"]}]}
+    ]  # fmt: skip
+    data["skills"][0].update(category="Backend", years=6)
+    r = client.post("/profile/import-json", files={"file": ("p.json", json.dumps(data).encode())})
+    assert "Back to profile" in r.text and 'href="/profile"' in r.text
+    for shown in ("1.8 s to 0.4 s", "Dash", "Rust", "40 users", "Backend", "Salary expectation"):
+        assert shown in r.text, shown
+    pid = str(r.url).rsplit("/", 1)[-1]
+    r = client.post(
+        f"/profile/review/{pid}",
+        data={"action": "confirm", "exp_0_bullets": "Cut load time | 1.8 s to 0.4 s"},
+    )
+    assert "Profile saved" in r.text
+    saved = client.get("/profile/export.json").json()
+    assert saved["experience"][0]["bullets"][0]["metrics"] == ["1.8 s to 0.4 s"]
+    assert saved["projects"][0]["bullets"][0]["metrics"] == ["40 users"]
+
+
 def test_import_json_rejects_bad_files(client: TestClient) -> None:
     r = client.post("/profile/import-json", files={"file": ("p.json", b"not json")})
     assert r.status_code == 400 and "not a Tailrd profile" in r.text

@@ -1,0 +1,12 @@
+{% macro card_rows(card) %}
+<dl>
+  {% for row in card.rows %}
+  <div class="row">
+    <dt>{{ row.label }}</dt>
+    <dd>
+      {% if row.items %}<ul class="card-list">{% for it in row.items %}<li>{{ it }}</li>{% endfor %}</ul>{% else %}{{ row.value }}{% endif %}
+    </dd>
+  </div>
+  {% endfor %}
+</dl>
+{% endmacro %}

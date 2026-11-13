@@ -35,7 +35,8 @@ log = get_logger("generate.cv")
 MAX_JD_CHARS = 8000
 MAX_RECENT_BULLETS = 4
 MAX_OLD_BULLETS = 2
-MAX_SKILLS = 14
+MIN_GROUP = 3
+MAX_GROUP = 13
 MAX_PROJECTS = 3
 MAX_EXTRA_SKILLS = 6
 Order = Literal["chronological", "relevance"]
@@ -239,6 +240,39 @@ def _experience_items(
     return [item for _, item in items]
 
 
+def _balanced_groups(
+    groups: dict[str, list[str]], profile: Profile, jd: JobDescription, more: str, added: set[str]
+) -> dict[str, list[str]]:
+    """Each heading shows MIN_GROUP to MAX_GROUP skills: a short one is filled with the candidate's
+    other skills of the same category (so a Full Stack line is not just the few terms the job names)."""
+    terms = _jd_terms(jd)
+    evidence = _evidence_text(profile)
+    shown = {n.casefold() for names in groups.values() for n in names}
+    out: dict[str, list[str]] = {}
+    for cat, names in groups.items():
+        tail = [n for n in names if n.casefold() in added]  # evidenced extras stay
+        names = [*[n for n in names if n.casefold() not in added][: MAX_GROUP - len(tail)], *tail]
+        if len(names) < MIN_GROUP and not (more and cat == more):
+            pool = [
+                (i, s)
+                for i, s in enumerate(profile.skills)
+                if (s.category or "") == cat and s.name.casefold() not in shown
+            ]
+            pool.sort(
+                key=lambda t: (
+                    -_score(t[1].name, terms),
+                    not mentions(evidence, t[1].name),
+                    -(t[1].years or 0),
+                    t[0],
+                )
+            )
+            fill = [s.name for _, s in pool[: MIN_GROUP - len(names)]]
+            shown.update(n.casefold() for n in fill)
+            names = [*names, *fill]
+        out[cat] = names
+    return out
+
+
 def assemble_cv(
     profile: Profile,
     draft: CvDraft,
@@ -315,7 +349,7 @@ def assemble_cv(
     extra: list[str] = []
     if not strict:  # the draft's order stays; what the work backs up is added after it
         extra = evidenced_skills(profile, jd, chosen)
-        chosen = [*chosen[: MAX_SKILLS - len(extra)], *extra]
+        chosen = [*chosen, *extra]
     category_of = {s.name.casefold(): s.category for s in profile.skills}
     more = labels(lang)["skills_more"] if any(category_of.get(n.casefold()) for n in chosen) else ""
     added = {e.casefold() for e in extra}
@@ -323,6 +357,8 @@ def assemble_cv(
     for name in chosen:
         cat = category_of.get(name.casefold()) or (more if name.casefold() in added else "")
         groups.setdefault(cat, []).append(name)
+    if not strict:
+        groups = _balanced_groups(groups, profile, jd, more, added)
     sections.append(
         CvSection(
             key="skills",
