@@ -85,6 +85,9 @@ def _validated(data: dict[str, Any]) -> Profile:
         ) from exc
 
 
+validated = _validated  # public name for callers that build the data dict themselves
+
+
 def get_value(profile: Profile, path: str) -> Any:
     data = profile.model_dump(mode="json")
     container, key = _walk(data, _tokens(path), path)

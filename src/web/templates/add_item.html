@@ -8,8 +8,8 @@
 </div>
 {% if flash %}<p class="notice" role="status" data-toast="info">{{ flash }}</p>{% endif %}
 {% if error %}<p id="err" class="alert" role="alert" data-toast="error"><strong>Could not save.</strong> {{ error }}</p>{% endif %}
-<section aria-label="{{ title }}">
-  <form method="post" action="/profile/add/{{ list_path }}" data-entry-form data-next-index="{{ next_index }}">
+<section aria-label="{{ title }}" data-entry-scope data-prefix="e" data-next-index="{{ next_index }}">
+  <form method="post" action="/profile/add/{{ list_path }}">
     <div data-entries>
       {% for e in entries %}
       <div class="card entry" data-entry>

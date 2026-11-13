@@ -251,13 +251,13 @@ def test_about_me_and_review_inline_edits_and_export(client: TestClient) -> None
     r2 = client.post(
         f"/profile/review/{pid}",
         data={
-            "contact_full_name": "Alex M. Edited",
-            "contact_city": "Munich",
-            "skills_csv": "Python, FastAPI, Docker",
-            "new_exp_company": "AddedCorp",
-            "new_exp_title": "Staff Engineer",
-            "new_exp_start_year": "2024",
-            "new_exp_bullets": "Led architecture",
+            "contact__full_name": "Alex M. Edited",
+            "contact__address.city": "Munich",
+            "skills.n0__name": "Docker",
+            "experience.n0__company": "AddedCorp",
+            "experience.n0__title": "Staff Engineer",
+            "experience.n0__start.year": "2024",
+            "experience.n0__bullets": "Led architecture",
         },
     )
     assert r2.status_code == 200 and "Profile saved" in r2.text
@@ -299,10 +299,7 @@ def test_json_review_shows_every_property_and_keeps_metrics(client: TestClient) 
     for shown in ("1.8 s to 0.4 s", "Dash", "Rust", "40 users", "Backend", "Salary expectation"):
         assert shown in r.text, shown
     pid = str(r.url).rsplit("/", 1)[-1]
-    r = client.post(
-        f"/profile/review/{pid}",
-        data={"action": "confirm", "exp_0_bullets": "Cut load time | 1.8 s to 0.4 s"},
-    )
+    r = client.post(f"/profile/review/{pid}", data={"action": "confirm"})
     assert "Profile saved" in r.text
     saved = client.get("/profile/export.json").json()
     assert saved["experience"][0]["bullets"][0]["metrics"] == ["1.8 s to 0.4 s"]

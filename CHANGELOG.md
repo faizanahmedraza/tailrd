@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.0 (2026-11-13)
+
+- Review before saving is one interactive editor: every section (contact, links, summary, experience, education, projects, skills, certifications, languages, interests, application, personal and preference details) shows every field of every entry, all editable. Tick Remove on an entry to drop it, or add new entries to a section; one Save applies everything, and an error names the entry it belongs to. The separate overview, the old limited editor and the "upload your CV again" block are gone.
+
 ## 0.10.0 (2026-11-13)
 
 - CV skills: every heading (for example Full Stack or AI/ML) shows at least 3 and at most 13 skills. A heading the job only touches with one or two terms is filled with your other skills of the same category, those the job mentions or your work backs up first. The AI prompt asks for the same. The old overall limit of 14 skills is gone; each heading is limited instead.

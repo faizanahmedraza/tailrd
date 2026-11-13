@@ -19,7 +19,7 @@ from tailrd.api.profile_forms import (
     display_values,
     fields_for,
     form_values,
-    parse_bullets,
+    is_blank,
     parse_form,
 )
 from tailrd.api.profile_view import (
@@ -28,20 +28,13 @@ from tailrd.api.profile_view import (
     date_to_json,
     is_date_path,
 )
+from tailrd.api.review_form import apply_review, review_sections
 from tailrd.config import Settings
 from tailrd.errors import ProfileValidationError, TailrdError
 from tailrd.llm.base import LlmClient
 from tailrd.llm.factory import try_create_client
 from tailrd.llm.ollama import is_ollama_reachable
-from tailrd.models.profile import (
-    Bullet,
-    Education,
-    Experience,
-    LanguageSkill,
-    PartialDate,
-    Profile,
-    Skill,
-)
+from tailrd.models.profile import Profile
 from tailrd.profile.assets import PHOTO_NAME, SIGNATURE_NAME
 from tailrd.profile.diff import Change
 from tailrd.profile.edit import (
@@ -106,117 +99,8 @@ def redirect(url: str) -> RedirectResponse:
     return RedirectResponse(url, status_code=303)
 
 
-def _apply_review_edits(profile: Profile, form: Mapping[str, Any]) -> Profile:
-    """Apply inline edits and additions submitted on the Review before saving screen."""
-    updated = profile.model_copy(deep=True)
-    if "contact_full_name" in form:
-        updated.contact.full_name = str(form.get("contact_full_name") or "").strip()
-        updated.contact.email = str(form.get("contact_email") or "").strip() or None
-        updated.contact.phone = str(form.get("contact_phone") or "").strip() or None
-        updated.contact.address.street = str(form.get("contact_street") or "").strip() or None
-        updated.contact.address.postal_code = (
-            str(form.get("contact_postal_code") or "").strip() or None
-        )
-        updated.contact.address.city = str(form.get("contact_city") or "").strip() or None
-        updated.contact.address.country = str(form.get("contact_country") or "").strip() or None
-    if "personal_nationality" in form:
-        updated.personal.nationality = str(form.get("personal_nationality") or "").strip() or None
-    if "summary" in form:
-        updated.summary = str(form.get("summary") or "").strip() or None
-    if "interests_csv" in form:
-        updated.interests = [
-            x.strip() for x in str(form.get("interests_csv") or "").split(",") if x.strip()
-        ]
-
-    kept_exp: list[Experience] = []
-    for i, exp in enumerate(updated.experience):
-        if form.get(f"exp_{i}_delete"):
-            continue
-        if f"exp_{i}_title" in form:
-            exp.title = str(form.get(f"exp_{i}_title") or exp.title).strip() or exp.title
-        if f"exp_{i}_company" in form:
-            exp.company = str(form.get(f"exp_{i}_company") or exp.company).strip() or exp.company
-        if f"exp_{i}_location" in form:
-            exp.location = str(form.get(f"exp_{i}_location") or "").strip() or None
-        if f"exp_{i}_technologies" in form:
-            exp.technologies = [
-                t.strip()
-                for t in str(form.get(f"exp_{i}_technologies") or "").split(",")
-                if t.strip()
-            ]
-        if f"exp_{i}_bullets" in form:
-            raw_bullets = str(form.get(f"exp_{i}_bullets") or "")
-            exp.bullets = [Bullet(**b) for b in parse_bullets(raw_bullets)]
-        kept_exp.append(exp)
-    updated.experience = kept_exp
-
-    new_exp_company = str(form.get("new_exp_company") or "").strip()
-    new_exp_title = str(form.get("new_exp_title") or "").strip()
-    if new_exp_company and new_exp_title:
-        try:
-            start_yr = int(str(form.get("new_exp_start_year") or "2024").strip() or "2024")
-        except ValueError:
-            start_yr = 2024
-        raw_b = str(form.get("new_exp_bullets") or "")
-        updated.experience.append(
-            Experience(
-                id=f"exp-{len(updated.experience) + 1}",
-                company=new_exp_company,
-                title=new_exp_title,
-                location=str(form.get("new_exp_location") or "").strip() or None,
-                start=PartialDate(year=max(1950, min(2100, start_yr))),
-                bullets=[Bullet(**b) for b in parse_bullets(raw_b)],
-            )
-        )
-
-    kept_edu: list[Education] = []
-    for i, edu in enumerate(updated.education):
-        if form.get(f"edu_{i}_delete"):
-            continue
-        if f"edu_{i}_degree" in form:
-            edu.degree = str(form.get(f"edu_{i}_degree") or edu.degree).strip() or edu.degree
-        if f"edu_{i}_institution" in form:
-            edu.institution = (
-                str(form.get(f"edu_{i}_institution") or edu.institution).strip() or edu.institution
-            )
-        if f"edu_{i}_field" in form:
-            edu.field = str(form.get(f"edu_{i}_field") or "").strip() or None
-        if f"edu_{i}_grade" in form:
-            edu.grade = str(form.get(f"edu_{i}_grade") or "").strip() or None
-        kept_edu.append(edu)
-    updated.education = kept_edu
-
-    new_edu_inst = str(form.get("new_edu_institution") or "").strip()
-    new_edu_deg = str(form.get("new_edu_degree") or "").strip()
-    if new_edu_inst and new_edu_deg:
-        updated.education.append(
-            Education(
-                id=f"edu-{len(updated.education) + 1}",
-                institution=new_edu_inst,
-                degree=new_edu_deg,
-                field=str(form.get("new_edu_field") or "").strip() or None,
-            )
-        )
-
-    if "skills_csv" in form:
-        names = [s.strip() for s in str(form.get("skills_csv") or "").split(",") if s.strip()]
-        existing_by_name = {s.name.lower(): s for s in updated.skills}
-        updated.skills = [existing_by_name.get(n.lower(), Skill(name=n)) for n in names]
-
-    if "languages_csv" in form:
-        langs: list[LanguageSkill] = []
-        for entry in str(form.get("languages_csv") or "").split(","):
-            entry = entry.strip()
-            if not entry:
-                continue
-            if ":" in entry:
-                lang_name, lvl = entry.split(":", 1)
-                langs.append(LanguageSkill(language=lang_name.strip(), level=lvl.strip() or "B2"))
-            else:
-                langs.append(LanguageSkill(language=entry, level="fluent"))
-        updated.languages = langs
-
-    return updated
+def _layout_choices(request: Request) -> list[tuple[str, str]]:
+    return [(m.id, m.name) for m in request.app.state.registry.list("cv")]
 
 
 @router.get("/profile", response_class=HTMLResponse)
@@ -337,7 +221,7 @@ async def review_page(request: Request, pid: str) -> Response:
             "changes": changes,
             "existing": existing,
             "active_name": ProfileRegistry(request.app.state.settings.data_dir).active().name,
-            "sections": build_sections(pending.profile),
+            "sections": review_sections(pending.profile, _layout_choices(request)),
         },
     )
 
@@ -353,7 +237,7 @@ async def review_decision(request: Request, pid: str) -> Response:
         set_flash(request, "Import cancelled. Nothing was changed.")
         return redirect("/profile")
     try:
-        edited_profile = _apply_review_edits(pending.profile, form)
+        edited_profile = apply_review(pending.profile, form, _layout_choices(request))
         target_name = ""
         if profile_service(request).store.exists() and form.get("target") == "new":
             registry = ProfileRegistry(request.app.state.settings.data_dir)
@@ -385,7 +269,7 @@ def _card_form(request: Request, path: str) -> tuple[Profile, Any, str, list[Car
         raise ProfileValidationError("There is no profile to edit yet.")
     kind = card_kind(path)
     item = _item_of(profile, path, kind)
-    layouts = [(m.id, m.name) for m in request.app.state.registry.list("cv")]
+    layouts = _layout_choices(request)
     current = item if isinstance(item, dict) else None
     return profile, item, kind, fields_for(kind, layouts=layouts, current=current)
 
@@ -526,11 +410,6 @@ def _split_entries(form: Mapping[str, str]) -> list[dict[str, str]]:
     return [found[i] for i in sorted(found)]
 
 
-def _is_blank(fields: list[CardField], values: Mapping[str, str]) -> bool:
-    chosen = {f.name for f in fields if f.kind == "select"}
-    return not any(v.strip() for k, v in values.items() if k not in chosen)
-
-
 def _add_ctx(
     request: Request, list_path: str, fields: list[CardField],
     entries: list[dict[str, str]], error: str | None,
@@ -566,7 +445,7 @@ async def add_submit(request: Request, list_path: str) -> Response:
     fields = _add_fields(list_path)
     entries = _split_entries(form)
     # Untouched extra entries are skipped; a lone blank entry still reports what is missing.
-    filled = [e for e in entries if not _is_blank(fields, e)] or entries[:1]
+    filled = [e for e in entries if not is_blank(fields, e)] or entries[:1]
     profile = service.store.load() or Profile()
     try:
         for n, entry in enumerate(filled, 1):

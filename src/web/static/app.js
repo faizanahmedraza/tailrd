@@ -501,23 +501,28 @@
 
   document.addEventListener("DOMContentLoaded", initInteractive);
 
-  // Add pages: "Add another entry" appends a blank copy of the fields below; one Save stores all.
-  function numberEntries(form) {
-    form.querySelectorAll("[data-entries] [data-entry]").forEach((box, i) => {
+  // "Add entry" appends a blank copy of a section's fields; one Save stores all of them.
+  // A scope holds the template, the list for new entries and a counter for unique field names.
+  const newEntryList = (scope) =>
+    scope.querySelector("[data-new-entries]") || scope.querySelector("[data-entries]");
+  function numberEntries(scope) {
+    const holder = newEntryList(scope);
+    if (!holder) return;
+    holder.querySelectorAll("[data-entry]").forEach((box, i) => {
       const no = box.querySelector("[data-entry-no]");
       if (no) no.textContent = String(i + 1);
     });
   }
   document.addEventListener("click", (ev) => {
     if (!(ev.target instanceof Element)) return;
-    const form = ev.target.closest("[data-entry-form]");
-    if (!form) return;
+    const scope = ev.target.closest("[data-entry-scope]");
+    if (!scope) return;
     if (ev.target.closest("[data-add-entry]")) {
-      const tpl = form.parentElement.querySelector("template[data-entry-template]");
-      const holder = form.querySelector("[data-entries]");
+      const tpl = scope.querySelector("template[data-entry-template]");
+      const holder = newEntryList(scope);
       if (!tpl || !holder) return;
-      const prefix = "e" + form.dataset.nextIndex + "__";
-      form.dataset.nextIndex = String(Number(form.dataset.nextIndex) + 1);
+      const prefix = (scope.dataset.prefix || "e") + scope.dataset.nextIndex + "__";
+      scope.dataset.nextIndex = String(Number(scope.dataset.nextIndex) + 1);
       const box = tpl.content.firstElementChild.cloneNode(true);
       box.querySelectorAll("[id],[for],[name],[aria-describedby]").forEach((el) => {
         ["id", "for", "name", "aria-describedby"].forEach((attr) => {
@@ -525,13 +530,13 @@
         });
       });
       holder.appendChild(box);
-      numberEntries(form);
+      numberEntries(scope);
       const first = box.querySelector("input, textarea, select");
       if (first) first.focus();
     } else if (ev.target.closest("[data-remove-entry]")) {
       const box = ev.target.closest("[data-entry]");
       if (box) box.remove();
-      numberEntries(form);
+      numberEntries(scope);
     }
   });
 

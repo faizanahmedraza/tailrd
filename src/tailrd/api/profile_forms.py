@@ -208,6 +208,12 @@ def parse_form(fields: list[CardField], raw: Mapping[str, str]) -> dict[str, Any
     return updates
 
 
+def is_blank(fields: list[CardField], raw: Mapping[str, str]) -> bool:
+    """True when nothing was typed (a select always has a value, so it does not count)."""
+    chosen = {f.name for f in fields if f.kind == "select"}
+    return not any(v.strip() for k, v in raw.items() if k not in chosen)
+
+
 def _parse_one(f: CardField, raw: Mapping[str, str]) -> Any:
     if f.kind == "date":
         return _parse_date(f, raw.get(f"{f.name}.year", ""), raw.get(f"{f.name}.month", ""))
