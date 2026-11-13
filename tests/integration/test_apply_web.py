@@ -255,6 +255,48 @@ def test_generate_shows_report_and_serves_pdfs(client: TestClient, tmp_path: Pat
     )
 
 
+def test_a_missing_skill_is_added_and_the_same_run_folder_is_rewritten(
+    client: TestClient, tmp_path: Path
+) -> None:
+    import re
+
+    from tailrd.render.pdf import analyse_pdf
+
+    sid = start(client)
+    r = client.post(f"/jobs/{sid}/generate", data={"language": "de", "date": "2026-11-07"})
+    assert r.status_code == 200 and "I have this" in r.text
+    keyword = re.search(r'name="name" value="([^"]+)"', r.text).group(1)  # type: ignore[union-attr]
+    out = tmp_path / "out"
+    folders = sorted(p for p in out.glob("*/*") if p.is_dir())
+    before = (out / "CV_Lena_Schneider.pdf").read_bytes()
+    profile_file = tmp_path / "data" / "profile" / "profile.json"
+
+    r = client.post(
+        f"/jobs/{sid}/report/skill",
+        data={"name": keyword, "years": "2", "level": "Advanced", "category": "Neu"},
+    )
+    assert r.status_code == 200 and "Added for this application only" in r.text
+    assert sorted(p for p in out.glob("*/*") if p.is_dir()) == folders  # no second folder
+    after = (out / "CV_Lena_Schneider.pdf").read_bytes()
+    assert after != before
+    assert keyword.casefold() in analyse_pdf(after).text.casefold()
+    assert f'"{keyword}"' not in profile_file.read_text(encoding="utf-8")  # not saved
+
+    r = client.post(f"/jobs/{sid}/report/skill", data={"name": keyword, "scope": "profile"})
+    assert r.status_code == 200
+    assert f'"{keyword}"' in profile_file.read_text(encoding="utf-8")
+    assert sorted(p for p in out.glob("*/*") if p.is_dir()) == folders
+
+    r = client.post(f"/jobs/{sid}/report/skill", data={"name": keyword, "years": "lots"})
+    assert r.status_code == 400 and "number" in r.text
+
+
+def test_adding_a_skill_needs_a_finished_run(client: TestClient) -> None:
+    sid = start(client)
+    r = client.post(f"/jobs/{sid}/report/skill", data={"name": "Rust"})
+    assert r.url.path == f"/jobs/{sid}"
+
+
 def test_generate_rejects_bad_input_in_plain_words(client: TestClient) -> None:
     sid = start(client)
     r = client.post(f"/jobs/{sid}/generate", data={"language": "fr"})

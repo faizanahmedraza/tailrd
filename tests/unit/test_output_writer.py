@@ -84,6 +84,20 @@ def test_hostile_names_stay_inside_output(tmp_path: Path) -> None:
     assert nul.archive_dir.parent.name == "NUL_"
 
 
+def test_the_role_is_part_of_the_folder_and_file_names(tmp_path: Path) -> None:
+    res = write_outputs(
+        tmp_path, company="Isarwerk Software GmbH", job_id="IW-2026-118",
+        full_name="Lena Schneider", moment=MOMENT, docs=[DocFile("cv", "en", b"%PDF-1")],
+        analyses={"en": "x"}, jd_text="t", role="Data Engineer (m/w/d)",
+    )  # fmt: skip
+    assert res.archive_dir.name == "Data-Engineer_IW-2026-118_20261107-140509"
+    assert "CV_Isarwerk-Software-GmbH_Data-Engineer_IW-2026-118_20261107-140509.pdf" in names(
+        res.archive
+    )
+    other = archive_dir(tmp_path, "Isarwerk Software GmbH", "IW-2026-118", MOMENT, "Backend Dev")
+    assert other != res.archive_dir
+
+
 def test_umlauts_survive_in_names(tmp_path: Path) -> None:
     assert person_part("Jörg Müller-Lüdenscheidt") == "Jörg_Müller-Lüdenscheidt"
     assert archive_dir(tmp_path, "Größe AG", "Kz-1", MOMENT).parent.name == "Größe-AG"

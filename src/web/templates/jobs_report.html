@@ -85,7 +85,46 @@
         </details>
 
         <p style="margin-top:12px"><strong>Matched:</strong> {{ a.ats.matched | join(", ") or "none" }}</p>
-        <p style="margin-bottom:0"><strong>Missing:</strong> {{ a.ats.missing | join(", ") or "none" }}</p>
+        {% set ai = loop.index %}
+        <p style="margin-bottom:0"><strong>Missing:</strong> {% if not a.ats.missing %}none{% else %}<span class="muted">open a keyword if you have it</span>{% endif %}</p>
+        {% if a.ats.missing %}
+        <ul style="list-style:none;padding:0;margin:6px 0 0">
+          {% for kw in a.ats.missing %}
+          <li style="margin:6px 0">
+            <details>
+              <summary>{{ kw }} <span class="badge badge-muted">I have this</span></summary>
+              <form method="post" action="/jobs/{{ sid }}/report/skill" data-busy="Updating your CV and cover letter... Please wait." style="margin-top:8px">
+                <input type="hidden" name="name" value="{{ kw }}">
+                <div class="two-col" style="gap:10px">
+                  <div>
+                    <label for="ms-{{ ai }}-{{ loop.index }}-years" style="margin-top:0">Years of use</label>
+                    <input id="ms-{{ ai }}-{{ loop.index }}-years" name="years" type="number" step="any" min="0" max="60">
+                  </div>
+                  <div>
+                    <label for="ms-{{ ai }}-{{ loop.index }}-level" style="margin-top:0">Level</label>
+                    <select id="ms-{{ ai }}-{{ loop.index }}-level" name="level">
+                      <option value="">Not set</option>
+                      {% for lv in skill_levels %}<option value="{{ lv }}">{{ lv }}</option>{% endfor %}
+                    </select>
+                  </div>
+                </div>
+                <label for="ms-{{ ai }}-{{ loop.index }}-cat">Heading in the skills section (optional)</label>
+                <input id="ms-{{ ai }}-{{ loop.index }}-cat" name="category" type="text" maxlength="60" list="skill-cats-{{ ai }}" placeholder="For example Full Stack">
+                <fieldset style="border:0;padding:0;margin:10px 0 0">
+                  <legend style="padding:0;font-weight:600">Where should it go?</legend>
+                  <label class="inline" style="font-weight:400;display:flex;margin:4px 0"><input type="radio" name="scope" value="application" checked> <span>Only for this application</span></label>
+                  <label class="inline" style="font-weight:400;display:flex;margin:4px 0"><input type="radio" name="scope" value="profile"> <span>Add to my profile skills</span></label>
+                </fieldset>
+                <p class="hint">Your CV and cover letter are written again and replace the files of this run.</p>
+                <div class="actions"><button type="submit" class="primary sm">Add and regenerate</button></div>
+              </form>
+            </details>
+          </li>
+          {% endfor %}
+        </ul>
+        <datalist id="skill-cats-{{ ai }}">{% for c in skill_categories %}<option value="{{ c }}">{% endfor %}</datalist>
+        {% endif %}
+        {% if extra_skills %}<p class="hint" style="margin:8px 0 0">Added for this application only: {{ extra_skills | join(", ") }}.</p>{% endif %}
         {% if a.ats.covered %}<p class="hint" style="margin:8px 0 0">Not on this CV, but your profile or answers show them (or something close), so they count as matched and not as missing: {{ a.ats.covered | join(", ") }}. "SQL (as postgresql)" means the job says SQL and your profile says PostgreSQL.</p>{% endif %}
       </div>
 

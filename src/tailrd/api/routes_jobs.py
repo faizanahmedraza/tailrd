@@ -23,9 +23,10 @@ from tailrd.llm.base import LlmClient
 from tailrd.llm.factory import try_create_client
 from tailrd.llm.ollama import is_ollama_reachable
 from tailrd.models.application import Application
+from tailrd.models.documents import ApplicationOptions
 from tailrd.models.gaps import Gap
 from tailrd.models.jd import JobDescription
-from tailrd.models.profile import AnswerRecord
+from tailrd.models.profile import AnswerRecord, Skill
 from tailrd.pipeline import RunResult
 from tailrd.profile.answers import AnswersLog
 from tailrd.profile.store import ProfileStore
@@ -49,6 +50,9 @@ class JobSession:
     generated: bool = False
     suggestions: dict[str, list[str]] = field(default_factory=dict)  # question key to AI options
     suggested: bool = False  # suggestions were asked for
+    options: ApplicationOptions | None = None  # of the last run, to redo it in place
+    use_ai: bool = False
+    extra_skills: list[Skill] = field(default_factory=list)  # for this application only
 
 
 def job_sessions(request: Request) -> dict[str, JobSession]:

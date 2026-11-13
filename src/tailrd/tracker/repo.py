@@ -6,6 +6,7 @@ import sqlite3
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+from tailrd.jd.slug import role_key
 from tailrd.models.application import Application, Status
 from tailrd.tracker.db import connect
 
@@ -149,18 +150,20 @@ class TrackerRepo:
             return [_row(r) for r in rows]
 
     def find_existing(
-        self, company: str, job_id: str, jd_hash: str, *, job_id_is_real: bool
+        self, company: str, role: str, job_id: str, jd_hash: str, *, job_id_is_real: bool
     ) -> Application | None:
-        """The application for this very job: same text, or same company and a real job reference."""
-        same_text = self.find_by_hash(jd_hash)
-        if same_text:
-            return same_text[0]
+        """The application for this very job: the same role at the company, with the same job text
+        or the same real job reference. Another role at the same company is a new application."""
+        key = role_key(role)
+        for app in self.find_by_hash(jd_hash):
+            if role_key(app.role) == key:
+                return app
         if not job_id_is_real:
             return None
         with connect(self.db_path) as conn:
-            row = conn.execute(
+            rows = conn.execute(
                 "SELECT * FROM applications WHERE lower(company) = lower(?) AND lower(job_id) = lower(?)"
                 " ORDER BY id DESC",
                 (company, job_id),
-            ).fetchone()
-        return _row(row) if row else None
+            ).fetchall()
+        return next((a for a in map(_row, rows) if role_key(a.role) == key), None)

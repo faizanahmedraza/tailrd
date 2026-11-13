@@ -8,19 +8,30 @@ import re
 from tailrd.output.naming import sanitize_component
 
 _ID_LABEL = re.compile(
-    r"(?:kennziffer|referenznummer|referenz|reference(?:\s+number)?|ref\.?|job[\s-]?id|"
+    r"\b(?:kennziffer|referenznummer|referenz|reference(?:\s+number)?|ref\.?|job[\s-]?id|"
     r"req(?:uisition)?[\s-]?(?:id|no\.?|number)|stellen-?id|stellennummer)"
-    r"\s*[:#]?\s*([A-Za-z0-9][A-Za-z0-9\-_/.]{2,29})",
+    r"\s*([:#])?\s*([A-Za-z0-9][A-Za-z0-9\-_/.]{2,29})",
     re.IGNORECASE,
 )
+_GENDER = re.compile(r"\b[mwfdx](?:\s*[/|*]\s*[mwfdx])+\b", re.IGNORECASE)
 
 
 def find_job_id(text: str) -> str | None:
-    """A labelled reference number from the posting text, if there is one."""
-    match = _ID_LABEL.search(text)
-    if not match:
-        return None
-    return match.group(1).rstrip(".-_/")
+    """A labelled reference number from the posting text, if there is one.
+
+    Without a colon or hash after the label the value must contain a digit, so words such as
+    "reference letter" or "preferred" are not taken for an id."""
+    for match in _ID_LABEL.finditer(text):
+        ident = match.group(2).rstrip(".-_/")
+        if len(ident) >= 3 and (match.group(1) or any(c.isdigit() for c in ident)):
+            return ident
+    return None
+
+
+def role_key(role: str) -> str:
+    """A role title for comparing: no case, brackets, (m/w/d) markers or punctuation."""
+    text = re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", role.casefold())
+    return re.sub(r"[\W_]+", " ", _GENDER.sub(" ", text)).strip()
 
 
 def make_job_id(explicit: str | None, company: str, title: str) -> tuple[str, bool]:

@@ -47,6 +47,10 @@ def test_find_job_id() -> None:
     assert find_job_id("Reference: NA-2026-0417") == "NA-2026-0417"
     assert find_job_id("Job ID #R-4711.") == "R-4711"
     assert find_job_id("No identifier here") is None
+    # ordinary words that contain a label must not become an id
+    assert find_job_id("Nice to have: preferred experience with Docker") is None
+    assert find_job_id("A reference letter helps. Reference: AB-12") == "AB-12"
+    assert find_job_id("Job ID 4711") == "4711"
 
 
 def test_make_job_id() -> None:

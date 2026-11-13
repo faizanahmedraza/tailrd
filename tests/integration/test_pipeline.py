@@ -112,7 +112,7 @@ def test_english_run_with_ai_writes_both_documents_and_archive(tmp_path: Path) -
     res = run_application(
         s, profile, jd("jd_en.txt"), options(), llm, now=lambda: CLOCK, on_progress=events.append
     )
-    tag = "Northwind-Analytics-Ltd_NA-2026-0417_20261107-140509"
+    tag = "Northwind-Analytics-Ltd_Senior-Data-Analyst-Retail-Insights_NA-2026-0417_20261107-140509"
     assert names(res.files.archive) == sorted(
         [f"CV_{tag}.pdf", f"CoverLetter_{tag}.pdf", "analysis.md", "jd.txt"]
     )
@@ -245,6 +245,30 @@ def test_the_same_job_is_one_application_whatever_its_status(tmp_path: Path) -> 
     other = job.model_copy(update={"job_id": "OTHER-1", "raw_text": "A different posting."})
     run_application(s, profile, other, options(), None, now=lambda: datetime(2026, 11, 11, 8, 0, 0))
     assert len(repo.list_all()) == 2
+
+
+def test_another_role_at_the_same_company_is_its_own_application(tmp_path: Path) -> None:
+    s = settings_for(tmp_path)
+    profile, _ = save_profile(s, "cv_en.txt")
+    job = jd("jd_en.txt")
+    repo = TrackerRepo(s.data_dir / "tailrd.db")
+    first = run_application(s, profile, job, options(), None, now=lambda: CLOCK)
+    # same company, same reference, same text, other role: not the same application
+    other = job.model_copy(update={"role_title": "Platform Engineer (m/w/d)"})
+    second = run_application(
+        s, profile, other, options(), None, now=lambda: datetime(2026, 11, 7, 15, 0, 0)
+    )
+    assert not second.application_updated and second.application.id != first.application.id
+    assert {a.role for a in repo.list_all()} == {job.role_title, "Platform Engineer (m/w/d)"}
+    assert first.files.archive_dir != second.files.archive_dir
+    assert "Platform-Engineer" in second.files.archive_dir.name
+    assert any("Platform-Engineer" in p.name for p in second.files.archive)
+    # the same role again, even written differently, is still the same application
+    again = other.model_copy(update={"role_title": "platform engineer"})
+    third = run_application(
+        s, profile, again, options(), None, now=lambda: datetime(2026, 11, 8, 9, 0, 0)
+    )
+    assert third.application_updated and third.application.id == second.application.id
 
 
 def test_output_folder_is_copied_in_full_when_a_copy_folder_is_set(tmp_path: Path) -> None:

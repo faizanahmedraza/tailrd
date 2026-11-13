@@ -38,6 +38,16 @@ def test_store_round_trip_and_listing(tmp_path: Path) -> None:
     assert store.load("abc12345") is None
 
 
+def test_another_role_with_the_same_reference_is_not_the_same_draft(tmp_path: Path) -> None:
+    store = DraftStore(tmp_path / "drafts")
+    store.save(record("abc12345"))
+    first = record().jd
+    other_text = first.model_copy(update={"raw_text": "A different posting text."})
+    assert store.find_same(other_text) is not None  # same company, reference and role
+    other_role = other_text.model_copy(update={"role_title": "Platform Engineer"})
+    assert store.find_same(other_role) is None
+
+
 def test_store_rejects_unsafe_ids_and_ignores_corrupt_files(tmp_path: Path) -> None:
     store = DraftStore(tmp_path)
     for bad in ("../evil", "a/b", "", "x"):

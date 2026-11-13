@@ -135,6 +135,7 @@ class RunResult:
     application_updated: bool = (
         False  # the run replaced the files of an application already tracked
     )
+    moment: datetime | None = None  # the run's timestamp; reusing it rewrites the same folder
 
 
 def _default_renderer() -> AbstractContextManager[PdfRenderer]:
@@ -357,7 +358,7 @@ def run_application(
             )  # fmt: skip
     files = write_outputs(
         settings.output_dir, company=jd.company, job_id=jd.job_id, full_name=profile.contact.full_name,
-        moment=moment, docs=docs, analyses=reports, jd_text=jd.raw_text,
+        moment=moment, docs=docs, analyses=reports, jd_text=jd.raw_text, role=jd.role_title,
     )  # fmt: skip
     linked = mirror_output(settings.link_dir, settings.output_dir, files.archive_dir)
     if linked.warning:
@@ -365,7 +366,7 @@ def run_application(
     repo = TrackerRepo(settings.data_dir / "tailrd.db")
     text_hash = jd_hash(jd.raw_text)
     existing = repo.find_existing(
-        jd.company, jd.job_id, text_hash, job_id_is_real=not jd.job_id_generated
+        jd.company, jd.role_title, jd.job_id, text_hash, job_id_is_real=not jd.job_id_generated
     )
     if existing is not None and existing.id is not None:
         repo.update(existing.id, run_dir=str(files.archive_dir))
@@ -382,5 +383,5 @@ def run_application(
             )
         )
     return RunResult(
-        files, runs, application, analyses, warnings, linked.folder, existing is not None
+        files, runs, application, analyses, warnings, linked.folder, existing is not None, moment
     )

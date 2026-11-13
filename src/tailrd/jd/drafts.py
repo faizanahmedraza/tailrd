@@ -11,6 +11,7 @@ from pydantic import Field, ValidationError
 
 from tailrd.fsutil import write_atomic
 from tailrd.jd.dupes import jd_hash
+from tailrd.jd.slug import role_key
 from tailrd.models.base import TailrdModel
 from tailrd.models.jd import JobDescription
 from tailrd.models.profile import AnswerRecord
@@ -79,10 +80,14 @@ class DraftStore:
     def find_same(self, jd: JobDescription) -> DraftRecord | None:
         """The draft for this very job: same text, same link, or same company and real job reference."""
         text = jd_hash(jd.raw_text)
+        role = role_key(jd.role_title)
         for r in self.list_all():
             other = r.shown
             if jd_hash(other.raw_text) == text:
                 return r
+            # A reference or link can be shared by several roles of one company.
+            if role not in {role_key(other.role_title), role_key(r.result_jd.role_title)}:
+                continue
             if jd.source_url and other.source_url == jd.source_url:
                 return r
             if (

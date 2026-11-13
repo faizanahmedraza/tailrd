@@ -42,12 +42,16 @@ def person_part(full_name: str) -> str:
     return cleaned
 
 
-def archive_dir(base: Path, company: str, job_id: str, moment: datetime) -> Path:
+def _role_part(role: str) -> str:
+    return sanitize_component(re.sub(r"\([^)]*\)", " ", role), max_len=40, fallback="")
+
+
+def archive_dir(base: Path, company: str, job_id: str, moment: datetime, role: str = "") -> Path:
     """Deterministic directory under base for archiving this specific run."""
     comp = sanitize_component(company, fallback="company")
     jid = sanitize_component(job_id, fallback="job")
-    sub = f"{jid}_{moment.strftime('%Y%m%d-%H%M%S')}"
-    return base / comp / sub
+    parts = (_role_part(role), jid, moment.strftime("%Y%m%d-%H%M%S"))
+    return base / comp / "_".join(p for p in parts if p)
 
 
 def write_outputs(
@@ -59,17 +63,19 @@ def write_outputs(
     docs: list[DocFile],
     analyses: Mapping[Any, str],
     jd_text: str,
+    role: str = "",
 ) -> WrittenFiles:
     """Write generated documents both to a run-specific archive folder and to upload-ready paths."""
     base = out
-    arch_dir = archive_dir(base, company, job_id, moment)
+    arch_dir = archive_dir(base, company, job_id, moment, role)
     ensure_inside(base, arch_dir)
     arch_dir.mkdir(parents=True, exist_ok=True)
 
     person = person_part(full_name)
     comp = sanitize_component(company, fallback="company")
     jid = sanitize_component(job_id, fallback="job")
-    tag = f"{comp}_{jid}_{moment.strftime('%Y%m%d-%H%M%S')}"
+    parts = (comp, _role_part(role), jid, moment.strftime("%Y%m%d-%H%M%S"))
+    tag = "_".join(p for p in parts if p)
 
     all_langs = {d.lang for d in docs} | set(analyses.keys())
     is_multi_lang = len(all_langs) > 1

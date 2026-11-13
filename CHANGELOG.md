@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.0 (2026-11-13)
+
+- Another role at the same company is now its own application. A job reference was read out of ordinary words ("preferred" gave the reference "erred"), so two postings of one company shared a reference and the second replaced the first entry and draft. A reference now needs a colon or `#` after its label, or a digit in the value, and an application or draft is the same job only when the role matches as well (case, brackets and (m/w/d) are ignored).
+- The role is part of the history folder and file names: `<Role>_<JobId>_<time>` for the folder and `CV_<Company>_<Role>_<JobId>_<time>.pdf` for the files.
+- Missing keywords in the ATS card: open a keyword, choose "I have this" and give years, level and an optional skills heading. The skill goes either only into this application or into your profile skills, and "Add and regenerate" rewrites the CV and cover letter in the same run folder, replacing the old PDFs and Word files.
+
 ## 0.11.0 (2026-11-13)
 
 - Review before saving is one interactive editor: every section (contact, links, summary, experience, education, projects, skills, certifications, languages, interests, application, personal and preference details) shows every field of every entry, all editable. Tick Remove on an entry to drop it, or add new entries to a section; one Save applies everything, and an error names the entry it belongs to. The separate overview, the old limited editor and the "upload your CV again" block are gone.

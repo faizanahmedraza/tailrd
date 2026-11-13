@@ -8,6 +8,7 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 
 from tailrd.api.routes_jobs import (
+    JobSession,
     get_session,
     job_error,
     llm_for,
@@ -19,8 +20,11 @@ from tailrd.apply import build_preview, collect_answers, make_options
 from tailrd.config import Settings
 from tailrd.errors import ProfileValidationError, TailrdError
 from tailrd.models.analysis import Analysis
+from tailrd.models.profile import Profile, Skill
 from tailrd.pipeline import assets_for, run_application
+from tailrd.profile import choices as ch
 from tailrd.profile.answers import AnswersLog
+from tailrd.profile.service import ProfileService
 from tailrd.profile.store import ProfileStore
 from tailrd.render.engine import TemplateRegistry
 from tailrd.render.fonts import DOC_FONT_CHOICES, FONT_SIZE_CHOICES, LINE_SPACING_CHOICES
@@ -197,14 +201,87 @@ def generate(
         )  # fmt: skip
         inputs = collect_answers(AnswersLog(store.answers_path), session.answers)
         result = run_application(
-            settings, profile, session.jd, options, llm_for(request) if use_ai else None,
+            settings, _with_session_skills(profile, session), session.jd, options,
+            llm_for(request) if use_ai else None,
             answers=inputs.answers, answer_keys=inputs.answer_keys, known_gaps=inputs.known_gaps,
             registry=registry,
         )  # fmt: skip
     except TailrdError as exc:
         return job_error(request, exc, f"/jobs/{sid}/options")
     session.run = result
+    session.options = options
+    session.use_ai = bool(use_ai)
     session.generated = True
+    save_draft(request, sid, session)
+    return RedirectResponse(f"/jobs/{sid}/report", status_code=303)
+
+
+def _with_session_skills(profile: Profile, session: JobSession) -> Profile:
+    """The profile plus the skills given for this application only (never saved)."""
+    have = {s.name.casefold() for s in profile.skills}
+    extra = [s for s in session.extra_skills if s.name.casefold() not in have]
+    return profile.model_copy(update={"skills": [*profile.skills, *extra]}) if extra else profile
+
+
+def _skill_from_form(name: str, years: str, level: str, category: str) -> Skill:
+    name = name.strip()
+    if not name or len(name) > 60:
+        raise ProfileValidationError("Enter the skill name.")
+    if level and level not in ch.SKILL_LEVEL:
+        raise ProfileValidationError("Choose one of the listed levels.")
+    try:
+        used = float(years.replace(",", ".")) if years.strip() else None
+    except ValueError as exc:
+        raise ProfileValidationError("Years of use must be a number.") from exc
+    if used is not None and not 0 <= used <= 60:
+        raise ProfileValidationError("Years of use must be between 0 and 60.")
+    return Skill(name=name, category=category.strip()[:60] or None, level=level or None, years=used)
+
+
+@router.post("/jobs/{sid}/report/skill")
+def add_missing_skill(
+    request: Request,
+    sid: str,
+    name: str = Form(""),
+    years: str = Form(""),
+    level: str = Form(""),
+    category: str = Form(""),
+    scope: str = Form("application"),
+) -> Response:
+    """The user has a skill the report lists as missing: add it, then redo the run in place."""
+    session = get_session(request, sid)
+    settings = request.app.state.settings
+    store = ProfileStore(settings.profile_dir)
+    profile = store.load()
+    run = session.run if session is not None else None
+    if session is None or session.jd is None or run is None or session.options is None:
+        return RedirectResponse(f"/jobs/{sid}", status_code=303)
+    if profile is None or run.moment is None:
+        return RedirectResponse(f"/jobs/{sid}/options", status_code=303)
+    try:
+        skill = _skill_from_form(name, years, level, category)
+        key = skill.name.casefold()
+        if scope == "profile":
+            skills = [skill if s.name.casefold() == key else s for s in profile.skills]
+            if not any(s.name.casefold() == key for s in profile.skills):
+                skills.append(skill)
+            profile = profile.model_copy(update={"skills": skills})
+            ProfileService(store, settings).commit(profile, confirm=True)
+            session.extra_skills = [s for s in session.extra_skills if s.name.casefold() != key]
+        else:
+            others = [s for s in session.extra_skills if s.name.casefold() != key]
+            session.extra_skills = [*others, skill]
+        inputs = collect_answers(AnswersLog(store.answers_path), session.answers)
+        moment = run.moment
+        result = run_application(
+            settings, _with_session_skills(profile, session), session.jd, session.options,
+            llm_for(request) if session.use_ai else None,
+            answers=inputs.answers, answer_keys=inputs.answer_keys, known_gaps=inputs.known_gaps,
+            registry=_registry(request), now=lambda: moment,
+        )  # fmt: skip
+    except TailrdError as exc:
+        return job_error(request, exc, f"/jobs/{sid}/report")
+    session.run = result
     save_draft(request, sid, session)
     return RedirectResponse(f"/jobs/{sid}/report", status_code=303)
 
@@ -222,8 +299,13 @@ async def report(request: Request, sid: str) -> Response:
     else:
         items = [(lang.upper(), a) for lang, a in items]
     files = [(i, p.name) for i, p in enumerate(run.files.archive) if p.suffix in MEDIA_TYPES]
+    profile = ProfileStore(request.app.state.settings.profile_dir).load()
+    categories = sorted({s.category for s in profile.skills if s.category}) if profile else []
     ctx = {
         "sid": sid,
+        "skill_categories": categories,
+        "skill_levels": ch.SKILL_LEVEL,
+        "extra_skills": [s.name for s in session.extra_skills],
         "jd": session.jd,
         "run": run,
         "analyses": items,
