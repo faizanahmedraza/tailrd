@@ -4,15 +4,17 @@
 {% block content %}
 {{ stepper(4, sid, 4) }}
 
-<h1>{{ jd.role_title }} at {{ jd.company }}</h1>
-
-{% if run.application %}
-<p class="muted">
-  {% if run.application_updated %}This job is already in your <a href="/tracker">application list</a> as #{{ run.application.id }} ({{ run.application.status }}). Its files were updated; no second entry was added.{% else %}Saved to your <a href="/tracker">application list</a> as #{{ run.application.id }} (draft).{% endif %}
-</p>
-{% endif %}
+<div class="page-head">
+  <span class="kicker">Step 4 &middot; Fit report</span>
+  <h1>{{ jd.role_title }} at {{ jd.company }}</h1>
+  {% if run.application %}
+  <p class="lede">
+    {% if run.application_updated %}Already in your <a href="/tracker">applications</a> as #{{ run.application.id }} ({{ run.application.status }}). Its files were updated; no second entry was added.{% else %}Saved to your <a href="/tracker">applications</a> as #{{ run.application.id }} (draft).{% endif %}
+  </p>
+  {% endif %}
+</div>
 {% if run.warnings %}
-<div class="notice" role="status"><strong>Please check:</strong>
+<div class="notice" role="status"><strong>Please check before you send anything:</strong>
   <ul>{% for w in run.warnings %}<li>{{ w }}</li>{% endfor %}</ul>
 </div>
 {% endif %}
@@ -28,14 +30,15 @@
   <div>
     {% for lang, a in analyses %}
     <section aria-labelledby="report-{{ loop.index }}">
-      <h2 id="report-{{ loop.index }}" style="margin-top:0">Job fit ({{ lang }})</h2>
+      <h2 id="report-{{ loop.index }}" class="sr-only">Job fit ({{ lang }})</h2>
 
       <div class="card">
-        <div class="card-head">
-          <p style="font-size:1.35rem;margin:0">Apply recommendation: <strong>{{ a.recommendation }}</strong></p>
-          <span class="badge {% if a.recommendation == 'Strong Yes' %}badge-success{% elif a.recommendation == 'Yes' %}badge-primary{% elif a.recommendation == 'Maybe' %}badge-warning{% else %}badge-danger{% endif %}">
-            {{ a.recommendation }}
-          </span>
+        <div class="verdict">
+          <div>
+            <span class="kicker">Job fit{% if analyses | length > 1 %} &middot; {{ lang | upper }}{% endif %}</span>
+            <h3 class="verdict-word">Apply recommendation: <strong>{{ a.recommendation }}</strong></h3>
+          </div>
+          <span class="badge {% if a.recommendation == 'Strong Yes' %}badge-success{% elif a.recommendation == 'Yes' %}badge-primary{% elif a.recommendation == 'Maybe' %}badge-warning{% else %}badge-danger{% endif %}">{{ a.recommendation }}</span>
         </div>
         <ul>{% for r in a.reasons %}<li>{{ r }}</li>{% endfor %}</ul>
       </div>
@@ -49,29 +52,19 @@
           <div>
             <h3>ATS score: {{ a.ats.score }} / 100</h3>
             <p class="muted" style="margin:0">
-              {% if a.ats.score >= 80 %}Strong keyword and structure alignment{% elif a.ats.score >= 60 %}Solid match with room to highlight missing terms{% elif a.ats.score >= 40 %}Partial match — review missing requirements{% else %}Low match against listed requirements{% endif %}
+              {% if a.ats.score >= 80 %}Strong keyword and structure match.{% elif a.ats.score >= 60 %}Solid match, with room to show the missing terms.{% elif a.ats.score >= 40 %}Partial match. Review the missing requirements.{% else %}Low match against the listed requirements.{% endif %}
             </p>
           </div>
         </div>
 
+        {% for label, key, top in [("Keyword match", "keywords", 45), ("Section structure", "structure", 20), ("Formatting", "formatting", 15), ("Seniority and experience fit", "experience_fit", 20)] %}
         <div class="bar-row">
-          <div class="bar-label"><span>Keyword match</span><strong>{{ a.ats.breakdown.keywords }} / 45</strong></div>
-          <div class="bar-track" aria-hidden="true"><div class="bar-fill" style="width:{{ (a.ats.breakdown.keywords / 45 * 100) | round | int }}%"></div></div>
+          <div class="bar-label"><span>{{ label }}</span><strong>{{ a.ats.breakdown[key] }} / {{ top }}</strong></div>
+          <div class="bar-track" aria-hidden="true"><div class="bar-fill" style="width:{{ (a.ats.breakdown[key] / top * 100) | round | int }}%"></div></div>
         </div>
-        <div class="bar-row">
-          <div class="bar-label"><span>Section structure</span><strong>{{ a.ats.breakdown.structure }} / 20</strong></div>
-          <div class="bar-track" aria-hidden="true"><div class="bar-fill" style="width:{{ (a.ats.breakdown.structure / 20 * 100) | round | int }}%"></div></div>
-        </div>
-        <div class="bar-row">
-          <div class="bar-label"><span>Formatting</span><strong>{{ a.ats.breakdown.formatting }} / 15</strong></div>
-          <div class="bar-track" aria-hidden="true"><div class="bar-fill" style="width:{{ (a.ats.breakdown.formatting / 15 * 100) | round | int }}%"></div></div>
-        </div>
-        <div class="bar-row">
-          <div class="bar-label"><span>Seniority and experience fit</span><strong>{{ a.ats.breakdown.experience_fit }} / 20</strong></div>
-          <div class="bar-track" aria-hidden="true"><div class="bar-fill" style="width:{{ (a.ats.breakdown.experience_fit / 20 * 100) | round | int }}%"></div></div>
-        </div>
+        {% endfor %}
 
-        <details style="margin-top:12px">
+        <details>
           <summary>Score breakdown table</summary>
           <table>
             <thead><tr><th scope="col">Part</th><th scope="col">Points</th></tr></thead>
@@ -84,15 +77,19 @@
           </table>
         </details>
 
-        <p style="margin-top:12px"><strong>Matched:</strong> {{ a.ats.matched | join(", ") or "none" }}</p>
+        <dl class="term-list">
+          <dt>Matched</dt>
+          <dd>{{ a.ats.matched | join(", ") or "None" }}</dd>
+          <dt>Missing</dt>
+          <dd>{% if not a.ats.missing %}None{% else %}{{ a.ats.missing | join(", ") }}. <span class="muted">Tick the ones you really have, fill in the details, then add them all at once.</span>{% endif %}</dd>
+        </dl>
         {% set ai = loop.index %}
-        <p style="margin-bottom:0"><strong>Missing:</strong> {% if not a.ats.missing %}none{% else %}<span class="muted">tick the ones you have, fill in the details, then add them all at once</span>{% endif %}</p>
         {% if a.ats.missing %}
-        <form method="post" action="/jobs/{{ sid }}/report/skill" data-busy="Updating your CV and cover letter... Please wait." class="missing-form">
+        <form method="post" action="/jobs/{{ sid }}/report/skill" data-busy="Updating your CV and cover letter..." class="missing-form">
           <ul class="missing-list">
             {% for kw in a.ats.missing %}
             <li>
-              <label class="inline" style="font-weight:600;margin:0;display:flex"><input type="checkbox" name="have" value="{{ kw }}"> <span>{{ kw }} <span class="muted" style="font-weight:400">&mdash; I have this</span></span></label>
+              <label class="inline" style="font-weight:600;margin:0;display:flex;min-height:36px;align-items:center"><input type="checkbox" name="have" value="{{ kw }}" style="margin-top:0"> <span>{{ kw }} <span class="muted" style="font-weight:400">&middot; I have this</span></span></label>
               <input type="hidden" name="name" value="{{ kw }}">
               <div class="missing-fields">
                 <div>
@@ -123,19 +120,17 @@
           </ul>
           <datalist id="skill-cats-{{ ai }}">{% for c in skill_categories %}<option value="{{ c }}">{% endfor %}</datalist>
           <p class="hint">Your CV and cover letter are written again once and replace the files of this run.</p>
-          <div class="actions"><button type="submit" class="primary sm">Add ticked keywords and regenerate</button></div>
+          <div class="actions" style="margin-top:var(--s3)"><button type="submit" class="primary sm">Add ticked keywords and regenerate</button></div>
         </form>
         {% endif %}
-        {% if extra_skills %}<p class="hint" style="margin:8px 0 0">Added for this application only: {{ extra_skills | join(", ") }}.</p>{% endif %}
-        {% if a.ats.covered %}<p class="hint" style="margin:8px 0 0">Not on this CV, but your profile or answers show them (or something close), so they count as matched and not as missing: {{ a.ats.covered | join(", ") }}. "SQL (as postgresql)" means the job says SQL and your profile says PostgreSQL.</p>{% endif %}
+        {% if extra_skills %}<p class="hint">Added for this application only: {{ extra_skills | join(", ") }}.</p>{% endif %}
+        {% if a.ats.covered %}<p class="hint">Not on this CV, but your profile or answers show them (or something close), so they count as matched and not as missing: {{ a.ats.covered | join(", ") }}. "SQL (as postgresql)" means the job says SQL and your profile says PostgreSQL.</p>{% endif %}
       </div>
 
       <div class="card">
-        <div class="card-head">
+        <div class="chance">
           <h3>Interview chance: {{ a.interview_chance }}</h3>
-          <span class="badge {% if a.interview_chance == 'High' %}badge-success{% elif a.interview_chance == 'Medium' %}badge-primary{% else %}badge-warning{% endif %}">
-            {{ a.chance_range[0] }}&ndash;{{ a.chance_range[1] }}% estimate
-          </span>
+          <span class="badge {% if a.interview_chance == 'High' %}badge-success{% elif a.interview_chance == 'Medium' %}badge-primary{% else %}badge-warning{% endif %}">{{ a.chance_range[0] }}&ndash;{{ a.chance_range[1] }}% estimate</span>
         </div>
         <p class="muted" style="margin:0">{{ a.chance_note }}</p>
       </div>
@@ -144,39 +139,30 @@
   </div>
 
   <section aria-labelledby="files-title">
-    <h2 id="files-title" style="margin-top:0">Your files</h2>
     <div class="card">
-      <h3>Download generated documents</h3>
-      <ul>
+      <h2 id="files-title">Your files</h2>
+      <ul class="file-list">
         {% for index, name in files %}
-        <li><a href="/jobs/{{ sid }}/files/{{ index }}" target="_blank" rel="noopener">{{ name }}</a></li>
+        <li><a href="/jobs/{{ sid }}/files/{{ index }}" target="_blank" rel="noopener"><span class="file-kind" aria-hidden="true">{{ name.rsplit(".", 1)[-1] | upper }}</span>{{ name }}</a></li>
         {% endfor %}
       </ul>
-      <p class="hint">
-        Upload-ready copies (overwritten on every run) are in <code>{{ output_dir }}</code>: {{ upload_ready | join(", ") }}.
-        <button type="button" class="sm" data-copy-text="{{ output_dir }}">Copy folder path</button>
-      </p>
-      <p class="hint" style="margin-bottom:0">
-        Archive with the job text and analysis: <code>{{ archive_dir }}</code>
-        <button type="button" class="sm" data-copy-text="{{ archive_dir }}">Copy archive path</button>
-      </p>
-      {% if link %}<p class="hint" style="margin-bottom:0">Copy of the archive: <code>{{ link }}</code></p>{% endif %}
+      <p class="hint">Upload-ready copies, overwritten on every run: {{ upload_ready | join(", ") }}.</p>
+      <p class="path-line"><code>{{ output_dir }}</code> <button type="button" class="sm" data-copy-text="{{ output_dir }}">Copy folder path</button></p>
+      <p class="hint">Archive with the job text and analysis:</p>
+      <p class="path-line"><code>{{ archive_dir }}</code> <button type="button" class="sm" data-copy-text="{{ archive_dir }}">Copy archive path</button></p>
+      {% if link %}<p class="hint">Copy of the archive: <code>{{ link }}</code></p>{% endif %}
     </div>
 
     {% if pdf_files %}
     <div class="card">
       <div class="card-head">
-        <h3>Interactive PDF preview</h3>
-        <a id="pdf-download-link" class="button sm" href="/jobs/{{ sid }}/files/{{ pdf_files[0][0] }}" target="_blank" rel="noopener">
-          Open {{ pdf_files[0][1] }} in new tab
-        </a>
+        <h3>Preview</h3>
+        <a id="pdf-download-link" class="button sm" href="/jobs/{{ sid }}/files/{{ pdf_files[0][0] }}" target="_blank" rel="noopener">Open {{ pdf_files[0][1] }} in new tab</a>
       </div>
       {% if pdf_files | length > 1 %}
       <div class="tabs" role="tablist" aria-label="Document preview tabs">
         {% for index, name in pdf_files %}
-        <button type="button" role="tab" class="tab-btn" aria-selected="{{ 'true' if loop.first else 'false' }}" data-pdf-url="/jobs/{{ sid }}/files/{{ index }}" data-pdf-name="{{ name }}">
-          {{ "CV" if name.startswith("CV_") else "Cover Letter" }}{% if "_DE." in name %} (DE){% elif "_EN." in name %} (EN){% endif %}
-        </button>
+        <button type="button" role="tab" class="tab-btn" aria-selected="{{ 'true' if loop.first else 'false' }}" data-pdf-url="/jobs/{{ sid }}/files/{{ index }}" data-pdf-name="{{ name }}">{{ "CV" if name.startswith("CV_") else "Cover letter" }}{% if "_DE." in name %} (DE){% elif "_EN." in name %} (EN){% endif %}</button>
         {% endfor %}
       </div>
       {% endif %}
@@ -219,21 +205,21 @@
 </div>
 
 {% for lang, a in analyses %}
-<div class="full-width-stack" style="margin-top:16px">
+<div class="full-width-stack report-extras">
   <section class="card" aria-labelledby="steps-{{ loop.index }}">
-    <h3 id="steps-{{ loop.index }}" style="margin-top:0">Next steps{% if analyses | length > 1 %} ({{ lang }}){% endif %}</h3>
+    <h2 id="steps-{{ loop.index }}">Next steps{% if analyses | length > 1 %} ({{ lang }}){% endif %}</h2>
     <ul class="checklist">
       {% for s in a.next_steps %}
       <li>
         <input type="checkbox" id="step-{{ lang }}-{{ loop.index }}" aria-label="{{ s.text }}">
-        <span><label for="step-{{ lang }}-{{ loop.index }}" style="display:inline;font-weight:400;margin:0">{{ s.text }}</label>{% if s.due %} <span class="muted">(by {{ s.due.isoformat() }})</span>{% endif %}</span>
+        <span><label for="step-{{ lang }}-{{ loop.index }}" style="display:inline;font-weight:400;font-size:inherit;margin:0">{{ s.text }}</label>{% if s.due %} <span class="muted">(by {{ s.due.isoformat() }})</span>{% endif %}</span>
       </li>
       {% endfor %}
     </ul>
   </section>
 
   <section class="card" aria-labelledby="prep-{{ loop.index }}">
-    <h3 id="prep-{{ loop.index }}" style="margin-top:0">Interview preparation{% if analyses | length > 1 %} ({{ lang }}){% endif %}</h3>
+    <h2 id="prep-{{ loop.index }}">Interview preparation{% if analyses | length > 1 %} ({{ lang }}){% endif %}</h2>
     <details open><summary>Technical topics</summary><ul>{% for t in a.prep.technical_topics %}<li>{{ t }}</li>{% endfor %}</ul></details>
     <details><summary>Likely behavioral questions (STAR)</summary><ul>{% for h in a.prep.behavioral %}<li>{{ h.question }}<br><span class="muted">{{ h.hint }}</span></li>{% endfor %}</ul></details>
     <details><summary>Company research</summary><ul>{% for t in a.prep.company_research %}<li>{{ t }}</li>{% endfor %}</ul></details>
@@ -246,7 +232,7 @@
 <div class="actions">
   <a class="button primary" href="/jobs/new">Another job</a>
   <a class="button" href="/jobs/{{ sid }}/options">Adjust options &amp; regenerate</a>
-  <a class="button" href="/tracker">View in tracker</a>
+  <a class="button" href="/tracker">View in applications</a>
   <a class="button" href="/profile">My profile</a>
 </div>
 {% endblock %}

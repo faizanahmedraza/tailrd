@@ -147,7 +147,7 @@ def test_applications_are_numbered_in_order_and_can_be_sorted(client: TestClient
     def listing(**params: str) -> list[tuple[str, str]]:
         page = client.get("/tracker", params=params).text
         return re.findall(
-            r'class="col-num">(\d+)</td>\s*<td class="cell-text"><strong>(\w+)<', page
+            r'class="col-num">(\d+)</td>\s*<td class="cell-text"[^>]*><strong>(\w+)<', page
         )
 
     assert listing() == [("1", "Charlie"), ("2", "Alpha"), ("3", "Bravo")]  # newest first

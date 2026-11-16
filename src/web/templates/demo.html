@@ -1,50 +1,64 @@
 {% extends "base.html" %}
 {% block title %}Demo & How to Use - Tailrd{% endblock %}
 {% block content %}
-<h1>Demo &amp; How to Use Tailrd</h1>
-<p>Learn how Tailrd works step by step, or run an isolated end-to-end demo below without touching your personal profile or applications.</p>
+<div class="page-head">
+  <span class="kicker">Guide</span>
+  <h1>Demo &amp; How to Use Tailrd</h1>
+  <p class="lede">Six steps from your CV to a tailored application. Or run the demo below with a made-up profile; your own profile and applications are not touched.</p>
+  <p class="page-actions"><button type="button" class="sm" data-tour-start>Take the 1-minute tour</button></p>
+</div>
 
 <section class="card" aria-labelledby="howto-title">
-  <h2 id="howto-title" style="margin-top:0">How to use Tailrd (Step-by-Step Guide)</h2>
-  <div class="two-col">
-    <div>
-      <h3>1. Build your Profile once</h3>
-      <p class="muted">Go to <a href="/profile">Profile</a> and either upload your CV (PDF, DOCX, TXT), paste your CV text, or describe yourself in plain words. If your PDF is a scan, you can check both <strong>OCR</strong> (to read the scan locally) and <strong>Use the AI model</strong> (to organize your fields). Review and edit any field before saving.</p>
-
-      <h3 style="margin-top:16px">2. Add Photo &amp; Signature (Optional)</h3>
-      <p class="muted">On <a href="/profile/assets">Photo and signature</a>, crop your photo to 3:4 or draw/upload your signature. Both stay strictly on your computer and are never sent to any AI model.</p>
-
-      <h3 style="margin-top:16px">3. Paste a Job Description</h3>
-      <p class="muted">Go to <a href="/jobs/new">New job</a> and paste a job advertisement or URL. Tailrd extracts the required skills, language, and seniority, and asks short questions for any gaps. It never invents facts.</p>
-    </div>
-    <div>
-      <h3>4. Choose Options &amp; Preview Privacy</h3>
-      <p class="muted">Pick your output language (German, English, or Both), CV layout (<code>Lebenslauf (DE)</code>, <code>International (EN)</code>, <code>ATS-Safe</code>, <code>Modern Two-Column</code>, or <code>Academic Compact</code>), optional Word (<code>.docx</code>) export, and inspect the exact text sent to the AI model.</p>
-
-      <h3 style="margin-top:16px">5. View Fit Report &amp; Track Applications</h3>
-      <p class="muted">Review your ATS score breakdown, apply recommendation, interview chance estimate, next steps, and interview prep. Preview and download your tailored PDFs, and manage follow-up reminders or CV diffs in <a href="/tracker">Applications</a>.</p>
-
-      <h3 style="margin-top:16px">6. Configure Local or Remote AI</h3>
-      <p class="muted">In <a href="/settings">Settings</a>, <strong>ollama</strong> (local on your computer) is selected by default. Paste an API key for Gemini, OpenAI, or Anthropic to automatically switch to that provider.</p>
-    </div>
-  </div>
+  <h2 id="howto-title">Step by step</h2>
+  <ol class="guide-steps">
+    <li>
+      <span class="step-no" aria-hidden="true">01</span>
+      <h3>Build your profile once</h3>
+      <p>On <a href="/profile">Profile</a>, upload your CV (PDF, DOCX, TXT), paste its text, or describe yourself. For a scanned PDF, tick <strong>OCR</strong>. Review and edit every field before saving.</p>
+    </li>
+    <li>
+      <span class="step-no" aria-hidden="true">02</span>
+      <h3>Add photo and signature (optional)</h3>
+      <p>On <a href="/profile/assets">Photo and signature</a>, crop your photo to 3:4 or draw or upload your signature. Both stay on this computer and are never sent to an AI model.</p>
+    </li>
+    <li>
+      <span class="step-no" aria-hidden="true">03</span>
+      <h3>Paste a job description</h3>
+      <p>On <a href="/jobs/new">New job</a>, paste the ad or a link. Tailrd reads the requirements, language and seniority, and asks short questions about gaps. It never invents facts.</p>
+    </li>
+    <li>
+      <span class="step-no" aria-hidden="true">04</span>
+      <h3>Choose options and check privacy</h3>
+      <p>Pick German, English or both, a CV and letter layout, optional Word files, and see the exact text that would be sent to the AI model.</p>
+    </li>
+    <li>
+      <span class="step-no" aria-hidden="true">05</span>
+      <h3>Read the fit report</h3>
+      <p>ATS score, apply recommendation, interview chance (an estimate), next steps and interview prep, with your PDFs next to it. Track status and reminders in <a href="/tracker">Applications</a>.</p>
+    </li>
+    <li>
+      <span class="step-no" aria-hidden="true">06</span>
+      <h3>Local or remote AI</h3>
+      <p>In <a href="/settings">Settings</a>, <strong>ollama</strong> runs on this computer. Paste an API key for Gemini, OpenAI or Anthropic to use one of those instead. Without any model Tailrd still works from your own wording.</p>
+    </li>
+  </ol>
 </section>
 
-<section class="card" aria-labelledby="run-demo-title">
+<section class="card" aria-labelledby="run-demo-title" data-tour="demo-run">
   <div class="card-head">
-    <h2 id="run-demo-title" style="margin:0">Run an interactive demo</h2>
-    <span class="badge badge-primary">Isolated in output/demo/</span>
+    <h2 id="run-demo-title">Run the demo</h2>
+    <span class="badge badge-muted">Writes only to output/demo/</span>
   </div>
-  <p>Run a complete demonstration using a synthetic profile (<em>Lena Schneider</em>) and a realistic German or English job description. This generates both German and English CV and Cover Letter PDFs plus a full job-fit analysis in <code>{{ demo_out }}</code> without modifying your own profile.</p>
+  <p>Uses a made-up profile (<em>Lena Schneider</em>) and a sample German or English job. It creates German and English CVs and cover letters plus a full fit report in <code>{{ demo_out }}</code>. This takes up to a minute.</p>
 
   <div class="actions">
-    <form method="post" action="/demo/run" class="inline" data-busy="Running complete German job demo (generating DE & EN PDFs and fit report)...">
+    <form method="post" action="/demo/run" class="inline" data-busy="Running the demo with the German job (DE and EN documents and a fit report)...">
       <input type="hidden" name="job_lang" value="de">
-      <button type="submit" class="primary">Run demo (German job &rarr; DE &amp; EN PDFs)</button>
+      <button type="submit" class="primary">Run demo: German job</button>
     </form>
-    <form method="post" action="/demo/run" class="inline" data-busy="Running complete English job demo (generating DE & EN PDFs and fit report)...">
+    <form method="post" action="/demo/run" class="inline" data-busy="Running the demo with the English job (DE and EN documents and a fit report)...">
       <input type="hidden" name="job_lang" value="en">
-      <button type="submit">Run demo (English job &rarr; DE &amp; EN PDFs)</button>
+      <button type="submit">Run demo: English job</button>
     </form>
   </div>
 </section>
@@ -52,11 +66,13 @@
 {% if last_demo and last_demo.analysis %}
 {% set a = last_demo.analysis %}
 <section class="card" aria-labelledby="demo-result-title">
-  <div class="card-head">
-    <h2 id="demo-result-title" style="margin:0">Latest demo result: {{ last_demo.role }} at {{ last_demo.company }}</h2>
-    <span class="badge badge-success">ATS Score: {{ a.ats.score }} / 100</span>
+  <span class="kicker">Latest demo result</span>
+  <h2 id="demo-result-title" style="margin-top:0">{{ last_demo.role }} at {{ last_demo.company }}</h2>
+  <div class="stats-grid" style="border-top:var(--rule)">
+    <div class="stat-card"><div class="stat-label">ATS score</div><div class="stat-value">{{ a.ats.score }} / 100</div></div>
+    <div class="stat-card"><div class="stat-label">Apply recommendation</div><div class="stat-value">{{ a.recommendation }}</div></div>
+    <div class="stat-card"><div class="stat-label">Interview chance</div><div class="stat-value">{{ a.interview_chance }}</div><p class="hint" style="margin:0">{{ a.chance_range[0] }}&ndash;{{ a.chance_range[1] }}% estimate</p></div>
   </div>
-  <p><strong>Apply recommendation:</strong> {{ a.recommendation }} &middot; <strong>Interview chance:</strong> {{ a.interview_chance }} ({{ a.chance_range[0] }}&ndash;{{ a.chance_range[1] }}% estimate)</p>
   <ul>
     {% for r in a.reasons %}<li>{{ r }}</li>{% endfor %}
   </ul>
@@ -66,14 +82,12 @@
 
 {% if demo_pdfs %}
 <section class="card" aria-labelledby="demo-files-title">
-  <h2 id="demo-files-title" style="margin-top:0">Generated demo PDFs</h2>
-  <p class="muted">Click any file below to open the generated demo PDF in a new tab:</p>
-  <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:12px">
+  <h2 id="demo-files-title">Demo documents</h2>
+  <ul class="file-list">
     {% for name in demo_pdfs %}
-    <a class="button sm" href="/demo/files/{{ name }}" target="_blank" rel="noopener">{{ name }}</a>
+    <li><a href="/demo/files/{{ name }}" target="_blank" rel="noopener"><span class="file-kind" aria-hidden="true">{{ name.rsplit(".", 1)[-1] | upper }}</span>{{ name }}</a></li>
     {% endfor %}
-  </div>
+  </ul>
 </section>
 {% endif %}
 {% endblock %}
-

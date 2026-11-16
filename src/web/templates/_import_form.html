@@ -1,44 +1,42 @@
+{% from "_dropzone.html" import dropzone %}
 {% macro import_form(provider, is_local, button="Build my profile") %}
 {% set ai = ai_status() %}
-<form method="post" action="/profile/import" enctype="multipart/form-data" data-busy="Processing your information and building your structured profile... Please wait.">
-  <div class="card" style="margin-top:0;background:var(--surface-2)">
-    <h3 style="margin-top:0">Step 1: Provide your CV &amp; additional details</h3>
+<form method="post" action="/profile/import" enctype="multipart/form-data" data-busy="Reading your CV and building your profile...">
+  <div class="card">
+    <h3><span class="muted">1.</span> Give Tailrd your CV</h3>
 
-    <label for="cv-file" style="margin-top:8px">Option A &mdash; Upload a CV file (PDF, DOCX or TXT, up to 10 MB)</label>
-    <input id="cv-file" name="file" type="file" accept=".pdf,.docx,.txt">
-    <p class="hint">
-      <label class="inline" style="font-weight:400">
-        <input type="checkbox" name="ocr" value="1">
-        My PDF is a scan (read it with OCR).
-      </label>
-      <br>
-      <span>OCR runs on this computer with Tesseract and turns scanned pages into text first. It works together with the AI reader below. Leave it off for normal PDFs and Word files.</span>
-    </p>
+    <label for="cv-file">Option A: upload a CV file</label>
+    {{ dropzone("cv-file", "file", ".pdf,.docx,.txt", "PDF, DOCX or TXT, up to 10 MB.") }}
+    <label class="inline" style="margin-top:var(--s3)">
+      <input type="checkbox" name="ocr" value="1" aria-describedby="ocr-hint">
+      <span>My PDF is a scan (read it with OCR)</span>
+    </label>
+    <p class="hint" id="ocr-hint">OCR runs on this computer with Tesseract and turns scanned pages into text first. Leave it off for normal PDFs and Word files.</p>
 
-    <details style="margin-top:12px">
-      <summary>Option B &mdash; Add additional details (extra skills, achievements, projects, or notes)</summary>
-      <label for="cv-text" style="margin-top:8px">Additional details to include in your profile</label>
-      <textarea id="cv-text" name="text" rows="5" lang="en" placeholder="Add any extra details not on your CV — e.g. recent projects, metrics, additional skills, certifications, languages, or extra work details..."></textarea>
-      <p class="hint">You can fill this alongside an uploaded CV file (both will be combined) or submit it on its own.</p>
+    <details style="margin-top:var(--s3)">
+      <summary>Option B: add more details (extra skills, achievements, projects, notes)</summary>
+      <label for="cv-text" style="margin-top:0">Additional details to include in your profile</label>
+      <textarea id="cv-text" name="text" rows="5" lang="en" placeholder="Recent projects, numbers you are proud of, more skills, certifications, languages..."></textarea>
+      <p class="hint">Combined with an uploaded CV file, or used on its own.</p>
     </details>
 
-    <details style="margin-top:10px">
-      <summary>Option C &mdash; Don't have a CV? Tell us about yourself</summary>
-      <label for="cv-about" style="margin-top:8px">Describe your background in your own words</label>
-      <textarea id="cv-about" name="about_me" rows="6" placeholder="Write your full name, email/phone/city, work experience (job title, company, dates, achievements), education (degree, school, year), skills, and languages..."></textarea>
-      <p class="hint">Tailrd will turn your description into a complete structured profile that you can review and edit before saving.</p>
+    <details>
+      <summary>Option C: no CV? Describe yourself instead</summary>
+      <label for="cv-about" style="margin-top:0">Your background in your own words</label>
+      <textarea id="cv-about" name="about_me" rows="6" placeholder="Full name, email or phone, city, jobs (title, company, dates, achievements), education (degree, school, year), skills and languages..."></textarea>
+      <p class="hint">Tailrd turns this into a structured profile that you review and edit before saving.</p>
     </details>
   </div>
 
-  <div class="card ai-box" style="margin-top:12px">
-    <h3 style="margin-top:0">Step 2: How should Tailrd read it?</h3>
+  <div class="card ai-box">
+    <h3><span class="muted">2.</span> How should Tailrd read it?</h3>
     <label class="inline ai-toggle">
       <input type="checkbox" name="use_ai" value="1"{% if ai.ready %} checked{% else %} disabled{% endif %}>
       <span>Use the AI model ({{ ai.provider }}) to read my information</span>
     </label>
     <p class="ai-note{% if not ai.ready %} ai-note-warn{% endif %}">
-      <strong>{{ ai.headline }}</strong> {{ ai.detail }}
-      {% if not ai.ready %}<a href="/settings">Open Settings</a>{% endif %}
+      <span><strong>{{ ai.headline }}</strong> {{ ai.detail }}
+      {% if not ai.ready %}<a href="/settings">Open Settings</a>{% endif %}</span>
     </p>
   </div>
 

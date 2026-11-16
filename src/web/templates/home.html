@@ -1,92 +1,119 @@
 {% extends "base.html" %}
 {% from "_drafts_card.html" import drafts_card %}
 {% block content %}
-<h1>Tailrd</h1>
+{% set ai = ai_status() %}
+<div class="page-head">
+  <span class="kicker">Tailrd</span>
+  <h1>Your application, fitted to every job.</h1>
+  <p class="lede">Paste a job ad. Tailrd writes a tailored CV and cover letter from your own profile, checks every fact, and tells you honestly how well you fit.</p>
+  {% if has_profile %}<p class="page-actions"><button type="button" class="link-button" data-tour-start>Take the tour</button></p>{% endif %}
+</div>
 {% if flash %}<p class="notice" role="status" data-toast="info">{{ flash }}</p>{% endif %}
-<p>Your application, fitted to every job. Local-first tailored CVs, cover letters, and honest job-fit analysis without invented facts.</p>
 
-<div class="stats-grid" role="region" aria-label="Overview">
-  <div class="stat-card">
-    <div class="stat-label">Profile</div>
-    {% if has_profile %}
-      <div class="stat-value">{{ profile_name or "Saved profile" }}</div>
-      <p class="hint">{{ exp_count }} roles &middot; {{ skill_count }} skills stored locally</p>
-      <div class="actions" style="margin-top:10px">
-        <a class="button sm" href="/profile">Edit profile</a>
-        <a class="button sm" href="/profile/assets">Photo &amp; signature</a>
-      </div>
-    {% else %}
-      <div class="stat-value">Not set up yet</div>
-      <p class="hint">Upload your CV, paste text, or tell us about yourself once.</p>
-      <div class="actions" style="margin-top:10px">
-        <a class="button sm primary" href="/profile">Set up profile</a>
-        <a class="button sm" href="/demo">How to use &amp; Demo</a>
-      </div>
-    {% endif %}
+{% if not has_profile %}
+<section class="card onboarding" aria-labelledby="start-title" data-tour="home-onboarding">
+  <div class="card-head">
+    <h2 id="start-title">Get started in three steps</h2>
+    <button type="button" class="sm" data-tour-start>Take the 1-minute tour</button>
   </div>
+  <ol class="onboard-steps">
+    <li class="is-now">
+      <span class="step-no" aria-hidden="true">01</span>
+      <h3>Set up your profile</h3>
+      <p>Upload your CV or paste its text once. You check every field before it is saved.</p>
+      <a class="button primary" href="/profile">Set up profile</a>
+    </li>
+    <li>
+      <span class="step-no" aria-hidden="true">02</span>
+      <h3>Paste a job</h3>
+      <p>Tailrd reads the requirements and asks short questions about anything your profile does not cover.</p>
+    </li>
+    <li>
+      <span class="step-no" aria-hidden="true">03</span>
+      <h3>Get your documents</h3>
+      <p>A tailored CV and cover letter as PDF and Word, plus an honest fit report.</p>
+    </li>
+  </ol>
+</section>
+{% endif %}
 
-  <div class="stat-card">
-    <div class="stat-label">Privacy &amp; AI Model</div>
-    <div class="stat-value">{{ provider }}</div>
-    <p class="hint">
-      LLM provider: <strong>{{ provider }}</strong>
-      ({% if is_local %}runs on this computer{% else %}remote: your CV text and the job text are sent to it{% endif %}).
-      Photo and signature are never sent.
-    </p>
-    <div class="actions" style="margin-top:10px">
-      <a class="button sm" href="/settings">AI &amp; API credentials</a>
+<div class="home-grid">
+  <section class="card" aria-labelledby="quick-job-title" data-tour="home-start">
+    <div class="card-head">
+      <h2 id="quick-job-title">Start a new application</h2>
+      <span class="badge badge-muted">DE &amp; EN</span>
     </div>
-  </div>
+    <form method="post" action="/jobs/analyze" data-busy="Reading the job description...">
+      <label for="job-text" style="margin-top:0">Job description</label>
+      <textarea id="job-text" name="text" rows="9" placeholder="Paste the full job ad here, including the requirements."></textarea>
+      <label for="job-url">Or a link to the job posting</label>
+      <input id="job-url" name="url" type="text" inputmode="url" autocomplete="off" placeholder="https://example.com/careers/job-123">
+      <div class="ai-box">
+        <label class="inline ai-toggle">
+          <input type="checkbox" name="use_ai" value="1"{% if ai.ready %} checked{% else %} disabled{% endif %}>
+          <span>Use the AI model ({{ provider }}) to read the job</span>
+        </label>
+        {% if ai.ready %}
+        <p class="ai-note">{% if is_local %}It runs on this computer.{% else %}Only the job text is sent in this step.{% endif %}</p>
+        {% else %}
+        <p class="ai-note ai-note-warn"><span><strong>AI is not available right now,</strong> so Tailrd reads the job with its built-in rules. <a href="#ai-status">See why</a></span></p>
+        {% endif %}
+      </div>
+      <div class="actions">
+        <button type="submit"{% if has_profile %} class="primary"{% endif %}>Analyse job</button>
+        {% if not has_profile %}<span class="hint" style="margin:0">Works without a profile too: the job is kept as a draft.</span>{% endif %}
+      </div>
+    </form>
+  </section>
 
-  <div class="stat-card">
-    <div class="stat-label">Applications Tracker</div>
-    <div class="stat-value">{{ total_apps | default(0) }} tracked</div>
-    <p class="hint">
-      {% if due_apps %}
-        <strong>{{ due_apps | length }} follow-up reminder(s) due.</strong>
-      {% else %}
-        Every generated application is saved as a draft.
-      {% endif %}
-    </p>
-    <div class="actions" style="margin-top:10px">
-      <a class="button sm" href="/tracker">Open tracker</a>
-      <a class="button sm primary" href="/jobs/new">New job</a>
-    </div>
-  </div>
+  <aside aria-label="Overview">
+    <ul class="status-list">
+      <li class="status-item" data-tour="home-profile">
+        <span class="kicker">Profile</span>
+        {% if has_profile %}
+        <p class="status-value">{{ profile_name or "Saved profile" }}</p>
+        <p class="hint">{{ exp_count }} roles &middot; {{ skill_count }} skills, stored on this computer</p>
+        <div class="actions">
+          <a class="button sm" href="/profile">Edit profile</a>
+          <a class="button sm" href="/profile/assets">Photo &amp; signature</a>
+        </div>
+        {% else %}
+        <p class="status-value">No profile yet</p>
+        <p class="hint">Step 1 above. Or see the whole flow with made-up data first.</p>
+        <div class="actions"><a class="button sm" href="/demo">See a demo</a></div>
+        {% endif %}
+      </li>
+      <li class="status-item" id="ai-status" data-tour="home-ai">
+        <span class="kicker">AI model</span>
+        <p class="status-value">{{ provider }}</p>
+        {% if ai.ready %}
+        <p><span class="status-ok">Ready</span></p>
+        <p class="hint">{% if is_local %}Runs on this computer.{% else %}Remote: your work history and the job text are sent to it, never your name or contact details.{% endif %} Photo and signature are never sent.</p>
+        {% else %}
+        <p><span class="status-off">Not available</span></p>
+        <p class="hint"><strong>{{ ai.headline }}</strong> {{ ai.detail }}</p>
+        {% endif %}
+        <div class="actions"><a class="button sm" href="/settings">AI settings</a></div>
+      </li>
+      <li class="status-item" data-tour="home-apps">
+        <span class="kicker">Applications</span>
+        <p class="status-value">{{ total_apps | default(0) }} tracked</p>
+        <p class="hint">
+          {% if due_apps %}<strong>{{ due_apps | length }} follow-up reminder{{ "" if due_apps | length == 1 else "s" }} due.</strong>
+          {% else %}Every job you generate is listed with its status and files.{% endif %}
+        </p>
+        <div class="actions"><a class="button sm" href="/tracker">Open applications</a></div>
+      </li>
+    </ul>
+  </aside>
 </div>
 
 {{ drafts_card(drafts) }}
 
-<section class="card" aria-labelledby="quick-job-title">
-  <div class="card-head">
-    <h2 id="quick-job-title" style="margin:0">Start a new application</h2>
-    <span class="badge badge-muted">DE &amp; EN supported</span>
-  </div>
-  <p>Paste a job description below or provide a link. Tailrd extracts the requirements, checks for gaps against your profile, and lets you preview everything before generating PDFs.</p>
-
-  <form method="post" action="/jobs/analyze" data-busy="Reading and analysing the job description...">
-    <label for="job-text">Job description</label>
-    <textarea id="job-text" name="text" rows="8" placeholder="Paste the full job advertisement text here..."></textarea>
-    <label for="job-url">Or a link to the job posting</label>
-    <input id="job-url" name="url" type="text" inputmode="url" autocomplete="off" placeholder="https://example.com/careers/job-123">
-    <p class="hint">
-      <label class="inline">
-        <input type="checkbox" name="use_ai" value="1" checked>
-        Use the AI model ({{ provider }}) to read the job.
-      </label>
-      {% if is_local %}It runs on this computer.{% else %}Only the job text is sent in this step.{% endif %}
-    </p>
-    <div class="actions">
-      <button type="submit" class="primary">Analyse job</button>
-      <a class="button" href="/profile">My profile</a>
-    </div>
-  </form>
-</section>
-
 {% if recent_apps %}
-<section class="card" aria-labelledby="recent-title" style="padding:0">
-  <div class="card-head" style="padding:16px 20px 8px">
-    <h2 id="recent-title" style="margin:0">Recent applications</h2>
+<section class="card table-section" aria-labelledby="recent-title">
+  <div class="card-head">
+    <h2 id="recent-title">Recent applications</h2>
     <a href="/tracker">View all ({{ total_apps }})</a>
   </div>
   <div class="table-scroll" tabindex="0" role="region" aria-label="Recent applications, scrollable" style="max-height:none">
@@ -97,10 +124,10 @@
       <tbody>
       {% for a in recent_apps %}
         <tr class="app-row">
-          <td class="cell-text"><strong>{{ a.company }}</strong></td>
-          <td class="cell-text">{{ a.role }}{% if a.job_id %} <span class="muted">({{ a.job_id }})</span>{% endif %}</td>
-          <td class="col-status"><span class="badge {% if a.status in ('offer', 'interview') %}badge-success{% elif a.status == 'applied' %}badge-primary{% elif a.status == 'rejected' %}badge-danger{% else %}badge-muted{% endif %}">{{ a.status | capitalize }}</span></td>
-          <td class="col-date">{{ a.applied_on.isoformat() if a.applied_on else "-" }}</td>
+          <td class="cell-text" data-label="Company"><strong>{{ a.company }}</strong></td>
+          <td class="cell-text" data-label="Role">{{ a.role }}{% if a.job_id %} <span class="muted">({{ a.job_id }})</span>{% endif %}</td>
+          <td class="col-status" data-label="Status"><span class="badge {% if a.status in ('offer', 'interview') %}badge-success{% elif a.status == 'applied' %}badge-primary{% elif a.status == 'rejected' %}badge-danger{% else %}badge-muted{% endif %}">{{ a.status | capitalize }}</span></td>
+          <td class="col-date" data-label="Applied">{{ a.applied_on.isoformat() if a.applied_on else "-" }}</td>
         </tr>
       {% endfor %}
       </tbody>

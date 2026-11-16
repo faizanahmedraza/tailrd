@@ -11,6 +11,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
+from tailrd.ai_status import ai_status
 from tailrd.errors import (
     JdIncompleteError,
     TailrdError,
@@ -27,7 +28,6 @@ from tailrd.jd.extractor import ExtractResult, complete_jd, extract_jd
 from tailrd.jd.intake import get_job_text
 from tailrd.llm.base import LlmClient
 from tailrd.llm.factory import try_create_client
-from tailrd.llm.ollama import is_ollama_reachable
 from tailrd.models.application import Application
 from tailrd.models.documents import ApplicationOptions
 from tailrd.models.gaps import Gap
@@ -60,6 +60,7 @@ class JobSession:
     use_ai: bool = False
     extra_skills: list[Skill] = field(default_factory=list)  # for this application only
     questions: list[AnswerResult] = field(default_factory=list)  # written answers, this session
+    progress: list[str] = field(default_factory=list)  # steps of the run in progress, for the page
 
 
 def job_sessions(request: Request) -> dict[str, JobSession]:
@@ -146,8 +147,8 @@ def llm_for(request: Request) -> LlmClient | None:
     if override is not None:
         return override
     settings = request.app.state.settings
-    if settings.llm_provider == "ollama" and not is_ollama_reachable(settings.llm_base_url):
-        return None
+    if settings.llm_provider == "ollama" and not ai_status(settings).ready:
+        return None  # not running, or the model is not installed: asking it would only fail
     client, _reason = try_create_client(settings)
     return client
 

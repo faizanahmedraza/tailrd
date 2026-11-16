@@ -4,8 +4,11 @@
 {% block content %}
 {{ stepper(2, sid, reached | default(2)) }}
 {% if resumed is defined and resumed %}<p class="notice" role="status" data-toast="info">You already had this job as a draft, so Tailrd continued it instead of making a second one.</p>{% endif %}
-<h1>{{ jd.role_title or "Job" }}{% if jd.company %} at {{ jd.company }}{% endif %}</h1>
-<p class="muted">Read with {% if source == "llm" %}the AI model{% else %}simple rules{% endif %}. Please check the details below.</p>
+<div class="page-head">
+  <span class="kicker">Step 2 &middot; Review</span>
+  <h1>{{ jd.role_title or "Job" }}{% if jd.company %} at {{ jd.company }}{% endif %}</h1>
+  <p class="lede">Read with {% if source == "llm" %}the AI model{% else %}Tailrd's built-in rules{% endif %}. Check the details below; anything wrong here would end up in your letter.</p>
+</div>
 
 {% for w in session.result.warnings %}<p class="notice" role="status" data-toast="warning">{{ w }}</p>{% endfor %}
 {% if session.duplicate %}
@@ -43,30 +46,37 @@
     <div class="row"><dt>Keywords</dt><dd>{{ jd.keywords | join(", ") or "-" }}</dd></div>
   </dl>
 </section>
-<section aria-labelledby="req-title">
+<section class="card" aria-labelledby="req-title">
   <h2 id="req-title">Requirements</h2>
-  <div class="card">
-    <h3>Must have</h3>
-    <ul>{% for r in jd.must_have %}<li>{{ r.text }} <span class="muted">({{ r.kind }})</span></li>{% else %}<li class="muted">None found.</li>{% endfor %}</ul>
-    <h3>Nice to have</h3>
-    <ul>{% for r in jd.nice_to_have %}<li>{{ r.text }} <span class="muted">({{ r.kind }})</span></li>{% else %}<li class="muted">None found.</li>{% endfor %}</ul>
+  <div class="two-col">
+    <div>
+      <h3>Must have</h3>
+      <ul>{% for r in jd.must_have %}<li>{{ r.text }} <span class="muted">({{ r.kind }})</span></li>{% else %}<li class="muted">None found.</li>{% endfor %}</ul>
+    </div>
+    <div>
+      <h3>Nice to have</h3>
+      <ul>{% for r in jd.nice_to_have %}<li>{{ r.text }} <span class="muted">({{ r.kind }})</span></li>{% else %}<li class="muted">None found.</li>{% endfor %}</ul>
+    </div>
   </div>
 </section>
 
 {% if not has_profile %}
-<p class="notice" role="status">You have no profile yet. <a href="/profile">Add your CV</a> to see what Tailrd still needs to ask. This job is saved as a draft on the <a href="/">home page</a>, so you can come back to it.</p>
+<div class="empty card">
+  <strong>No profile yet, so nothing to compare.</strong>
+  <a href="/profile">Add your CV</a> to see what Tailrd still needs to ask. This job is saved as a draft on the <a href="/">home page</a>, so you can come back to it.
+</div>
 {% elif gaps %}
-<section aria-labelledby="q-title">
-  <h2 id="q-title">{{ gaps | length }} questions</h2>
+<section class="card" aria-labelledby="q-title">
+  <h2 id="q-title">{{ gaps | length }} question{{ "" if gaps | length == 1 else "s" }} about this job</h2>
   <p>Tailrd never invents facts. Answer what is true, or skip. A skipped question is remembered as a gap and not asked again.</p>
   {% if ai_ready is defined and ai_ready %}
-  <div class="card">
-    <p style="margin-top:0"><strong>Optional:</strong> let the AI model suggest answer options for each question. It only uses facts already in your profile and offers nothing when your profile has nothing about it. For every question you can pick an option or write your own answer. You decide what is true.</p>
+  <div class="notice">
+    <p><strong>Optional:</strong> let the AI model suggest answer options for each question. It only uses facts already in your profile and offers nothing when your profile has nothing about it. For every question you can pick an option or write your own answer. You decide what is true.</p>
     <p class="hint">{% if is_local %}Runs on this computer.{% else %}Sends your work history, education and skills (never your name or contact details) and these questions to {{ provider }}.{% endif %}</p>
-    <div class="actions"><button type="button" class="sm" data-suggest-url="/jobs/{{ sid }}/suggest">{{ "Suggest options again" if suggested else "Suggest options with AI" }}</button></div>
+    <div class="actions" style="margin-top:var(--s2)"><button type="button" class="sm" data-suggest-url="/jobs/{{ sid }}/suggest">{{ "Suggest options again" if suggested else "Suggest options with AI" }}</button></div>
   </div>
   {% endif %}
-  <form method="post" action="/jobs/{{ sid }}/answers" id="answers-form">
+  <form method="post" action="/jobs/{{ sid }}/answers" id="answers-form" class="question-set">
     {% for g in gaps %}
     {% set i = loop.index0 %}
     {% set opts = (suggestions.get(g.question.key) if suggested is defined and suggested else none) or [] %}
@@ -89,19 +99,21 @@
       <textarea id="a-{{ i }}" name="answer_{{ i }}" class="answer-box" rows="3" autocomplete="off" data-answer></textarea>
       {% endif %}
       <p class="hint" data-ai-note hidden>You picked an AI option. Check that it is true before saving.</p>
-      <p class="hint">
-        <label class="inline" style="font-weight:400"><input type="checkbox" name="skip_{{ i }}" value="1"> Skip this question</label>
-        &nbsp;
-        <label class="inline" style="font-weight:400"><input type="checkbox" name="save_{{ i }}" value="1"> Remember this answer for future jobs</label>
-      </p>
+      <div class="actions" style="margin-top:var(--s2);gap:var(--s1) var(--s5)">
+        <label class="inline"><input type="checkbox" name="skip_{{ i }}" value="1"> Skip this question</label>
+        <label class="inline"><input type="checkbox" name="save_{{ i }}" value="1"> Remember this answer for future jobs</label>
+      </div>
     </details>
     {% endfor %}
-    <div class="actions"><button type="submit" class="primary">Save answers</button></div>
+    <div class="actions sticky-actions"><button type="submit" class="primary">Save answers</button></div>
   </form>
 </section>
 {% else %}
-<p class="notice" role="status">Your profile covers this job. Nothing to ask.</p>
-<div class="actions"><a class="button primary" href="/jobs/{{ sid }}/options">Continue to options</a></div>
+<div class="empty card" role="status">
+  <strong>Your profile covers this job. Nothing to ask.</strong>
+  Every requirement Tailrd found is backed by your profile.
+  <div class="actions"><a class="button primary" href="/jobs/{{ sid }}/options">Continue to options</a></div>
+</div>
 {% endif %}
 {% endif %}
 {% endblock %}

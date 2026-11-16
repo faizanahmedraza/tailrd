@@ -3,36 +3,44 @@
 {% from "_stepper.html" import stepper %}
 {% block title %}New job - Tailrd{% endblock %}
 {% block content %}
+{% set ai = ai_status() %}
 {{ stepper(1) }}
 
-<h1>New job</h1>
-{{ drafts_card(drafts) }}
-<p>Paste the job description or give a link. Tailrd reads it, then checks it against your profile.</p>
+<div class="page-head">
+  <h1>New job</h1>
+  <p class="lede">Paste the job description or give a link. Tailrd reads it, then checks it against your profile.</p>
+</div>
 
 {% if has_profile is defined and not has_profile %}
 <div class="notice" role="status">
-  <strong>Tip:</strong> You do not have a saved profile yet. You can <a href="/profile">set up your profile</a> first (by uploading a CV, pasting text, or telling us about yourself), or visit the <a href="/demo">Demo &amp; Guide</a> page to see how Tailrd works.
+  <strong>No profile yet.</strong> You can read the job now and it is kept as a draft, but Tailrd needs your profile to find gaps and write documents. <a href="/profile">Set up your profile</a> or try the <a href="/demo">demo</a>.
 </div>
 {% endif %}
 
-<section class="card" aria-label="Job intake">
-  <form method="post" action="/jobs/analyze" data-busy="Reading and extracting requirements from the job description...">
-    <label for="job-text">Job description</label>
-    <textarea id="job-text" name="text" rows="12" placeholder="Paste the job posting text here..."></textarea>
+<section class="card" aria-label="Job intake" style="max-width:var(--wizard-w)" data-tour="job-intake">
+  <form method="post" action="/jobs/analyze" data-busy="Reading the job description and its requirements...">
+    <label for="job-text" style="margin-top:0">Job description</label>
+    <textarea id="job-text" name="text" rows="12" placeholder="Paste the job posting text here, including the requirements."></textarea>
     <label for="job-url">Or a link to the job posting</label>
-    <input id="job-url" name="url" type="text" inputmode="url" autocomplete="off" placeholder="https://example.com/jobs/123">
-    <p class="hint">Some sites need a login or load their text with JavaScript. If a link does not work, paste the text instead.</p>
-    <p class="hint">
-      <label class="inline" style="font-weight:400">
-        <input type="checkbox" name="use_ai" value="1" checked>
-        Use the AI model ({{ provider }}) to read the job.
+    <input id="job-url" name="url" type="text" inputmode="url" autocomplete="off" placeholder="https://example.com/jobs/123" aria-describedby="job-url-hint">
+    <p class="hint" id="job-url-hint">Some sites need a login or load their text with JavaScript. If a link does not work, paste the text instead.</p>
+    <div class="ai-box">
+      <label class="inline ai-toggle">
+        <input type="checkbox" name="use_ai" value="1"{% if ai.ready %} checked{% else %} disabled{% endif %}>
+        <span>Use the AI model ({{ provider }}) to read the job</span>
       </label>
-      {% if is_local %}It runs on this computer.{% else %}The job text is sent to {{ provider }}. Your profile, photo and signature are not sent in this step.{% endif %}
-    </p>
+      {% if ai.ready %}
+      <p class="ai-note">{% if is_local %}It runs on this computer.{% else %}The job text is sent to {{ provider }}. Your profile, photo and signature are not sent in this step.{% endif %}</p>
+      {% else %}
+      <p class="ai-note ai-note-warn"><span><strong>{{ ai.headline }}</strong> {{ ai.detail }} <a href="/settings">Open Settings</a></span></p>
+      {% endif %}
+    </div>
     <div class="actions">
       <button type="submit" class="primary">Read job</button>
       <a class="button" href="/">Cancel</a>
     </div>
   </form>
 </section>
+
+{{ drafts_card(drafts) }}
 {% endblock %}

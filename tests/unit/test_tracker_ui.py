@@ -66,7 +66,7 @@ def client(tmp_path: Path) -> Iterator[TestClient]:
 
 
 def test_page_lists_filters_and_saves(client: TestClient, tmp_path: Path) -> None:
-    assert "Nothing here yet" in client.get("/tracker").text
+    assert "No applications yet" in client.get("/tracker").text
     repo = TrackerRepo(tmp_path / "data" / "tailrd.db")
     a = _add(repo, "Acme <b>", "Dev", "A1")
     _add(repo, "Beta", "Ops", "B1")

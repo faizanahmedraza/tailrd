@@ -2,10 +2,10 @@
 {% from "_card_fields.html" import card_fields %}
 {% block title %}Edit {{ title }} - Tailrd{% endblock %}
 {% block content %}
-<div class="card-head">
+<div class="card-head page-head" style="max-width:none">
   <div>
     <span class="badge badge-primary">Editing</span>
-    <h1 style="margin:6px 0 0">{{ title }}</h1>
+    <h1 style="margin-top:var(--s2)">{{ title }}</h1>
   </div>
   <a class="button sm" href="/profile">Back to profile</a>
 </div>

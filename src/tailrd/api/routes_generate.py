@@ -5,12 +5,13 @@ from __future__ import annotations
 from datetime import date
 
 from fastapi import APIRouter, Form, Request
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from tailrd.api.routes_jobs import (
     JobSession,
     get_session,
     job_error,
+    job_sessions,
     llm_for,
     reached_step,
     render_job_page,
@@ -202,11 +203,12 @@ def generate(
             cv_mode=cv_mode if cv_mode in ("tailored", "strict") else settings.cv_mode,  # type: ignore[arg-type]
         )  # fmt: skip
         inputs = collect_answers(AnswersLog(store.answers_path), session.answers)
+        session.progress = []
         result = run_application(
             settings, _with_session_skills(profile, session), session.jd, options,
             llm_for(request) if use_ai else None,
             answers=inputs.answers, answer_keys=inputs.answer_keys, known_gaps=inputs.known_gaps,
-            registry=registry,
+            registry=registry, on_progress=session.progress.append,
         )  # fmt: skip
     except TailrdError as exc:
         return job_error(request, exc, f"/jobs/{sid}/options")
@@ -294,11 +296,12 @@ def add_missing_skills(
             ProfileService(store, settings).commit(profile, confirm=True)
         inputs = collect_answers(AnswersLog(store.answers_path), session.answers)
         moment = run.moment
+        session.progress = []
         result = run_application(
             settings, _with_session_skills(profile, session), session.jd, session.options,
             llm_for(request) if session.use_ai else None,
             answers=inputs.answers, answer_keys=inputs.answer_keys, known_gaps=inputs.known_gaps,
-            registry=_registry(request), now=lambda: moment,
+            registry=_registry(request), now=lambda: moment, on_progress=session.progress.append,
         )  # fmt: skip
     except TailrdError as exc:
         return job_error(request, exc, f"/jobs/{sid}/report")
@@ -344,6 +347,13 @@ def remove_question(request: Request, sid: str, index: int) -> Response:
     if session is not None and 0 <= index < len(session.questions):
         del session.questions[index]
     return RedirectResponse(f"/jobs/{sid}/report", status_code=303)
+
+
+@router.get("/jobs/{sid}/progress")
+async def progress(request: Request, sid: str) -> Response:
+    """Steps the running generation has reached, so the page can show real progress."""
+    session = job_sessions(request).get(sid)
+    return JSONResponse({"steps": list(session.progress) if session is not None else []})
 
 
 @router.get("/jobs/{sid}/report", response_class=HTMLResponse)

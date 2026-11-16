@@ -52,7 +52,7 @@ def test_answers_are_saved_with_consent_only(client: TestClient, tmp_path: Path)
     assert "EU citizen" in profile and "30 colleagues" not in profile
     other_job = DE.replace("IW-2026-118", "IW-2026-999")
     again = client.post("/jobs/analyze", data={"text": other_job})
-    assert "1 questions" in again.text  # only the unsaved metric answer is asked again
+    assert "1 question about this job" in again.text  # only the unsaved metric is asked
     same_job = client.post("/jobs/analyze", data={"text": DE})
     assert str(same_job.url).split("?")[0].endswith(sid)  # the same job continues its draft
     assert "Nothing to ask" in same_job.text
@@ -104,4 +104,4 @@ def test_no_profile_shows_hint(tmp_path: Path) -> None:
     with TestClient(create_app(settings), follow_redirects=True) as c:
         c.headers["x-tailrd-token"] = c.app.state.token  # type: ignore[attr-defined]
         r = c.post("/jobs/analyze", data={"text": DE})
-    assert "You have no profile yet" in r.text
+    assert "No profile yet, so nothing to compare" in r.text

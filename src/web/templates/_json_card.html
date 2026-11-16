@@ -1,3 +1,4 @@
+{% from "_dropzone.html" import dropzone %}
 {% macro json_card(has_profile) %}
 <section class="card" aria-labelledby="json-title">
   <div class="card-head">
@@ -7,7 +8,7 @@
   <p class="hint" style="margin-top:0">Keep a backup of your profile or move it to another computer. An imported file is shown for review first; nothing is replaced until you confirm.</p>
   <form method="post" action="/profile/import-json" enctype="multipart/form-data">
     <label for="json-file" style="margin-top:0">Profile JSON file</label>
-    <input id="json-file" name="file" type="file" accept=".json,application/json" required>
+    {{ dropzone("json-file", "file", ".json,application/json", "A profile.json exported from Tailrd.", required=true, compact=true) }}
     <div class="actions"><button type="submit" class="primary sm">Import JSON</button></div>
   </form>
 </section>

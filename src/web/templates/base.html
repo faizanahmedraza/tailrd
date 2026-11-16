@@ -6,9 +6,12 @@
   <meta name="tailrd-token" content="{{ token }}">
   <title>{% block title %}Tailrd{% endblock %}</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="/static/app.css?v=10">
+  <link rel="preload" href="/fonts/IBMPlexSans-Regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/IBMPlexSerif-Medium.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/static/app.css?v=12">
   <script src="/static/theme.js?v=6"></script>
-  <script src="/static/app.js?v=10" defer></script>
+  <script src="/static/app.js?v=12" defer></script>
+  <script src="/static/tour.js?v=1" defer></script>
   {% block head %}{% endblock %}
 </head>
 <body>
@@ -19,7 +22,7 @@
         <span class="brand-mark" aria-hidden="true">T</span>
         <strong>Tailrd</strong>
       </a>
-      <nav aria-label="Main">
+      <nav aria-label="Main" data-tour="nav">
         <a href="/"{% if current_path == "/" %} aria-current="page"{% endif %}>Home</a>
         <a href="/jobs/new"{% if current_path and current_path.startswith("/jobs") %} aria-current="page"{% endif %}>New job</a>
         <a href="/profile"{% if current_path and current_path.startswith("/profile") %} aria-current="page"{% endif %}>Profile</a>
@@ -32,7 +35,7 @@
       {% if pinfo.all | length > 1 %}
       <a class="badge badge-muted" href="/profile" title="Active profile. Open profiles.">Profile: {{ pinfo.active.name }}</a>
       {% endif %}
-      <a class="badge {% if is_local %}badge-success{% else %}badge-primary{% endif %}" href="/settings" title="Configured AI provider. Open settings.">
+      <a class="badge {% if not is_local %}badge-primary{% endif %}" href="/settings" title="AI model: {{ provider }}, {% if is_local %}runs on this computer{% else %}remote, text is sent over the internet{% endif %}. Open settings.">
         {{ provider }} &middot; {% if is_local %}local{% else %}remote{% endif %}
       </a>
     </div>
@@ -43,8 +46,9 @@
   </main>
   <footer class="site-footer" role="contentinfo">
     <div class="footer-inner">
-      <span>&copy; 2026 Tailrd. All rights reserved. Local-first &amp; privacy-first.</span>
+      <span>&copy; 2026 Tailrd &middot; Local-first: your data stays on this computer unless you choose a remote AI model.</span>
       <nav aria-label="Footer">
+        <button type="button" class="link-button" data-tour-start>Take the tour</button>
         <a href="/demo"{% if current_path and current_path.startswith("/demo") %} aria-current="page"{% endif %}>Demo &amp; Guide</a>
       </nav>
     </div>

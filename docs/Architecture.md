@@ -147,7 +147,7 @@ tailrd/
       templates/             UI pages (Jinja2)
       static/                compiled CSS, vendored htmx/alpine, icons
     assets/
-      fonts/                 Source Sans 3, Inter (OFL), with licenses
+      fonts/                 document fonts (Source Sans 3 and others) and ui/ (IBM Plex for the app), OFL licences
       humanizer/             banned_en.yaml, banned_de.yaml
   tests/
     unit/  integration/  golden/  fixtures/

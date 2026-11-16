@@ -177,7 +177,7 @@
         const q = profileFilter.value.trim().toLowerCase();
         document.querySelectorAll("[data-profile-section]").forEach((sec) => {
           let visibleCards = 0;
-          sec.querySelectorAll(".card").forEach((card) => {
+          sec.querySelectorAll("[data-filter-item]").forEach((card) => {
             const match = !q || card.textContent.toLowerCase().includes(q);
             card.hidden = !match;
             if (match) visibleCards += 1;
@@ -378,7 +378,11 @@
     const form = ev.target;
     if (!(form instanceof HTMLFormElement) || (form.getAttribute("method") || "get").toLowerCase() !== "post") return;
     ev.preventDefault();
-    if (form.dataset.confirm && !window.confirm(form.dataset.confirm)) return;
+    if (form.dataset.confirm) {
+      const sub = ev.submitter;
+      const label = (sub && (sub.dataset.confirmLabel || sub.textContent.trim())) || "Confirm";
+      if (!(await confirmDialog(form.dataset.confirm, label))) return;
+    }
     // A field named "action" would shadow form.action, so read the attribute.
     const formUrl = new URL(form.getAttribute("action") || window.location.href, window.location.href).href;
     const button = ev.submitter || form.querySelector("[type=submit]");
@@ -391,7 +395,7 @@
     if (button) {
       button.disabled = true;
       button.setAttribute("aria-busy", "true");
-      button.textContent = "Processing...";
+      button.textContent = "Working...";
     }
     let timer = null;
     const busyText = form.dataset.busy || "Processing... Please wait.";
@@ -411,31 +415,55 @@
     row.appendChild(spinner);
     row.appendChild(title);
     note.appendChild(row);
-    if (formUrl.endsWith("/generate")) {
-      const steps = [
-        "1. Preparing allow-listed profile facts & confirmed answers...",
-        "2. Tailoring CV and cover letter to job requirements...",
-        "3. Running fact verifier & humanizer checks...",
-        "4. Rendering embedded-font A4 PDFs & computing ATS fit score...",
-      ];
-      const list = document.createElement("ul");
-      list.style.margin = "8px 0 0";
-      steps.forEach((s, idx) => {
-        const li = document.createElement("li");
-        li.textContent = s;
-        if (idx > 0) li.className = "muted";
-        list.appendChild(li);
-      });
+    // Elapsed time (not announced) and, for document runs, the real steps the server reports.
+    const started = Date.now();
+    const elapsed = document.createElement("span");
+    elapsed.className = "busy-elapsed";
+    elapsed.setAttribute("aria-hidden", "true");
+    row.appendChild(elapsed);
+    const clock = window.setInterval(() => {
+      const secs = Math.floor((Date.now() - started) / 1000);
+      elapsed.textContent = Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0");
+    }, 1000);
+    const run = formUrl.match(/\/jobs\/([^/?#]+)\/(?:generate|report\/skill)$/);
+    if (run) {
+      const list = document.createElement("ol");
+      list.className = "busy-steps";
       note.appendChild(list);
-      let currentStep = 0;
-      timer = window.setInterval(() => {
-        currentStep = Math.min(steps.length - 1, currentStep + 1);
-        Array.from(list.children).forEach((li, idx) => {
-          li.className = idx <= currentStep ? "" : "muted";
+      let shown = "";
+      const render = (steps) => {
+        const key = steps.join("\n");
+        if (key === shown) return;
+        shown = key;
+        list.textContent = "";
+        steps.forEach((step, idx) => {
+          const li = document.createElement("li");
+          li.textContent = step;
+          li.className = idx === steps.length - 1 ? "is-now" : "is-done";
+          list.appendChild(li);
         });
-      }, 1800);
+      };
+      render(["Starting"]);
+      timer = window.setInterval(async () => {
+        try {
+          const res = await fetch("/jobs/" + run[1] + "/progress", { cache: "no-store" });
+          if (!res.ok) return;
+          const data = await res.json();
+          if (Array.isArray(data.steps) && data.steps.length) render(data.steps);
+        } catch (_) { /* the next poll tries again */ }
+      }, 1000);
     }
-    form.appendChild(note);
+    const stopTimers = () => {
+      window.clearInterval(clock);
+      if (timer) window.clearInterval(timer);
+    };
+    const bar = button ? button.closest(".sticky-actions") : null;
+    if (bar && form.contains(bar)) {
+      bar.before(note);
+      note.scrollIntoView({ block: "center", behavior: "smooth" });
+    } else {
+      form.appendChild(note);
+    }
     const controller = new AbortController();
     const abortTimer = window.setTimeout(() => controller.abort(), 300000);
     try {
@@ -463,7 +491,7 @@
           });
         }
       }
-      if (timer) window.clearInterval(timer);
+      stopTimers();
       const type = res.headers.get("content-type") || "";
       if (!type.includes("text/html")) {
         let message = "Something went wrong (HTTP " + res.status + "). Please try again.";
@@ -478,7 +506,7 @@
       show(await res.text());
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
-      if (timer) window.clearInterval(timer);
+      stopTimers();
       if (button) {
         button.disabled = false;
         button.removeAttribute("aria-busy");
@@ -539,6 +567,75 @@
       numberEntries(scope);
     }
   });
+
+  // Confirmation in the app's own style. Esc, Cancel or a click outside answers no.
+  function confirmDialog(message, okLabel) {
+    return new Promise((resolve) => {
+      const dlg = document.createElement("dialog");
+      dlg.className = "confirm-dialog";
+      dlg.setAttribute("aria-labelledby", "confirm-title");
+      const kicker = document.createElement("span");
+      kicker.className = "kicker";
+      kicker.textContent = "Please confirm";
+      const text = document.createElement("p");
+      text.className = "confirm-title";
+      text.id = "confirm-title";
+      text.textContent = message;
+      const row = document.createElement("div");
+      row.className = "actions";
+      const cancel = document.createElement("button");
+      cancel.type = "button";
+      cancel.textContent = "Cancel";
+      const ok = document.createElement("button");
+      ok.type = "button";
+      ok.className = "danger";
+      ok.textContent = okLabel;
+      row.append(cancel, ok);
+      dlg.append(kicker, text, row);
+      cancel.addEventListener("click", () => dlg.close("cancel"));
+      ok.addEventListener("click", () => dlg.close("ok"));
+      dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close("cancel"); });
+      dlg.addEventListener("close", () => {
+        resolve(dlg.returnValue === "ok");
+        dlg.remove();
+      });
+      document.body.appendChild(dlg);
+      dlg.showModal();
+      cancel.focus();
+    });
+  }
+
+  // Drop zones: show the chosen file name and highlight while a file is dragged over.
+  document.addEventListener("change", (ev) => {
+    const input = ev.target;
+    if (!(input instanceof HTMLInputElement) || input.type !== "file") return;
+    const zone = input.closest("[data-dropzone]");
+    if (!zone) return;
+    const name = zone.querySelector("[data-dropzone-name]");
+    const file = input.files && input.files[0];
+    if (name) name.textContent = file ? file.name : "";
+    zone.classList.toggle("has-file", Boolean(file));
+    zone.classList.remove("is-over");
+  });
+  ["dragenter", "dragover"].forEach((type) => document.addEventListener(type, (ev) => {
+    const zone = ev.target instanceof Element ? ev.target.closest("[data-dropzone]") : null;
+    if (zone) zone.classList.add("is-over");
+  }));
+  ["dragleave", "drop"].forEach((type) => document.addEventListener(type, (ev) => {
+    const zone = ev.target instanceof Element ? ev.target.closest("[data-dropzone]") : null;
+    if (zone) zone.classList.remove("is-over");
+  }));
+
+  // Phones: the nav is one scrollable line, so bring the current page's link into view.
+  const showCurrentNav = () => {
+    const nav = document.querySelector("header nav");
+    const current = nav && nav.querySelector('[aria-current="page"]');
+    if (nav && current && nav.scrollWidth > nav.clientWidth) {
+      nav.scrollLeft = current.offsetLeft - (nav.clientWidth - current.offsetWidth) / 2;
+    }
+  };
+  document.addEventListener("DOMContentLoaded", showCurrentNav);
+  document.addEventListener("tailrd:page-updated", showCurrentNav);
 
   // Back-to-top button: shown after scrolling; the page body is swapped on navigation, so look it up each time.
   const toTop = () => document.querySelector(".to-top");

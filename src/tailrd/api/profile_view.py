@@ -32,6 +32,7 @@ class Section:
     title: str
     cards: list[Card] = field(default_factory=list)
     add_path: str | None = None
+    item_label: str = ""  # set for list-like sections: shown as one table row per entry
 
 
 ADD_TITLES = {
@@ -90,7 +91,7 @@ def build_sections(p: Profile) -> list[Section]:
             Card(link.label, [Row("Label", link.label), Row("Address", link.url)],
                  f"contact.links[{i}]", f"contact.links[{i}]")
             for i, link in enumerate(c.links)
-        ], "contact.links"),
+        ], "contact.links", "Link"),
         Section("summary", "Summary", [Card("Summary", [Row("Text", _opt(p.summary))], edit_path="summary")]),
     ]  # fmt: skip
 
@@ -138,20 +139,20 @@ def build_sections(p: Profile) -> list[Section]:
                       Row("Years of use", _opt(f"{s.years:g}" if s.years else None))],
              f"skills[{i}]", f"skills[{i}]")
         for i, s in enumerate(p.skills)
-    ], "skills"))  # fmt: skip
+    ], "skills", "Skill"))  # fmt: skip
     sections.append(Section("certifications", "Certifications", [
         Card(x.name, [Row("Issuer", _opt(x.issuer)), Row("Date", _fmt_date(x.date))],
              f"certifications[{x.id}]", f"certifications[{x.id}]")
         for x in p.certifications
-    ], "certifications"))  # fmt: skip
+    ], "certifications", "Certification"))  # fmt: skip
     sections.append(Section("languages", "Languages", [
         Card(x.language, [Row("Level", x.level)], f"languages[{i}]", f"languages[{i}]")
         for i, x in enumerate(p.languages)
-    ], "languages"))  # fmt: skip
+    ], "languages", "Language"))  # fmt: skip
     sections.append(Section("interests", "Interests", [
         Card(text, [Row("Interest", text)], f"interests[{i}]", f"interests[{i}]")
         for i, text in enumerate(p.interests)
-    ], "interests"))  # fmt: skip
+    ], "interests", "Interest"))  # fmt: skip
 
     x = p.extras
     sections.append(Section("extras", "Application details", [Card("Application details", [

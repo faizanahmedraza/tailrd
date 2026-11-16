@@ -6,16 +6,16 @@
   ("Options & privacy", "/jobs/" ~ sid ~ "/options" if sid else none),
   ("Fit report & PDFs", "/jobs/" ~ sid ~ "/report" if sid else none),
 ] %}
-<ol class="stepper" aria-label="Application steps">
+<ol class="stepper" aria-label="Application steps" data-tour="stepper">
   {% for label, href in steps %}
   {% set n = loop.index %}
   {% set state = "active" if n == current else ("done" if n < current else ("reached" if n <= reached else "")) %}
-  {% if not loop.first %}<li class="step-sep" aria-hidden="true">&rarr;</li>{% endif %}
   <li class="step-item {{ state }}"{% if n == current %} aria-current="step"{% endif %}>
+    {% set inner %}<span class="step-num" aria-hidden="true">{% if n < current %}<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5l4 4 8-9"/></svg>{% else %}{{ "%02d" % n }}{% endif %}</span><span class="step-label">{{ label }}</span>{% if n < current %}<span class="sr-only"> (done)</span>{% endif %}{% endset %}
     {% if n != current and n <= reached and href %}
-    <a href="{{ href }}" class="step-link"><span class="step-num">{% if n < current %}&#10003;{% else %}{{ n }}{% endif %}</span> {{ label }}</a>
+    <a href="{{ href }}" class="step-link">{{ inner }}</a>
     {% else %}
-    <span class="step-num">{% if n < current %}&#10003;{% else %}{{ n }}{% endif %}</span> {{ label }}
+    {{ inner }}
     {% endif %}
   </li>
   {% endfor %}
