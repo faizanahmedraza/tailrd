@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Enforce allowed branch naming on git push:
-#   main, dev-*, fix-*, feat-*, release-*, chore-*
+#   main, dev-*, fix-*, feat-*, release-*, chore-*, ai-*
 
 set -euo pipefail
 
-ALLOWED_REGEX='^(main|(dev|fix|feat|release|chore)-.+)$'
+ALLOWED_REGEX='^(main|(dev|fix|feat|release|chore|ai)-.+)$'
 
 while read -r local_ref local_sha remote_ref remote_sha; do
   # Allow branch/tag deletions (local_ref is "(delete)" or zero SHA).
@@ -21,7 +21,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     branch="${remote_ref#refs/heads/}"
     if [[ ! "$branch" =~ $ALLOWED_REGEX ]]; then
       echo "ERROR: Push rejected. Branch '$branch' does not match allowed names:" >&2
-      echo "  main, dev-<name>, fix-<name>, feat-<name>, release-<name>, chore-<name>" >&2
+      echo "  main, dev-<name>, fix-<name>, feat-<name>, release-<name>, chore-<name>, ai-<name>" >&2
       exit 1
     fi
   fi
