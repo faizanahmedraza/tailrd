@@ -64,19 +64,6 @@
         </div>
         {% endfor %}
 
-        <details>
-          <summary>Score breakdown table</summary>
-          <table>
-            <thead><tr><th scope="col">Part</th><th scope="col">Points</th></tr></thead>
-            <tbody>
-              <tr><td>Keyword match</td><td>{{ a.ats.breakdown.keywords }} / 45</td></tr>
-              <tr><td>Section structure</td><td>{{ a.ats.breakdown.structure }} / 20</td></tr>
-              <tr><td>Formatting</td><td>{{ a.ats.breakdown.formatting }} / 15</td></tr>
-              <tr><td>Seniority and experience fit</td><td>{{ a.ats.breakdown.experience_fit }} / 20</td></tr>
-            </tbody>
-          </table>
-        </details>
-
         <dl class="term-list">
           <dt>Matched</dt>
           <dd>{{ a.ats.matched | join(", ") or "None" }}</dd>

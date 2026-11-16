@@ -1,6 +1,11 @@
 # Changelog
 
 
+## 0.17.0 (2026-11-16)
+
+- Report: removed the redundant `Score breakdown table` below the ATS score progress bars.
+- Git workflow: added `.githooks/pre-push` to enforce branch naming on push (`main`, `dev-*`, `fix-*`, `feat-*`, `release-*`, `chore-*`).
+
 ## 0.16.0 (2026-11-16)
 
 - While documents are written ("Create CV and cover letter", "Create CV only", "Add ticked keywords and regenerate", "Write answer") the whole page is locked: a centred card with a spinner, the elapsed time and the real steps sits on a dimmed layer, and nothing else can be clicked or reached with the keyboard until it is done.
