@@ -137,6 +137,32 @@ def _issues(
     ]
 
 
+def _trim_unsupported(
+    draft: LetterDraft, paragraphs: list[str], issues: list[Issue]
+) -> tuple[list[str], LetterDraft]:
+    """The letter without the sentences that hold something the facts do not back."""
+    bad: dict[int, list[Issue]] = {}
+    for issue in issues:
+        if m := re.search(r"paragraph (\d+)", issue.where):
+            bad.setdefault(int(m[1]) - 1, []).append(issue)
+    kept: list[str] = []
+    sources: list[LetterParagraph] = []
+    for i, text in enumerate(paragraphs):
+        mine = bad.get(i, [])
+        cited = draft.paragraphs[i].source_ids if i < len(draft.paragraphs) else []
+        if any(m.kind == "source" for m in mine):
+            continue  # it cites facts that do not exist: nothing of it can be trusted
+        sentences = re.split(r"(?<=[.!?])\s+", text)
+        sentences = [
+            s for s in sentences if not any(m.text.casefold() in s.casefold() for m in mine)
+        ]
+        if sentences:
+            joined = " ".join(sentences)
+            kept.append(joined)
+            sources.append(LetterParagraph(text=joined, source_ids=cited))
+    return kept, LetterDraft(paragraphs=sources)
+
+
 def template_letter(profile: Profile, jd: JobDescription, lang: Lang, ledger: Ledger) -> list[str]:
     """Plain letter from the candidate's own facts, used when no AI model is available."""
     asked = [k for k in jd.keywords if mentions(ledger.text(), k)][:3]
@@ -183,7 +209,7 @@ def write_letter(
     start_date: str | None = None,
     include_ref: bool = False,
     max_repairs: int = 2,
-    on_unresolved: Literal["raise", "fallback"] = "raise",
+    on_unresolved: Literal["raise", "fallback", "trim"] = "raise",
 ) -> LetterResult:
     ledger = build_ledger(profile, answers)
     if start_date:
@@ -249,7 +275,19 @@ def write_letter(
             changes.extend(result.changes)
             issues, constraints, flags = problems_for(draft, paragraphs)
 
-    if issues:
+    if issues and on_unresolved == "trim":
+        # Keep what the facts back: leave out only the sentences that hold something they do not.
+        left_out = ", ".join(dict.fromkeys(i.text for i in issues[:6]))
+        paragraphs, draft = _trim_unsupported(draft, paragraphs, issues)
+        if paragraphs:
+            issues, constraints, flags = problems_for(draft, paragraphs)
+            if not issues:
+                warnings.append(
+                    f"Sentences with claims your facts do not back were left out ({left_out}). "
+                    "Check that the letter still reads well."
+                )
+
+    if issues or not paragraphs:
         if on_unresolved == "raise":
             raise VerificationError(
                 "Some sentences in the letter could not be backed by your facts: "

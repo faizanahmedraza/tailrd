@@ -332,7 +332,9 @@ def test_report_needs_a_finished_run(client: TestClient) -> None:
     )
 
 
-def test_unsupported_claims_stop_the_run_with_a_plain_message(client: TestClient) -> None:
+def test_unsupported_claims_are_left_out_of_the_letter_with_a_warning(
+    client: TestClient, tmp_path: Path
+) -> None:
     fabricated = [t.replace("fünf Jahren", "17 Jahren") for t in LETTER_DE]
     fabricated[1] += " Ich habe das Team von 250 Personen geleitet."
 
@@ -348,10 +350,42 @@ def test_unsupported_claims_stop_the_run_with_a_plain_message(client: TestClient
     r = client.post(
         f"/jobs/{sid}/generate", data={"language": "de", "use_ai": "1", "date": "2026-11-07"}
     )
-    assert r.status_code == 400
-    assert "could not be backed by your facts" in r.text and "250" in r.text
-    assert f'href="/jobs/{sid}/options"' in r.text  # a way back to try again
-    assert not list((Path(client.app.state.settings.output_dir)).glob("*.pdf"))  # type: ignore[attr-defined]
+    assert r.status_code == 200
+    assert "claims your facts do not back were left out" in r.text and "250" in r.text
+    from tailrd.render.pdf import analyse_pdf
+
+    letter = analyse_pdf((tmp_path / "out" / "CoverLetter_Lena_Schneider.pdf").read_bytes()).text
+    assert "250 Personen" not in letter and "17 Jahren" not in letter
+
+
+def test_a_question_is_answered_within_the_limit_on_the_report(client: TestClient) -> None:
+    answer = LETTER_DE[1].split(". ")[0] + "."
+
+    def handler(req: LlmRequest) -> str:
+        if "answer one question" in req.system:
+            return json.dumps({"text": answer, "source_ids": SRC[1]})
+        if "tailor a candidate's CV" in req.system:
+            return json.dumps(CV_REPLY)
+        return json.dumps(
+            {"paragraphs": [{"text": t, "source_ids": SRC[i]} for i, t in enumerate(LETTER_DE)]}
+        )
+
+    client.app.state.llm = FakeLlmClient(handler)  # type: ignore[attr-defined]
+    sid = start(client)
+    r = client.post(
+        f"/jobs/{sid}/generate", data={"language": "de", "use_ai": "1", "date": "2026-11-07"}
+    )
+    assert r.status_code == 200 and "Answers to application questions" in r.text
+    question = {"question": "Warum möchten Sie bei uns arbeiten?", "limit": "300"}
+    r = client.post(f"/jobs/{sid}/report/question", data=question)
+    assert r.status_code == 200 and f"{len(answer)} / 300 characters" in r.text
+    assert answer in r.text and "Warum möchten Sie bei uns arbeiten?" in r.text
+    r = client.post(f"/jobs/{sid}/report/question", data={**question, "limit": "lots"})
+    assert r.status_code == 400 and "whole number" in r.text
+    r = client.post(f"/jobs/{sid}/report/question", data={**question, "limit": "5"})
+    assert r.status_code == 400 and "between 50 and 10000" in r.text
+    r = client.post(f"/jobs/{sid}/report/question/0/delete")
+    assert "characters</span>" not in r.text
 
 
 def test_options_offer_collapsed_cv_and_letter_pickers_and_use_the_choice(

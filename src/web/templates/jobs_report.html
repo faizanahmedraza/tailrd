@@ -188,6 +188,36 @@
   </section>
 </div>
 
+<div class="full-width-stack" style="margin-top:16px">
+  <section class="card" id="questions" aria-labelledby="questions-title">
+    <h2 id="questions-title" style="margin-top:0">Answers to application questions</h2>
+    <p class="muted">Some forms ask for a short text, such as why you want this job or why you are the best fit. Paste the question and the character limit. Tailrd writes an answer from your facts and this posting that stays within the limit.{% if not ai_ready %} This needs an AI model: turn one on under <a href="/settings">Settings</a>.{% endif %}</p>
+    {% for q in questions %}
+    <div class="card" style="background:var(--surface-2)">
+      <div class="card-head">
+        <strong>{{ q.question }}</strong>
+        <span class="badge badge-success">{{ q.length }} / {{ q.limit }} characters</span>
+      </div>
+      <textarea id="qa-{{ loop.index }}" readonly rows="{{ 3 + q.length // 70 }}" aria-label="Answer to: {{ q.question }}">{{ q.text }}</textarea>
+      {% for w in q.warnings %}<p class="hint">{{ w }}</p>{% endfor %}
+      <div class="actions">
+        <button type="button" class="sm" data-copy-text="{{ q.text }}">Copy answer</button>
+        <form method="post" action="/jobs/{{ sid }}/report/question/{{ loop.index0 }}/delete" class="inline">
+          <button type="submit" class="sm danger" aria-label="Remove the answer to: {{ q.question }}">Remove</button>
+        </form>
+      </div>
+    </div>
+    {% endfor %}
+    <form method="post" action="/jobs/{{ sid }}/report/question" data-busy="Writing your answer... Please wait.">
+      <label for="question-text" style="margin-top:0">Question from the application form</label>
+      <textarea id="question-text" name="question" rows="3" maxlength="2000" required placeholder="For example: Why do you want to work for us?"></textarea>
+      <label for="question-limit">Maximum characters (spaces count)</label>
+      <input id="question-limit" name="limit" type="number" min="50" max="10000" value="500" required style="max-width:200px">
+      <div class="actions"><button type="submit" class="primary">Write answer</button></div>
+    </form>
+  </section>
+</div>
+
 {% for lang, a in analyses %}
 <div class="full-width-stack" style="margin-top:16px">
   <section class="card" aria-labelledby="steps-{{ loop.index }}">

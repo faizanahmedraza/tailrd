@@ -20,6 +20,7 @@ from tailrd.errors import (
 from tailrd.gaps.detector import detect_gaps
 from tailrd.gaps.service import AnswerChoice, record_answers
 from tailrd.gaps.suggest import suggest_answers
+from tailrd.generate.answer_writer import AnswerResult
 from tailrd.jd.drafts import DraftRecord, DraftStore
 from tailrd.jd.dupes import find_duplicate
 from tailrd.jd.extractor import ExtractResult, complete_jd, extract_jd
@@ -58,6 +59,7 @@ class JobSession:
     options: ApplicationOptions | None = None  # of the last run, to redo it in place
     use_ai: bool = False
     extra_skills: list[Skill] = field(default_factory=list)  # for this application only
+    questions: list[AnswerResult] = field(default_factory=list)  # written answers, this session
 
 
 def job_sessions(request: Request) -> dict[str, JobSession]:

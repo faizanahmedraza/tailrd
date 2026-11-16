@@ -257,7 +257,7 @@ def run_application(
             progress(f"Writing cover letter{tag}")
             letter = write_letter(
                 profile, jd, guarded, lang, answers=answers, start_date=options.start_date,
-                include_ref=options.include_generated_ref,
+                include_ref=options.include_generated_ref, on_unresolved="trim",
             )  # fmt: skip
             lm = letter_layout.manifest
             lt_start, lt_min = font_range(lm, options.font_size_pt)

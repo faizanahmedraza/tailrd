@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.14.0 (2026-11-16)
+
+- Cover letter: sentences with claims your facts do not back (numbers, tools or names that are only in the job posting) no longer stop the run. They are left out of the letter, the report says which, and only when nothing usable remains is the plain template letter used.
+- Application questions: the fit report has an "Answers to application questions" card. Paste a question from the form and a character limit; Tailrd writes an answer from your facts and the posting within the limit, checks it like the letter, shows the length, and offers Copy and Remove. It needs an AI model.
+- CV skills: "Further skills" ("Weitere Kenntnisse") is always the last heading; a profile heading of that name is merged into it.
+- Applications import: rows already listed are skipped when company and role match and the job references are equal or one is empty; the same row twice in the file is added once.
+
 ## 0.13.0 (2026-11-13)
 
 - Application folders: under the company folder each application has one folder named `<Role>_<JobId>` (just `<Role>` when the posting has no job id), without company name or timestamp. Every run of the same role (generate, adjust options, add keywords) rewrites that folder and removes files the new run no longer makes. File names inside are `CV_<Company>_<Role>[_<JobId>].pdf` and `CoverLetter_...`. Older timestamped folders are left as they are.

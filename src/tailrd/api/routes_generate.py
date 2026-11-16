@@ -19,6 +19,8 @@ from tailrd.api.routes_jobs import (
 from tailrd.apply import build_preview, collect_answers, make_options
 from tailrd.config import Settings
 from tailrd.errors import ProfileValidationError, TailrdError
+from tailrd.generate.answer_writer import write_answer
+from tailrd.llm.payload import GuardedLlmClient
 from tailrd.models.analysis import Analysis
 from tailrd.models.profile import Profile, Skill
 from tailrd.pipeline import assets_for, run_application
@@ -305,6 +307,45 @@ def add_missing_skills(
     return RedirectResponse(f"/jobs/{sid}/report", status_code=303)
 
 
+@router.post("/jobs/{sid}/report/question")
+def add_question(
+    request: Request, sid: str, question: str = Form(""), limit: str = Form("")
+) -> Response:
+    """Write an answer to one question of the application form, within a character limit."""
+    session = get_session(request, sid)
+    settings = request.app.state.settings
+    store = ProfileStore(settings.profile_dir)
+    profile = store.load()
+    if session is None or session.jd is None or session.run is None:
+        return RedirectResponse(f"/jobs/{sid}", status_code=303)
+    if profile is None:
+        return RedirectResponse(f"/jobs/{sid}/options", status_code=303)
+    try:
+        try:
+            characters = int(limit.strip())
+        except ValueError as exc:
+            raise ProfileValidationError("The character limit must be a whole number.") from exc
+        llm = llm_for(request)
+        inputs = collect_answers(AnswersLog(store.answers_path), session.answers)
+        result = write_answer(
+            _with_session_skills(profile, session), session.jd,
+            GuardedLlmClient(llm, profile) if llm is not None else None,
+            question, characters, answers=inputs.answers,
+        )  # fmt: skip
+    except TailrdError as exc:
+        return job_error(request, exc, f"/jobs/{sid}/report")
+    session.questions.append(result)
+    return RedirectResponse(f"/jobs/{sid}/report", status_code=303)
+
+
+@router.post("/jobs/{sid}/report/question/{index}/delete")
+def remove_question(request: Request, sid: str, index: int) -> Response:
+    session = get_session(request, sid)
+    if session is not None and 0 <= index < len(session.questions):
+        del session.questions[index]
+    return RedirectResponse(f"/jobs/{sid}/report", status_code=303)
+
+
 @router.get("/jobs/{sid}/report", response_class=HTMLResponse)
 async def report(request: Request, sid: str) -> Response:
     session = get_session(request, sid)
@@ -323,6 +364,8 @@ async def report(request: Request, sid: str) -> Response:
     ctx = {
         "sid": sid,
         "skill_categories": categories,
+        "questions": session.questions,
+        "ai_ready": llm_for(request) is not None,
         "skill_levels": ch.SKILL_LEVEL,
         "extra_skills": [s.name for s in session.extra_skills],
         "jd": session.jd,

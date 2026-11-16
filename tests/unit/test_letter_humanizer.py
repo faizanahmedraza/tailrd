@@ -140,6 +140,29 @@ def test_invented_tool_stops_the_run() -> None:
         write_letter(EN_PROFILE, EN_JD, FakeLlmClient(lambda _r: reply(bad)), "en")
 
 
+def test_trim_mode_leaves_out_only_the_unsupported_sentences() -> None:
+    bad = [
+        GOOD[0],
+        GOOD[1] + " I also run 400 deployments and set up Kubernetes clusters every month.",
+        *GOOD[2:],
+    ]
+    r = write_letter(
+        EN_PROFILE, EN_JD, FakeLlmClient(lambda _r: reply(bad)), "en", on_unresolved="trim"
+    )
+    text = " ".join(r.letter.paragraphs)
+    assert r.source == "llm" and "400" not in text and "Kubernetes" not in text
+    assert r.letter.paragraphs[1] == GOOD[1]  # the rest of the paragraph stays
+    assert any("left out" in w and "400" in w for w in r.warnings)
+
+
+def test_trim_mode_falls_back_to_the_template_when_nothing_is_left() -> None:
+    bad = ["I run 400 deployments.", "I run 900 servers."]
+    r = write_letter(
+        EN_PROFILE, EN_JD, FakeLlmClient(lambda _r: reply(bad)), "en", on_unresolved="trim"
+    )
+    assert r.source == "template" and any("template" in w for w in r.warnings)
+
+
 def test_company_and_role_must_be_named() -> None:
     assert check_constraints(GOOD, EN_JD) == []
     problems = check_constraints(["Some text about analytics."], EN_JD)
