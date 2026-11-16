@@ -6,13 +6,14 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import AliasChoices, Field, SecretStr, model_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from tailrd.errors import ConfigError
 from tailrd.llm.ollama import is_loopback
 from tailrd.profile.registry import ProfileRegistry
 
+AppEnv = Literal["dev", "prod"]
 Provider = Literal["gemini", "openai", "anthropic", "ollama", "fake"]
 
 DEFAULT_WRITE_MODELS: dict[str, str] = {
@@ -36,6 +37,17 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env", env_file_encoding="utf-8", extra="ignore", populate_by_name=True
     )
+
+    app_env: AppEnv = Field("prod", validation_alias="TAILRD_ENV")
+
+    @field_validator("app_env", mode="before")
+    @classmethod
+    def _normalize_app_env(cls, value: object) -> object:
+        if isinstance(value, str):
+            norm = value.strip().lower()
+            aliases = {"development": "dev", "production": "prod"}
+            return aliases.get(norm, norm)
+        return value
 
     llm_provider: Provider = Field("ollama", validation_alias="TAILRD_LLM_PROVIDER")
     llm_write_model: str = Field("", validation_alias="TAILRD_LLM_WRITE_MODEL")
@@ -79,6 +91,14 @@ class Settings(BaseSettings):
     max_cv_upload_bytes: int = 10 * 1024 * 1024
     max_photo_upload_bytes: int = 5 * 1024 * 1024
     max_signature_upload_bytes: int = 2 * 1024 * 1024
+
+    @property
+    def is_dev(self) -> bool:
+        return self.app_env == "dev"
+
+    @property
+    def is_prod(self) -> bool:
+        return self.app_env == "prod"
 
     @property
     def write_model(self) -> str:

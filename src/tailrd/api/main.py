@@ -25,9 +25,15 @@ from tailrd.api.routes_profiles import router as profiles_router
 from tailrd.api.routes_settings import router as settings_router
 from tailrd.api.routes_tracker import router as tracker_router
 from tailrd.config import Settings, get_settings
-from tailrd.errors import TailrdError
+from tailrd.errors import (
+    TailrdError,
+    error_context,
+    extract_error_detail,
+    format_error_detail_terminal,
+)
 from tailrd.jd.drafts import DraftStore
 from tailrd.llm.base import LlmClient
+from tailrd.logging_setup import get_logger
 from tailrd.paths import FONTS_DIR, WEB_STATIC_DIR, WEB_TEMPLATES_DIR
 from tailrd.profile.registry import ProfileRegistry
 from tailrd.profile.store import ProfileStore
@@ -81,6 +87,8 @@ def create_app(settings: Settings | None = None, llm: LlmClient | None = None) -
                 "token": request.app.state.token,
                 "provider": request.app.state.settings.llm_provider,
                 "is_local": request.app.state.settings.is_local_provider,
+                "is_dev": request.app.state.settings.is_dev,
+                "app_env": request.app.state.settings.app_env,
                 "current_path": request.url.path,
                 "ai_status": lambda: ai_status(request.app.state.settings),
                 "profile_info": lambda: _profile_info(request.app.state.settings),
@@ -124,8 +132,61 @@ def create_app(settings: Settings | None = None, llm: LlmClient | None = None) -
         return response
 
     @app.exception_handler(TailrdError)
-    async def handle_tailrd_error(_request: Request, exc: TailrdError) -> JSONResponse:
+    async def handle_tailrd_error(request: Request, exc: TailrdError) -> Response:
+        is_dev = request.app.state.settings.is_dev
+        if is_dev:
+            get_logger("api").warning(
+                "TailrdError: %s\n%s", exc.user_message, format_error_detail_terminal(exc)
+            )
+            detail = extract_error_detail(exc)
+            return JSONResponse(
+                {
+                    "error": exc.user_message,
+                    "error_type": detail.error_type,
+                    "detail": detail.detail,
+                    "root_cause": detail.root_cause,
+                    "traceback": detail.traceback,
+                },
+                status_code=400,
+            )
         return JSONResponse({"error": exc.user_message}, status_code=400)
+
+    @app.exception_handler(Exception)
+    async def handle_unexpected_error(request: Request, exc: Exception) -> Response:
+        is_dev = request.app.state.settings.is_dev
+        if is_dev:
+            get_logger("api").error(
+                "Unhandled error on %s %s\n%s",
+                request.method,
+                request.url.path,
+                format_error_detail_terminal(exc),
+            )
+        else:
+            get_logger("api").error(
+                "Unhandled error on %s %s: %s", request.method, request.url.path, type(exc).__name__
+            )
+        accept = request.headers.get("accept", "")
+        if "text/html" in accept:
+            msg = None if is_dev else "An unexpected internal error occurred."
+            return templates.TemplateResponse(
+                request,
+                "error.html",
+                error_context(is_dev, exc, "/", message=msg),
+                status_code=500,
+            )
+        if is_dev:
+            detail = extract_error_detail(exc)
+            return JSONResponse(
+                {
+                    "error": str(exc) or detail.error_type,
+                    "error_type": detail.error_type,
+                    "detail": detail.detail,
+                    "root_cause": detail.root_cause,
+                    "traceback": detail.traceback,
+                },
+                status_code=500,
+            )
+        return JSONResponse({"error": "An unexpected internal error occurred."}, status_code=500)
 
     @app.get("/health")
     async def health() -> dict[str, str]:

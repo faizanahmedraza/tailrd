@@ -11,7 +11,7 @@ from tailrd.cli_profile import profile_app
 from tailrd.cli_tracker import tracker_app
 from tailrd.config import get_settings
 from tailrd.doctor import run_checks
-from tailrd.errors import TailrdError
+from tailrd.errors import TailrdError, format_error_detail_terminal
 from tailrd.logging_setup import setup_logging
 
 app = typer.Typer(help="Tailrd: your application, fitted to every job.", no_args_is_help=True)
@@ -53,6 +53,8 @@ def serve(
         uvicorn.run(create_app(), host=host, port=port)
     except TailrdError as exc:
         typer.secho(exc.user_message, fg=typer.colors.RED, err=True)
+        if get_settings().is_dev:
+            typer.secho(format_error_detail_terminal(exc), fg=typer.colors.YELLOW, err=True)
         raise typer.Exit(1) from exc
 
 

@@ -911,3 +911,7 @@ code { overflow-wrap: anywhere; }
 .missing-list > li:has(input[name=have]:checked) { border-color: var(--primary); }
 .missing-fields { display: none; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0 12px; margin-top: 4px; }
 .missing-list > li:has(input[name=have]:checked) .missing-fields { display: grid; }
+
+.error-debug { margin: 16px 0; padding: 12px 16px; background: var(--surface-2); border: 1px solid var(--border); border-left: 4px solid var(--danger); border-radius: 8px; }
+.error-debug > summary { cursor: pointer; font-weight: 600; color: var(--danger); margin-bottom: 8px; }
+.error-trace { margin: 8px 0 0; padding: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; overflow-x: auto; font-size: 0.85rem; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }

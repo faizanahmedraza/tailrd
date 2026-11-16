@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import traceback
+from dataclasses import dataclass
+from typing import Any
+
 
 class TailrdError(Exception):
     def __init__(self, user_message: str, detail: str = "") -> None:
@@ -60,3 +64,75 @@ class RenderError(TailrdError):
 
 class OutputPathError(TailrdError):
     pass
+
+
+@dataclass(frozen=True)
+class ErrorDetail:
+    """Structured root-cause and traceback details for dev diagnostics."""
+
+    error_type: str
+    detail: str
+    root_cause: str
+    traceback: str
+
+
+def _root_exception(exc: BaseException) -> BaseException:
+    """Follow __cause__/__context__ links to the deepest underlying exception."""
+    seen: set[int] = {id(exc)}
+    cur = exc
+    while True:
+        nxt = cur.__cause__ or cur.__context__
+        if nxt is None or id(nxt) in seen:
+            return cur
+        seen.add(id(nxt))
+        cur = nxt
+
+
+def extract_error_detail(exc: BaseException) -> ErrorDetail:
+    """Build deep diagnostic details (type, detail, root cause, traceback) for an exception."""
+    root = _root_exception(exc)
+    root_cause = ""
+    if root is not exc:
+        root_msg = str(root).strip()
+        root_cause = f"{type(root).__name__}: {root_msg}" if root_msg else type(root).__name__
+    detail = exc.detail if isinstance(exc, TailrdError) else ""
+    tb = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__)).strip()
+    return ErrorDetail(
+        error_type=type(exc).__name__,
+        detail=detail,
+        root_cause=root_cause,
+        traceback=tb,
+    )
+
+
+def format_error_detail_terminal(exc: BaseException) -> str:
+    """Format deep error diagnostics for terminal stderr output in dev mode."""
+    info = extract_error_detail(exc)
+    lines = ["--- Root Error Details (dev) ---", f"Type: {info.error_type}"]
+    if info.detail:
+        lines.append(f"Detail: {info.detail}")
+    if info.root_cause:
+        lines.append(f"Root cause: {info.root_cause}")
+    if info.traceback:
+        lines.append("Traceback:")
+        lines.append(info.traceback)
+    return "\n".join(lines)
+
+
+def error_context(
+    is_dev: bool,
+    exc: BaseException,
+    back: str,
+    message: str | None = None,
+) -> dict[str, Any]:
+    """Build template context for error.html, including root error details only in dev."""
+    msg = (
+        message
+        if message is not None
+        else (exc.user_message if isinstance(exc, TailrdError) else str(exc) or "Unexpected error.")
+    )
+    return {
+        "message": msg,
+        "back": back,
+        "error_detail": extract_error_detail(exc) if is_dev else None,
+    }

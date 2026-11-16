@@ -30,10 +30,16 @@ from tailrd.api.profile_view import (
 )
 from tailrd.api.review_form import apply_review, review_sections
 from tailrd.config import Settings
-from tailrd.errors import ProfileValidationError, TailrdError
+from tailrd.errors import (
+    ProfileValidationError,
+    TailrdError,
+    error_context,
+    format_error_detail_terminal,
+)
 from tailrd.llm.base import LlmClient
 from tailrd.llm.factory import try_create_client
 from tailrd.llm.ollama import is_ollama_reachable
+from tailrd.logging_setup import get_logger
 from tailrd.models.profile import Profile
 from tailrd.profile.assets import PHOTO_NAME, SIGNATURE_NAME
 from tailrd.profile.diff import Change
@@ -88,7 +94,12 @@ def render_page(request: Request, name: str, ctx: dict[str, Any], status: int = 
 
 
 def error_page(request: Request, exc: TailrdError, back: str = "/profile") -> Response:
-    return render_page(request, "error.html", {"message": exc.user_message, "back": back}, 400)
+    is_dev = request.app.state.settings.is_dev
+    if is_dev:
+        get_logger("api").warning(
+            "Profile error: %s\n%s", exc.user_message, format_error_detail_terminal(exc)
+        )
+    return render_page(request, "error.html", error_context(is_dev, exc, back), 400)
 
 
 def set_flash(request: Request, text: str) -> None:

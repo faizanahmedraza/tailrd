@@ -87,5 +87,16 @@ def _check_llm(settings: Settings) -> Check:
     )
 
 
+def _check_env(settings: Settings) -> Check:
+    mode = "detailed root errors enabled" if settings.is_dev else "minimal errors"
+    return Check("Environment", True, f"{settings.app_env} ({mode})")
+
+
 def run_checks(settings: Settings) -> list[Check]:
-    return [_check_python(), _check_fonts(), _check_chromium(), _check_llm(settings)]
+    return [
+        _check_env(settings),
+        _check_python(),
+        _check_fonts(),
+        _check_chromium(),
+        _check_llm(settings),
+    ]

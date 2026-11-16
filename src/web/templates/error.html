@@ -5,6 +5,26 @@
   <h1 id="err-heading" style="margin-top:0">Something needs attention</h1>
   <p class="alert" role="alert" data-toast="error">{{ message }}</p>
   <p class="muted">Nothing was saved. Go back, fix it, and try again.</p>
+  {% if error_detail %}
+  <details class="error-debug" open>
+    <summary>Root Error Details (dev)</summary>
+    <dl class="kv">
+      <dt>Error type</dt>
+      <dd><code>{{ error_detail.error_type }}</code></dd>
+      {% if error_detail.detail %}
+      <dt>Detail</dt>
+      <dd>{{ error_detail.detail }}</dd>
+      {% endif %}
+      {% if error_detail.root_cause %}
+      <dt>Root cause</dt>
+      <dd><code>{{ error_detail.root_cause }}</code></dd>
+      {% endif %}
+    </dl>
+    {% if error_detail.traceback %}
+    <pre class="error-trace"><code>{{ error_detail.traceback }}</code></pre>
+    {% endif %}
+  </details>
+  {% endif %}
   <div class="actions">
     <a class="button primary" href="{{ back }}">Back</a>
     <a class="button" href="/profile">My profile</a>

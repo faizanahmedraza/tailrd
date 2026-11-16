@@ -9,7 +9,7 @@ from typing import ParamSpec, TypeVar
 import typer
 
 from tailrd.config import Settings, get_settings
-from tailrd.errors import TailrdError
+from tailrd.errors import TailrdError, format_error_detail_terminal
 from tailrd.llm.base import LlmClient
 from tailrd.llm.factory import try_create_client
 from tailrd.profile.diff import Change
@@ -27,6 +27,8 @@ def handle_errors(fn: Callable[P, R]) -> Callable[P, R]:
             return fn(*args, **kwargs)
         except TailrdError as exc:
             typer.secho(exc.user_message, fg=typer.colors.RED, err=True)
+            if get_settings().is_dev:
+                typer.secho(format_error_detail_terminal(exc), fg=typer.colors.YELLOW, err=True)
             raise typer.Exit(1) from exc
 
     return wrapper

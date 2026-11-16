@@ -11,7 +11,12 @@ from typing import Any, Literal
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from tailrd.errors import JdIncompleteError, TailrdError
+from tailrd.errors import (
+    JdIncompleteError,
+    TailrdError,
+    error_context,
+    format_error_detail_terminal,
+)
 from tailrd.gaps.detector import detect_gaps
 from tailrd.gaps.service import AnswerChoice, record_answers
 from tailrd.gaps.suggest import suggest_answers
@@ -128,7 +133,10 @@ def render_job_page(
 
 
 def job_error(request: Request, exc: TailrdError, back: str) -> Response:
-    return render_job_page(request, "error.html", {"message": exc.user_message, "back": back}, 400)
+    is_dev = request.app.state.settings.is_dev
+    if is_dev:
+        log.warning("Job error: %s\n%s", exc.user_message, format_error_detail_terminal(exc))
+    return render_job_page(request, "error.html", error_context(is_dev, exc, back), 400)
 
 
 def llm_for(request: Request) -> LlmClient | None:
