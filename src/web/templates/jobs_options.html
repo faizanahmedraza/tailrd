@@ -5,31 +5,35 @@
 {% block content %}
 {{ stepper(3, sid, reached) }}
 
-<h1>Options for {{ jd.role_title }} at {{ jd.company }}</h1>
+<div class="page-head">
+  <span class="kicker">Step 3 &middot; Options</span>
+  <h1>Options for {{ jd.role_title }} at {{ jd.company }}</h1>
+  <p class="lede">Choose language, layout and what goes on the page. Nothing is sent to an AI model until you press Create.</p>
+</div>
 {% if error %}<p class="alert" role="alert" data-toast="error"><strong>Problem.</strong> {{ error }}</p>{% endif %}
 
 <form method="post" action="/jobs/{{ sid }}/generate" data-busy="Writing and checking your documents. This can take a minute. Please keep this page open.">
   <div class="options-cols">
    <div class="opt-col">
-    <fieldset class="card" style="margin:0">
+    <fieldset class="card">
       <legend><strong>Language</strong></legend>
       <p class="hint">The job text looks {{ "German" if jd.language == "de" else "English" }}. Headings, dates, the letter and its closing all follow the language you choose. Both languages are never mixed in one document.</p>
       {% for value, label in [("auto", "Same as the job (" ~ ("German" if jd.language == "de" else "English") ~ ")"), ("de", "German"), ("en", "English"), ("both", "Both (two sets of files)")] %}
-      <label class="inline" style="font-weight:400;display:flex;margin:8px 0"><input type="radio" name="language" value="{{ value }}"{% if loop.first %} checked{% endif %}> {{ label }}</label>
+      <label class="inline choice"><input type="radio" name="language" value="{{ value }}"{% if loop.first %} checked{% endif %}> {{ label }}</label>
       {% endfor %}
     </fieldset>
 
-    <fieldset class="card" style="margin:0">
+    <fieldset class="card">
       <legend><strong>Photo and signature</strong></legend>
-      <p class="notice" style="margin-top:4px">A photo is optional and not usual everywhere: leave it out for online portals, international companies and when the job asks for none. {% if jd.no_photo_requested %}<strong>This job asks for no photo.</strong>{% endif %}</p>
-      <label class="inline" style="font-weight:400;display:flex;margin:8px 0"><input type="checkbox" name="photo" value="1"{% if options.include_photo %} checked{% endif %}{% if not has_photo %} disabled{% endif %}> <span>Include my photo on the CV{% if not has_photo %} (no photo stored: <a href="/profile/assets">add one</a>){% endif %}</span></label>
+      <p class="notice" style="margin-top:0">A photo is optional and not usual everywhere: leave it out for online portals, international companies and when the job asks for none. {% if jd.no_photo_requested %}<strong>This job asks for no photo.</strong>{% endif %}</p>
+      <label class="inline choice"><input type="checkbox" name="photo" value="1"{% if options.include_photo %} checked{% endif %}{% if not has_photo %} disabled{% endif %}> <span>Include my photo on the CV{% if not has_photo %} (no photo stored: <a href="/profile/assets">add one</a>){% endif %}</span></label>
       <input type="hidden" name="signatures_shown" value="1">
-      <label class="inline" style="font-weight:400;display:flex;margin:8px 0"><input type="checkbox" name="signature" value="1"{% if options.include_signature %} checked{% endif %}{% if not has_signature %} disabled{% endif %}> <span>Include my signature on the CV{% if not has_signature %} (no signature stored: <a href="/profile/assets">add one</a>){% endif %}</span></label>
-      <label class="inline" style="font-weight:400;display:flex;margin:8px 0"><input type="checkbox" name="letter_signature" value="1"{% if options.letter_signature %} checked{% endif %}{% if not has_signature %} disabled{% endif %}> <span>Include my signature on the cover letter</span></label>
+      <label class="inline choice"><input type="checkbox" name="signature" value="1"{% if options.include_signature %} checked{% endif %}{% if not has_signature %} disabled{% endif %}> <span>Include my signature on the CV{% if not has_signature %} (no signature stored: <a href="/profile/assets">add one</a>){% endif %}</span></label>
+      <label class="inline choice"><input type="checkbox" name="letter_signature" value="1"{% if options.letter_signature %} checked{% endif %}{% if not has_signature %} disabled{% endif %}> <span>Include my signature on the cover letter</span></label>
       <p class="hint">Both work in every layout except ATS-Safe, which never contains images. They stay on this computer and are never sent to an AI model.</p>
     </fieldset>
 
-    <fieldset class="card" style="margin:0">
+    <fieldset class="card">
       <legend><strong>Place and date line</strong></legend>
       <label for="place" style="margin-top:4px">Place</label>
       <input id="place" name="place" type="text" value="{{ options.place }}">
@@ -40,7 +44,7 @@
    </div>
 
    <div class="opt-col">
-    <fieldset class="card" style="margin:0">
+    <fieldset class="card">
       <legend><strong>CV layout &amp; typography</strong></legend>
       <p class="hint" style="margin-top:0">Pick the look of your CV. Each picture is a sample filled with made-up data. Use ATS-Safe for strict online portals or when the job says no photo.</p>
       {{ layout_picker(layouts, options.layout, jd.language, title="CV layout") }}
@@ -81,7 +85,7 @@
     <legend><strong>Personal details</strong></legend>
     <p class="hint">These are optional and left out by default. Some employers do not want them, and they are never sent to an AI model. Tick only what you want on this CV. They appear only in layouts that have a "Persönliche Daten" section.</p>
     {% for key, label in personal %}
-    <label class="inline" style="font-weight:400;display:flex;margin:6px 0"><input type="checkbox" name="personal" value="{{ key }}"> {{ label }}</label>
+    <label class="inline choice"><input type="checkbox" name="personal" value="{{ key }}"> {{ label }}</label>
     {% endfor %}
   </fieldset>
   {% endif %}
@@ -89,15 +93,15 @@
   <fieldset class="card">
     <legend><strong>More</strong></legend>
     <p style="margin:0 0 4px"><strong>CV content</strong></p>
-    <label class="inline" style="font-weight:400;display:flex;margin:4px 0"><input type="radio" name="cv_mode" value="tailored"{% if options.cv_mode == "tailored" %} checked{% endif %}> <span>Tailored to this job (fresh summary, reworded relevant bullets with an AI model)</span></label>
-    <label class="inline" style="font-weight:400;display:flex;margin:4px 0"><input type="radio" name="cv_mode" value="strict"{% if options.cv_mode == "strict" %} checked{% endif %}> <span>Strict copy of my profile (no AI for the CV)</span></label>
-    <label class="inline" style="font-weight:400;display:flex;margin:6px 0"><input type="checkbox" name="one_page" value="1"> <span>Keep the CV on one page. Tailrd shrinks the type and, if needed, leaves out the least relevant items. If it still does not fit, you get an error and can shorten your profile. Left unticked, the CV can run to as many pages as it needs.</span></label>
+    <label class="inline choice"><input type="radio" name="cv_mode" value="tailored"{% if options.cv_mode == "tailored" %} checked{% endif %}> <span>Tailored to this job (fresh summary, reworded relevant bullets with an AI model)</span></label>
+    <label class="inline choice"><input type="radio" name="cv_mode" value="strict"{% if options.cv_mode == "strict" %} checked{% endif %}> <span>Strict copy of my profile (no AI for the CV)</span></label>
+    <label class="inline choice"><input type="checkbox" name="one_page" value="1"> <span>Keep the CV on one page. Tailrd shrinks the type and, if needed, leaves out the least relevant items. If it still does not fit, you get an error and can shorten your profile. Left unticked, the CV can run to as many pages as it needs.</span></label>
     <p class="hint" style="margin-top:0">The cover letter always tries to fit on one page and uses a second page only when it cannot.</p>
-    <label class="inline" style="font-weight:400;display:flex;margin:6px 0"><input type="checkbox" name="interests" value="1"> Include my interests</label>
+    <label class="inline choice"><input type="checkbox" name="interests" value="1"> Include my interests</label>
     <input type="hidden" name="certifications_shown" value="1">
-    <label class="inline" style="font-weight:400;display:flex;margin:6px 0"><input type="checkbox" name="certifications" value="1"{% if options.include_certifications %} checked{% endif %}> Include my certifications</label>
+    <label class="inline choice"><input type="checkbox" name="certifications" value="1"{% if options.include_certifications %} checked{% endif %}> Include my certifications</label>
     <p class="hint" style="margin-top:0">A tailored CV shows at most the three projects that fit this job best.</p>
-    <label class="inline" style="font-weight:400;display:flex;margin:6px 0"><input type="checkbox" name="docx" value="1" checked> Also create editable Word files (.docx, without photo or signature)</label>
+    <label class="inline choice"><input type="checkbox" name="docx" value="1" checked> Also create editable Word files (.docx, without photo or signature)</label>
     <div class="two-col" style="margin-top:8px">
       <div>
         <label for="attachments">Attachments (shown as "Anlagen" or "Enclosures", separated by commas)</label>
@@ -110,24 +114,33 @@
     </div>
   </fieldset>
 
-  <fieldset class="card">
+  <fieldset class="card payload">
     <legend><strong>What is sent to the AI model</strong></legend>
     {% if ai_ready %}
-    <p class="notice">Provider: <strong>{{ provider }}</strong> ({% if is_local %}runs on this computer{% else %}remote: the text below is sent over the internet{% endif %}). Never sent: your photo, signature, name, contact details, birth data, nationality and marital status.</p>
-    <label class="inline" style="font-weight:400;display:flex;margin:8px 0"><input type="checkbox" name="use_ai" value="1" checked> Use the AI model to write the documents</label>
+    <p class="payload-head">
+      <span class="badge {% if is_local %}badge-success{% else %}badge-primary{% endif %}">{{ provider }} &middot; {% if is_local %}local{% else %}remote{% endif %}</span>
+      <span class="muted">{% if is_local %}Runs on this computer.{% else %}The text below is sent over the internet.{% endif %}</span>
+    </p>
+    <p class="hint" style="margin-top:0">Never sent: your photo, signature, name, contact details, birth data, nationality and marital status.</p>
+    {% set ai = ai_status() %}
+    {% if not ai.ready %}
+    <p class="notice"><strong>{{ ai.headline }}</strong> {{ ai.detail }} Until then, leave this unticked: the CV uses your own wording and the letter is a short template to edit.</p>
+    {% endif %}
+    <label class="inline choice"><input type="checkbox" name="use_ai" value="1"{% if ai.ready %} checked{% endif %}> Use the AI model to write the documents</label>
     <details>
       <summary>Show exactly what is sent</summary>
-      <div class="actions" style="margin:8px 0">
+      <div class="actions" style="margin:var(--s2) 0">
         <button type="button" class="sm" data-copy-target="payload-pre">Copy payload text</button>
       </div>
-      <pre id="payload-pre" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow-y:auto" tabindex="0">{{ preview }}</pre>
+      <pre id="payload-pre" tabindex="0">{{ preview }}</pre>
     </details>
     {% else %}
-    <p class="notice">No AI model is set up, so the documents are built from your own wording. Add a key in <code>.env</code> and restart to use one.</p>
+    {% set ai = ai_status() %}
+    <p class="notice"><strong>{{ ai.headline }}</strong> Your documents are still made: the CV from your own wording, the cover letter from a short template you should edit before sending. Nothing is sent anywhere. {{ ai.detail }} <a href="/settings">Open Settings</a></p>
     {% endif %}
   </fieldset>
 
-  <div class="actions">
+  <div class="actions sticky-actions">
     <button type="submit" class="primary">Create CV and cover letter</button>
     <a class="button" href="/jobs/{{ sid }}">Back to job review</a>
   </div>

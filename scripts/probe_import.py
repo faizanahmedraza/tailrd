@@ -3,6 +3,7 @@
 import re
 import sys
 import time
+from pathlib import Path
 
 import httpx
 
@@ -12,7 +13,7 @@ client = httpx.Client(
 )
 page = client.get("/profile")
 token = re.search(r'tailrd-token" content="([^"]+)', page.text).group(1)  # type: ignore[union-attr]
-cv = open("tests/fixtures/cv_en.txt", "rb").read()
+cv = Path("tests/fixtures/cv_en.txt").read_bytes()
 about = {"about_me": "I am Sam Doe, python developer at Acme 2020-2024, BSc Maths Leeds 2019."}
 cases = [
     ("file no AI", {"file": ("cv.txt", cv)}, {}),

@@ -5,98 +5,137 @@
 {% from "_card_rows.html" import card_rows %}
 {% from "_profiles_card.html" import profiles_card %}
 {% block title %}Profile - Tailrd{% endblock %}
+{% macro card_tools(card) %}
+<div class="card-tools">
+  {% if card.edit_path %}
+  <a class="icon-btn" href="/profile/edit-card?path={{ card.edit_path | urlencode }}" title="Edit {{ card.title }}" aria-label="Edit {{ card.title }}"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M13.5 3.5l3 3L7 16H4v-3z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 5l3 3" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></a>
+  {% endif %}
+  {% if card.delete_path %}
+  <form method="post" action="/profile/delete" class="inline" data-confirm="Delete {{ card.title }}?">
+    <input type="hidden" name="path" value="{{ card.delete_path }}">
+    <button type="submit" class="icon-btn danger" title="Delete {{ card.title }}" aria-label="Delete {{ card.title }}" data-confirm-label="Delete"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10M9 9v4M11 9v4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+  </form>
+  {% endif %}
+</div>
+{% endmacro %}
 {% block content %}
-<div class="card-head">
-  <h1 style="margin:0">Profile</h1>
+<div class="card-head page-head" style="max-width:none">
+  <div>
+    <span class="kicker">Stored on this computer</span>
+    <h1>Profile</h1>
+  </div>
   {% if profile %}
-  <div class="actions" style="margin:0">
+  <div class="actions">
     <a class="button sm" href="/profile/assets">Photo and signature</a>
     <a class="button sm primary" href="/jobs/new">Apply for a job</a>
   </div>
   {% endif %}
 </div>
 {% if flash %}<p class="notice" role="status" data-toast="info">{{ flash }}</p>{% endif %}
-{{ profiles_card(profile_info()) }}
 
 {% if not profile %}
-<section aria-labelledby="empty-title" class="card">
-  <h2 id="empty-title" style="margin-top:0">No profile yet</h2>
-  <p>Upload your CV, paste its text, or tell us about yourself. Tailrd reads it once and reuses it for every job. Your profile is stored on this computer.</p>
+{{ profiles_card(profile_info()) }}
+<section aria-labelledby="empty-title" class="card" data-tour="profile-main">
+  <h2 id="empty-title">No profile yet</h2>
+  <p>Upload your CV, paste its text, or describe yourself. Tailrd reads it once and reuses it for every job. You review everything before it is saved.</p>
   {{ import_form(provider, is_local) }}
 </section>
 {{ media_card(has_photo, has_signature) }}
 {{ json_card(false) }}
 {% else %}
-<section class="card" aria-labelledby="saved-overview-title">
+<section class="card" aria-labelledby="saved-overview-title" data-tour="profile-main">
   <div class="card-head">
-    <h2 id="saved-overview-title" style="margin:0">Saved profile overview</h2>
+    <h2 id="saved-overview-title">{{ profile.contact.full_name or "Unnamed profile" }}</h2>
     <span class="badge badge-success">Saved locally</span>
   </div>
-  <p style="margin-bottom:8px">
-    <strong>{{ profile.contact.full_name or "Unnamed profile" }}</strong>
-    {% if profile.contact.email %} &middot; {{ profile.contact.email }}{% endif %}
-    {% if profile.contact.phone %} &middot; {{ profile.contact.phone }}{% endif %}
-    {% if profile.contact.address.city %} &middot; {{ profile.contact.address.city }}{% endif %}
+  <p class="muted" style="margin-bottom:var(--s2)">
+    {% set bits = [profile.contact.email, profile.contact.phone, profile.contact.address.city] | select | list %}
+    {{ bits | join(" · ") }}
   </p>
-  <p class="hint" style="margin-bottom:0">
-    {{ profile.experience | length }} experience role(s), {{ profile.education | length }} education entry(s), {{ profile.skills | length }} skill(s), {{ profile.languages | length }} language(s).
+  <p class="hint" style="margin:0">
+    {{ profile.experience | length }} role{{ "" if profile.experience | length == 1 else "s" }} &middot;
+    {{ profile.education | length }} education {{ "entry" if profile.education | length == 1 else "entries" }} &middot;
+    {{ profile.skills | length }} skill{{ "" if profile.skills | length == 1 else "s" }} &middot;
+    {{ profile.languages | length }} language{{ "" if profile.languages | length == 1 else "s" }}.
     {% if profile_path is defined %}Stored in <code>{{ profile_path }}</code>.{% endif %}
-    Scroll down to view, edit, add, or delete any card. Use the pencil to edit a whole card and the bin to remove it.
   </p>
+
 </section>
 
-{{ media_card(has_photo, has_signature) }}
-{{ json_card(true) }}
-
-<details class="card">
-  <summary>Import a new CV, paste text, or update from description</summary>
-  <p class="muted" style="margin-top:8px">You will see what changes and can edit everything before anything is overwritten.</p>
-  {{ import_form(provider, is_local, "Update my profile") }}
-</details>
-
-<div class="card" style="padding:14px 18px">
-  <label for="profile-filter" style="margin-top:0">Quick search &amp; jump to section</label>
-  <input id="profile-filter" type="text" placeholder="Filter your saved profile fields, skills, or companies..." autocomplete="off">
-  <ul class="pill-nav" aria-label="Profile sections" style="margin-bottom:0">
-    {% for section in sections %}
-    <li><a href="#s-{{ section.key }}">{{ section.title.split(" (")[0] }}</a></li>
-    {% endfor %}
-  </ul>
+<div class="profile-jump">
+  <label for="profile-filter" class="sr-only">Find in your profile</label>
+  <input id="profile-filter" type="search" placeholder="Find a skill, company or school" autocomplete="off">
+  <nav aria-label="Profile sections">
+    <ul class="pill-nav">
+      {% for section in sections %}
+      <li><a href="#s-{{ section.key }}">{{ section.title.split(" (")[0] }}</a></li>
+      {% endfor %}
+    </ul>
+  </nav>
 </div>
 
 {% for section in sections %}
 <section aria-labelledby="s-{{ section.key }}" data-profile-section="{{ section.key }}">
-  <div class="card-head" style="margin-top:28px;margin-bottom:8px">
-    <h2 id="s-{{ section.key }}" style="margin:0">{{ section.title }}</h2>
+  <div class="card-head">
+    <h2 id="s-{{ section.key }}">{{ section.title }}</h2>
     {% if section.add_path %}<a class="button sm" href="/profile/add/{{ section.add_path }}">Add to {{ section.title | lower }}</a>{% endif %}
   </div>
+  {% if section.item_label and section.cards %}
+  {% set first = section.cards[0] %}
+  {% set cols = first.rows | rejectattr("value", "equalto", first.title) | map(attribute="label") | list %}
+  <table class="compact-table">
+    <thead>
+      <tr>
+        <th scope="col">{{ section.item_label }}</th>
+        {% for c in cols %}<th scope="col">{{ c }}</th>{% endfor %}
+        <th scope="col" class="col-action"><span class="sr-only">Actions</span></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for card in section.cards %}
+      <tr data-filter-item>
+        <th scope="row">{{ card.title }}</th>
+        {% for c in cols %}
+        {% set row = card.rows | selectattr("label", "equalto", c) | first %}
+        {% set value = row.value if row else "-" %}
+        <td data-label="{{ c }}"{% if value in ("", "-") %} class="is-empty"{% endif %}>{{ value }}</td>
+        {% endfor %}
+        <td class="col-action">{{ card_tools(card) }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
   {% for card in section.cards %}
-  <div class="card">
+  <div class="card" data-filter-item>
     <div class="card-head">
       <h3>{{ card.title }}</h3>
-      <div class="card-tools">
-        {% if card.edit_path %}
-        <a class="icon-btn" href="/profile/edit-card?path={{ card.edit_path | urlencode }}" title="Edit {{ card.title }}" aria-label="Edit {{ card.title }}"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M13.5 3.5l3 3L7 16H4v-3z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 5l3 3" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></a>
-        {% endif %}
-        {% if card.delete_path %}
-        <form method="post" action="/profile/delete" class="inline" data-confirm="Delete {{ card.title }}?">
-          <input type="hidden" name="path" value="{{ card.delete_path }}">
-          <button type="submit" class="icon-btn danger" title="Delete {{ card.title }}" aria-label="Delete {{ card.title }}"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10M9 9v4M11 9v4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-        </form>
-        {% endif %}
-      </div>
+      {{ card_tools(card) }}
     </div>
     {{ card_rows(card) }}
   </div>
   {% else %}
-  <p class="muted">Nothing here yet.</p>
+  <p class="muted">Nothing here yet.{% if section.add_path %} <a href="/profile/add/{{ section.add_path }}">Add the first entry</a>.{% endif %}</p>
   {% endfor %}
+  {% endif %}
 </section>
 {% endfor %}
 
+<h2 class="kicker" style="margin:var(--s8) 0 var(--s3)">Tools</h2>
+{{ profiles_card(profile_info()) }}
+{{ media_card(has_photo, has_signature) }}
+
+<details class="card">
+  <summary>Import a new CV, paste text, or update from a description</summary>
+  <p class="muted">You see what changes and can edit everything before anything is overwritten.</p>
+  {{ import_form(provider, is_local, "Update my profile") }}
+</details>
+
+{{ json_card(true) }}
+
 {% if can_wipe %}
-<section class="card danger-zone" aria-labelledby="danger-title" style="margin-top:36px">
-  <h2 id="danger-title" style="margin-top:0">Danger zone</h2>
+<section class="card danger-zone" aria-labelledby="danger-title">
+  <h2 id="danger-title">Danger zone</h2>
   <p>Wiping deletes your profile, saved answers, the uploaded CV, photo and signature from this computer. It cannot be undone.</p>
   <form method="post" action="/profile/wipe">
     <label for="wipe-confirm">Type DELETE to confirm</label>

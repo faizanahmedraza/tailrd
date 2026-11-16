@@ -81,7 +81,7 @@ _DOC_FONTS: dict[str, list[tuple[int, str, str]]] = {
 }
 _LICENCES = {
     "Source Sans 3": "OFL-SourceSans3.txt",
-    "Inter": "OFL-Inter.txt",
+    "IBM Plex": "OFL-IBMPlex.txt",  # app UI only, served from fonts/ui
     "Liberation Serif": "OFL-SourceSans3.txt",
     "DejaVu Serif": "OFL-SourceSans3.txt",
     "Liberation Sans": "OFL-SourceSans3.txt",

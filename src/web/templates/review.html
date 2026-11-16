@@ -2,11 +2,14 @@
 {% from "_card_fields.html" import card_fields %}
 {% block title %}Review import - Tailrd{% endblock %}
 {% block content %}
-<div class="card-head">
-  <h1 style="margin:0">Review before saving</h1>
+<div class="card-head page-head" style="max-width:none">
+  <div>
+    <span class="kicker">Nothing is saved yet</span>
+    <h1>Review before saving</h1>
+  </div>
   <a class="button sm" href="/profile">Back to profile</a>
 </div>
-<p>
+<p class="lede">
   {% if pending.source == "json" %}Loaded from your JSON file.{% else %}Read with {% if pending.source == "llm" %}the AI model{% else %}built-in rules{% endif %}.{% endif %}
   Nothing is saved until you confirm. Every field of every entry is shown below, section by section. Change any value, tick Remove on an entry you do not want, or add entries, then save.
 </p>
@@ -44,8 +47,8 @@
   {% if existing %}
   <fieldset class="card">
     <legend><strong>Where should this go?</strong></legend>
-    <label class="inline" style="font-weight:400;display:flex;margin:6px 0"><input type="radio" name="target" value="update" checked> <span>Update my current profile "{{ active_name }}" (replaces it with what is below)</span></label>
-    <label class="inline" style="font-weight:400;display:flex;margin:6px 0"><input type="radio" name="target" value="new"> <span>Save as a new profile and switch to it. "{{ active_name }}" stays as it is.</span></label>
+    <label class="inline choice"><input type="radio" name="target" value="update" checked> <span>Update my current profile "{{ active_name }}" (replaces it with what is below)</span></label>
+    <label class="inline choice"><input type="radio" name="target" value="new"> <span>Save as a new profile and switch to it. "{{ active_name }}" stays as it is.</span></label>
     <label for="new-profile-name">Name of the new profile (only used for a new profile)</label>
     <input id="new-profile-name" name="new_name" type="text" maxlength="60" placeholder="e.g. Data roles">
   </fieldset>
@@ -53,14 +56,14 @@
 
   {% for s in sections %}
   <details class="card" open data-entry-scope data-prefix="{{ s.key }}.n" data-next-index="0">
-    <summary><strong>{{ s.title }}</strong> ({{ s.entries | length }})</summary>
-    <div data-entries style="margin-top:10px">
+    <summary><strong>{{ s.title }}</strong> <span class="muted" style="font-weight:400">({{ s.entries | length }})</span></summary>
+    <div data-entries>
       {% for e in s.entries %}
-      <div class="card" style="background:var(--surface-2)">
-        <div class="card-head" style="margin-bottom:6px">
+      <div class="card entry">
+        <div class="card-head" style="margin-bottom:var(--s1)">
           <strong>{{ e.title }}</strong>
           {% if s.many %}
-          <label class="inline" style="font-weight:400;font-size:0.88rem">
+          <label class="inline" style="font-size:var(--fs-sm)">
             <input type="checkbox" name="{{ e.prefix }}delete" value="1"> Remove this entry
           </label>
           {% endif %}
@@ -75,8 +78,8 @@
     <div data-new-entries></div>
     <div class="actions"><button type="button" class="sm" data-add-entry>Add {{ s.title | lower }} entry</button></div>
     <template data-entry-template>
-      <div class="card" style="background:var(--surface-2)" data-entry>
-        <div class="card-head" style="margin-bottom:6px">
+      <div class="card entry entry-new" data-entry>
+        <div class="card-head" style="margin-bottom:var(--s1)">
           <strong>New entry <span data-entry-no></span></strong>
           <button type="button" class="sm" data-remove-entry>Remove</button>
         </div>
@@ -87,7 +90,7 @@
   </details>
   {% endfor %}
 
-  <div class="actions">
+  <div class="actions sticky-actions">
     <button type="submit" name="action" value="confirm" class="primary">{% if existing %}Save{% else %}Save profile{% endif %}</button>
     <button type="submit" name="action" value="cancel">Cancel</button>
   </div>

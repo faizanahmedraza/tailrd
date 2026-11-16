@@ -4,6 +4,7 @@ import socket
 import threading
 import time
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 import uvicorn
@@ -14,8 +15,11 @@ from playwright.sync_api import sync_playwright  # noqa: E402
 from tailrd.api.main import create_app  # noqa: E402
 from tailrd.config import Settings  # noqa: E402
 from tailrd.models.application import Application  # noqa: E402
+from tailrd.models.profile import Profile  # noqa: E402
+from tailrd.profile.store import ProfileStore  # noqa: E402
 from tailrd.tracker.repo import TrackerRepo  # noqa: E402
 
+ROOT = Path(__file__).parent.parent.parent
 PAGES = [
     "/",
     "/jobs/new",
@@ -28,9 +32,7 @@ PAGES = [
 ]
 
 
-@pytest.fixture(scope="module")
-def base_url(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
-    tmp = tmp_path_factory.mktemp("a11y")
+def _serve(tmp: Path, *, with_profile: bool) -> Iterator[str]:
     settings = Settings(  # type: ignore[call-arg]
         _env_file=None,
         TAILRD_LLM_PROVIDER="fake",
@@ -40,6 +42,9 @@ def base_url(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
     repo = TrackerRepo(tmp / "data" / "tailrd.db")
     for name in ("Acme", "Beta"):
         repo.add(Application(company=name, role="Dev", job_id=name[:2], jd_hash=name))
+    if with_profile:
+        sample = (ROOT / "samples" / "profile.sample.json").read_text(encoding="utf-8")
+        ProfileStore(settings.profile_dir).save(Profile.model_validate_json(sample))
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
@@ -55,6 +60,17 @@ def base_url(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
     yield f"http://127.0.0.1:{port}"
     server.should_exit = True
     thread.join(timeout=5)
+
+
+@pytest.fixture(scope="module")
+def base_url(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
+    yield from _serve(tmp_path_factory.mktemp("a11y"), with_profile=False)
+
+
+@pytest.fixture(scope="module")
+def profile_url(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
+    """The same app with a filled-in profile, so the full profile page is checked too."""
+    yield from _serve(tmp_path_factory.mktemp("a11y-profile"), with_profile=True)
 
 
 @pytest.mark.parametrize("theme", ["light", "dark"])
@@ -176,4 +192,70 @@ def test_layout_pickers_are_collapsed_and_show_samples_when_opened(base_url: str
 
         pickers.nth(1).locator("summary").click()
         assert pickers.nth(1).locator(".layout-card").count() == 4
+        browser.close()
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_filled_profile_has_no_axe_findings_and_fits_a_phone(profile_url: str, theme: str) -> None:
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        context = browser.new_context(color_scheme=theme)
+        context.add_init_script(f"localStorage.setItem('tailrd-theme', '{theme}')")
+        page = context.new_page()
+        problems: list[str] = []
+        for path in ("/", "/profile"):
+            page.goto(profile_url + path)
+            for v in axe_module.Axe().run(page).response["violations"]:
+                if v["impact"] in ("serious", "critical"):
+                    problems.append(f"{theme} {path}: {v['id']} ({v['impact']}) {v['help']}")
+        page.set_viewport_size({"width": 320, "height": 800})
+        page.goto(profile_url + "/profile")
+        sizes = page.evaluate("[document.documentElement.scrollWidth, window.innerWidth]")
+        assert sizes[0] <= sizes[1], f"profile is {sizes[0]}px wide at 320px"
+        assert (
+            page.locator("[data-profile-section='skills'] table.compact-table tbody tr").count() > 0
+        )
+        browser.close()
+    assert not problems, "\n".join(problems)
+
+
+def test_tour_walks_across_pages_and_ends_with_escape(base_url: str) -> None:
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        page = browser.new_page(viewport={"width": 1280, "height": 900})
+        page.goto(base_url + "/")
+        page.locator("[data-tour-start]").first.click()
+        card = page.locator(".tour-card")
+        card.wait_for()
+        assert "Step 1 of 10" in (card.text_content() or "")
+        assert card.get_attribute("role") == "dialog"
+        for _ in range(5):
+            page.locator("[data-tour-next]").click()
+        page.wait_for_url("**/profile")
+        page.locator(".tour-card").wait_for()
+        assert page.locator(".tour-card h2").inner_text() == "Your profile"
+        assert page.locator(".tour-spot").is_visible()  # the profile part is highlighted
+        assert page.evaluate("document.activeElement.hasAttribute('data-tour-next')")
+        page.keyboard.press("Escape")
+        assert page.locator(".tour-card").count() == 0
+        page.reload()
+        assert page.locator(".tour-card").count() == 0  # an ended tour does not come back
+        browser.close()
+
+
+def test_confirmation_is_the_app_dialog_and_cancel_keeps_the_entry(base_url: str) -> None:
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        page = browser.new_page()
+        page.on("dialog", lambda d: d.dismiss())  # a browser popup would be dismissed, not shown
+        page.goto(base_url + "/tracker")
+        rows = page.locator("tr.app-row").count()
+        page.locator("form[action$='/delete'] button").first.click()
+        dialog = page.locator("dialog.confirm-dialog[open]")
+        dialog.wait_for()
+        assert "Delete the application at" in dialog.inner_text()
+        assert page.evaluate("document.activeElement.textContent") == "Cancel"  # safe default
+        dialog.get_by_role("button", name="Cancel").click()
+        page.locator("dialog.confirm-dialog").wait_for(state="detached")
+        assert page.locator("tr.app-row").count() == rows
         browser.close()

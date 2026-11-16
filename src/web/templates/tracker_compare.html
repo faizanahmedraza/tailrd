@@ -1,17 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Compare CVs - Tailrd{% endblock %}
-{% block head %}
-<style>
-  .diff { font-family: ui-monospace, Consolas, monospace; font-size: 0.875rem; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; padding: 0; list-style: none; }
-  .diff li { padding: 4px 10px; border-left: 4px solid transparent; border-top: 1px solid var(--border); }
-  .diff li:first-child { border-top: none; }
-  .diff .added { background: var(--surface-2); border-left-color: var(--success); }
-  .diff .removed { background: var(--surface-2); border-left-color: var(--danger); text-decoration: line-through; }
-</style>
-{% endblock %}
 {% block content %}
-<div class="card-head">
-  <h1 style="margin:0">Compare CVs</h1>
+<div class="card-head page-head" style="max-width:none">
+  <h1>Compare CVs</h1>
   <a class="button sm" href="/tracker">Back to applications</a>
 </div>
 <p>Removed from <strong>#{{ first.id }} ({{ first.company }}, {{ first.role }})</strong> and added in <strong>#{{ second.id }} ({{ second.company }}, {{ second.role }})</strong>.</p>

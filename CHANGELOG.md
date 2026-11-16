@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+- New look for the whole app (Swiss Editorial): one warm-paper background, one teal accent, ruled sections instead of boxed cards, IBM Plex Sans, Serif and Mono (bundled, so it still works offline) in place of Inter, numbered wizard steps, a large serif ATS score with thin bars, and light and dark themes that both pass the contrast checks.
+- Generating documents shows the real steps as they happen (writing, rendering, saving) and the time so far, instead of a list that advanced on a timer.
+- When the AI model cannot be used (Ollama not installed, not running, model not downloaded, or no API key), Home, New job, the CV import and Options say which it is and how to fix it, and leave the AI choice unticked. Tailrd no longer tries a missing Ollama model and then falls back.
+- Home: the job form comes first, with Profile, AI model and Applications status beside it. Empty states for no applications, no profile and no questions say what to do next.
+- Phones: tables become stacked rows with the column name before each value, buttons and inputs are at least 44 px high on touch screens, and no page scrolls sideways at 320 px.
+- Report: file names carry a PDF or DOCX tag; next steps and interview preparation sit side by side. Error pages offer "Back and try again" and "Switch AI model".
+- Guided tour for new users: "Take the tour" (on Home, the Demo page and in the footer) walks through Home, Profile, New job, Applications, Settings and the demo in ten short steps. Esc ends it.
+- First visit: Home shows three steps (profile, job, documents) with "Set up profile" as the one main button, and explains a missing AI model in one place.
+- Profile: skills, languages, links, certifications and interests are compact lists, one row per entry, and the search and section links stay at the top while you scroll.
+- Long forms keep their main button (Create, Save answers, Save) in view at the bottom of the screen.
+- Uploads (CV, profile JSON, photo, signature) are drop zones: drag a file onto them or click to choose; the chosen file name is shown.
+- Delete and discard ask in the app's own confirmation box instead of the browser popup.
+- Phones: the menu is one line that scrolls sideways and opens with the current page in view.
+
 ## 0.13.0 (2026-11-13)
 
 - Application folders: under the company folder each application has one folder named `<Role>_<JobId>` (just `<Role>` when the posting has no job id), without company name or timestamp. Every run of the same role (generate, adjust options, add keywords) rewrites that folder and removes files the new run no longer makes. File names inside are `CV_<Company>_<Role>[_<JobId>].pdf` and `CoverLetter_...`. Older timestamped folders are left as they are.

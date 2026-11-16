@@ -255,6 +255,17 @@ def test_generate_shows_report_and_serves_pdfs(client: TestClient, tmp_path: Pat
     )
 
 
+def test_progress_lists_the_real_steps_of_a_run(client: TestClient) -> None:
+    sid = start(client)
+    assert client.get(f"/jobs/{sid}/progress").json() == {"steps": []}
+    r = client.post(f"/jobs/{sid}/generate", data={"language": "de", "date": "2026-11-07"})
+    assert r.status_code == 200
+    steps = client.get(f"/jobs/{sid}/progress").json()["steps"]
+    assert steps[0] == "Writing CV" and "Rendering cover letter" in steps
+    assert steps[-1] == "Saving files"
+    assert client.get("/jobs/no-such-job/progress").json() == {"steps": []}
+
+
 def test_missing_skills_are_added_together_and_the_same_run_folder_is_rewritten(
     client: TestClient, tmp_path: Path
 ) -> None:

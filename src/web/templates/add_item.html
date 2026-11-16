@@ -2,8 +2,8 @@
 {% from "_card_fields.html" import card_fields %}
 {% block title %}{{ title }} - Tailrd{% endblock %}
 {% block content %}
-<div class="card-head">
-  <h1 style="margin:0">{{ title }}</h1>
+<div class="card-head page-head" style="max-width:none">
+  <h1>{{ title }}</h1>
   <a class="button sm" href="/profile">Back to profile</a>
 </div>
 {% if flash %}<p class="notice" role="status" data-toast="info">{{ flash }}</p>{% endif %}
@@ -14,7 +14,7 @@
       {% for e in entries %}
       <div class="card entry" data-entry>
         <div class="card-head">
-          <h2 style="margin:0;font-size:1rem">Entry <span data-entry-no>{{ loop.index }}</span></h2>
+          <h2 style="margin:0;font-size:var(--fs-md)">Entry <span data-entry-no>{{ loop.index }}</span></h2>
           {% if not loop.first %}<button type="button" class="sm" data-remove-entry>Remove</button>{% endif %}
         </div>
         {{ card_fields(fields, e.vals, e.prefix, strict=loop.first) }}
@@ -24,7 +24,7 @@
     <div class="actions">
       <button type="button" data-add-entry>Add another entry</button>
     </div>
-    <div class="actions">
+    <div class="actions sticky-actions">
       <button type="submit" class="primary">Save</button>
       <a class="button" href="/profile">Cancel</a>
     </div>
@@ -32,7 +32,7 @@
   <template data-entry-template>
     <div class="card entry" data-entry>
       <div class="card-head">
-        <h2 style="margin:0;font-size:1rem">Entry <span data-entry-no></span></h2>
+        <h2 style="margin:0;font-size:var(--fs-md)">Entry <span data-entry-no></span></h2>
         <button type="button" class="sm" data-remove-entry>Remove</button>
       </div>
       {{ card_fields(fields, {}, "__P__", strict=false) }}

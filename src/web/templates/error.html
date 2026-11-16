@@ -1,14 +1,16 @@
 {% extends "base.html" %}
 {% block title %}Problem - Tailrd{% endblock %}
 {% block content %}
-<section class="card" aria-labelledby="err-heading">
-  <h1 id="err-heading" style="margin-top:0">Something needs attention</h1>
+<section aria-labelledby="err-heading" style="max-width:var(--wizard-w)">
+  <div class="page-head">
+    <span class="kicker">Something needs attention</span>
+    <h1 id="err-heading">That did not work</h1>
+  </div>
   <p class="alert" role="alert" data-toast="error">{{ message }}</p>
-  <p class="muted">Nothing was saved. Go back, fix it, and try again.</p>
+  <p class="muted">Nothing was saved. Go back, fix it, and try again. If it keeps happening, check the model settings or run <code>tailrd doctor</code> in a terminal.</p>
   <div class="actions">
-    <a class="button primary" href="{{ back }}">Back</a>
-    <a class="button" href="/profile">My profile</a>
-    <a class="button" href="/settings">Model settings</a>
+    <a class="button primary" href="{{ back }}">Back and try again</a>
+    <a class="button" href="/settings">Switch AI model</a>
     <a class="button" href="/">Home</a>
   </div>
 </section>

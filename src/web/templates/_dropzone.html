@@ -1,0 +1,13 @@
+{# A file input styled as a drop zone. The real input covers the zone, so clicking and dropping
+   both use the browser's own file handling; app.js only shows the chosen name. #}
+{% macro dropzone(id, name, accept, hint, required=false, compact=false) %}
+<div class="dropzone{% if compact %} compact{% endif %}" data-dropzone>
+  <input id="{{ id }}" name="{{ name }}" type="file" accept="{{ accept }}"{% if required %} required{% endif %} aria-describedby="{{ id }}-hint">
+  <span class="dropzone-body" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 15v4h16v-4"/></svg>
+    <span class="dropzone-title">Drop a file here or <u>choose one</u></span>
+    <span class="dropzone-name" data-dropzone-name></span>
+  </span>
+</div>
+<p class="hint" id="{{ id }}-hint">{{ hint }}</p>
+{% endmacro %}
