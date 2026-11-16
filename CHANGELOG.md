@@ -1,6 +1,12 @@
 # Changelog
 
 
+## 0.16.0 (2026-11-16)
+
+- While documents are written ("Create CV and cover letter", "Create CV only", "Add ticked keywords and regenerate", "Write answer") the whole page is locked: a centred card with a spinner, the elapsed time and the real steps sits on a dimmed layer, and nothing else can be clicked or reached with the keyboard until it is done.
+- "Create CV only" next to "Create CV and cover letter" (and `tailrd apply --cv-only`): no cover letter is written, and the fit report is still made.
+- No more files in the output folder itself. The PDF and Word copies to apply with now sit in each company's folder (`output/<Company>/CV_<Name>.pdf|.docx`, `CoverLetter_<Name>.pdf|.docx`), so several companies can be worked on at once. Each role still has its own folder with its PDFs, analysis and job text.
+
 ## 0.15.0 (2026-11-16)
 
 - New look for the whole app (Swiss Editorial): one warm-paper background, one teal accent, ruled sections instead of boxed cards, IBM Plex Sans, Serif and Mono (bundled, so it still works offline) in place of Inter, numbered wizard steps, a large serif ATS score with thin bars, and light and dark themes that both pass the contrast checks.

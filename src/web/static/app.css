@@ -1222,3 +1222,13 @@ label.inline.choice { display: flex; margin: var(--s2) 0; }
   header.site-header, footer.site-footer, .to-top, .toast-tray, .actions { display: none !important; }
   body { background: #fff; color: #000; }
 }
+
+/* Page lock while documents are written: a centred card on a dim layer, nothing else usable */
+.busy-overlay { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: var(--s5); background: rgba(0, 0, 0, 0.5); }
+.busy-overlay .busy-banner { margin: 0; width: min(560px, 100%); padding: 28px 28px 24px; background: var(--surface); border: 2px solid var(--primary); box-shadow: 0 16px 48px rgba(0, 0, 0, 0.35); outline: none; }
+.busy-overlay .busy-head strong { font-size: 1.2rem; }
+.busy-overlay .spinner { width: 28px; height: 28px; }
+.busy-bar { position: relative; height: 4px; margin-top: var(--s4); overflow: hidden; background: var(--rule-color, rgba(128, 128, 128, 0.3)); }
+.busy-bar::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 35%; background: var(--primary); animation: busy-slide 1.4s ease-in-out infinite; }
+@keyframes busy-slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }
+@media (prefers-reduced-motion: reduce) { .busy-bar::after { animation: none; width: 100%; opacity: 0.5; } }

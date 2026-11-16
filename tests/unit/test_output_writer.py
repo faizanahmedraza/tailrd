@@ -33,7 +33,8 @@ def test_the_folder_is_role_and_job_id_under_the_company(tmp_path: Path) -> None
         [f"CV_{tag}.pdf", f"CoverLetter_{tag}.pdf", "analysis.md", "jd.txt"]
     )
     assert names(res.upload_ready) == ["CV_Lena_Schneider.pdf", "CoverLetter_Lena_Schneider.pdf"]
-    assert all(p.parent == tmp_path for p in res.upload_ready)
+    assert all(p.parent == tmp_path / "Isarwerk-Software-GmbH" for p in res.upload_ready)
+    assert not [p for p in tmp_path.iterdir() if p.is_file()]  # nothing in the output folder itself
     assert (res.archive_dir / "jd.txt").read_text(encoding="utf-8") == "job text"
 
 
@@ -75,7 +76,7 @@ def test_another_role_gets_its_own_folder(tmp_path: Path) -> None:
     one = run(tmp_path, role="Data Engineer")
     two = run(tmp_path, role="Backend Developer")
     assert one.archive_dir != two.archive_dir
-    assert len(list((tmp_path / "Isarwerk-Software-GmbH").iterdir())) == 2
+    assert len([p for p in (tmp_path / "Isarwerk-Software-GmbH").iterdir() if p.is_dir()]) == 2
 
 
 def test_hostile_names_stay_inside_output(tmp_path: Path) -> None:

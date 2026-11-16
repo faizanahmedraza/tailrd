@@ -185,6 +185,7 @@ def apply(
     one_page: bool = typer.Option(
         False, "--one-page", help="Keep the CV on one page, or stop with an error."
     ),
+    cv_only: bool = typer.Option(False, "--cv-only", help="Write the CV only, no cover letter."),
     cv_mode: str | None = typer.Option(
         None, "--cv-mode", help="tailored (rewritten for the job) or strict (copy of the profile)."
     ),
@@ -226,6 +227,7 @@ def apply(
             certifications=certifications,
             cv_one_page=one_page,
             cv_mode=chosen_mode,  # type: ignore[arg-type]
+            letter=not cv_only,
             attachments=attach, start_date=start_date,
         )  # fmt: skip
 

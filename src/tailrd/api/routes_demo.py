@@ -30,7 +30,7 @@ def _demo_dirs(settings: Settings) -> tuple[Path, Path]:
 def _existing_demo_pdfs(demo_out: Path) -> list[str]:
     if not demo_out.is_dir():
         return []
-    return sorted(p.name for p in demo_out.glob("*.pdf") if p.is_file())
+    return sorted(p.relative_to(demo_out).as_posix() for p in demo_out.glob("*/*.pdf"))
 
 
 @router.get("/demo", response_class=HTMLResponse)
@@ -74,14 +74,14 @@ def run_demo_web(request: Request, job_lang: str = Form("de")) -> Response:
         "role": jd.role_title,
         "analysis": first_analysis,
         "archive_dir": str(result.files.archive_dir),
-        "files": [p.name for p in result.files.upload_ready],
+        "files": [p.relative_to(demo_out).as_posix() for p in result.files.upload_ready],
     }
     return RedirectResponse("/demo", status_code=303)
 
 
-@router.get("/demo/files/{filename}")
+@router.get("/demo/files/{filename:path}")
 async def demo_file(request: Request, filename: str) -> Response:
-    if "/" in filename or "\\" in filename or not filename.endswith(".pdf"):
+    if "\\" in filename or not filename.endswith(".pdf"):
         return Response(status_code=404)
     _, demo_out = _demo_dirs(request.app.state.settings)
     try:

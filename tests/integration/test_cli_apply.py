@@ -27,7 +27,7 @@ def test_demo_writes_both_sets_and_shows_the_report(home: Path) -> None:
     result = runner.invoke(app, ["demo", "--no-ai"])
     assert result.exit_code == 0, result.output
     out = home / "out" / "demo"
-    names = {p.name for p in out.glob("*.pdf")}
+    names = {p.name for p in (out / "Isarwerk-Software-GmbH").glob("*.pdf")}
     assert names == {
         "CV_Lena_Schneider_DE.pdf",
         "CV_Lena_Schneider_EN.pdf",
@@ -64,7 +64,7 @@ def test_apply_with_flags_and_personal_consent(home: Path) -> None:
     # one prompt remains: nationality is not named, so it is asked and refused by default
     result = runner.invoke(app, [*args, "--yes"])
     assert result.exit_code == 0, result.output
-    assert (home / "out" / "CV_Lena_Schneider.pdf").is_file()
+    assert (home / "out" / "Isarwerk-Software-GmbH" / "CV_Lena_Schneider.pdf").is_file()
     assert "Date line: München, 2026-11-07" in result.output
 
     again = runner.invoke(

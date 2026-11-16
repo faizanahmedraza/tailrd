@@ -156,6 +156,7 @@ def generate(
     start_date: str = Form(""),
     use_ai: str = Form(""),
     personal: list[str] = Form([]),
+    documents: str = Form("both"),
 ) -> Response:
     session = get_session(request, sid)
     settings = request.app.state.settings
@@ -201,6 +202,7 @@ def generate(
             attachments=attachments.split(","), start_date=start_date,
             font_family=chosen_font, line_spacing=chosen_spacing, font_size=chosen_size or None,
             cv_mode=cv_mode if cv_mode in ("tailored", "strict") else settings.cv_mode,  # type: ignore[arg-type]
+            letter=documents != "cv",
         )  # fmt: skip
         inputs = collect_answers(AnswersLog(store.answers_path), session.answers)
         session.progress = []
@@ -386,6 +388,7 @@ async def report(request: Request, sid: str) -> Response:
         "link": str(run.link) if run.link else "",
         "upload_ready": [p.name for p in run.files.upload_ready],
         "output_dir": str(request.app.state.settings.output_dir.resolve()),
+        "company_dir": str(run.files.archive_dir.parent.resolve()),
     }
     return render_job_page(request, "jobs_report.html", ctx)
 

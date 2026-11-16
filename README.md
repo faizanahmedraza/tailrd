@@ -82,14 +82,14 @@ tailrd apply samples\jd_en.txt --cv-mode strict  # copy of the profile, no AI fo
 tailrd profile import scan.pdf --ocr          # scanned CV, read locally with Tesseract
 ```
 
-`tailrd apply --help` lists all options (`--place`, `--date`, `--personal birth_date`, `--interests`, `--attach`, `--start-date`, `--docx/--no-docx`, `--one-page`, `--show-payload`, `--yes`).
+`tailrd apply --help` lists all options (`--place`, `--date`, `--personal birth_date`, `--interests`, `--attach`, `--start-date`, `--docx/--no-docx`, `--cv-only`, `--one-page`, `--show-payload`, `--yes`).
 
 ## Where files go
 
 ```text
-output/CV_<FullName>[_DE|_EN].pdf                  upload-ready, overwritten each run
-output/CoverLetter_<FullName>[_DE|_EN].pdf
-output/<Company>/<JobID>_<YYYYMMDD-HHMMSS>/        archive: PDFs, analysis.md, job text
+output/<Company>/CV_<FullName>[_DE|_EN].pdf|.docx           to apply with, replaced by each run for this company
+output/<Company>/CoverLetter_<FullName>[_DE|_EN].pdf|.docx
+output/<Company>/<Role>[_<JobID>]/                 this job: PDFs, analysis.md, job text, rewritten by each run
 data/profile/  (data/profiles/<name>/ for more)   each profile: CV data, answers, photo and signature
 data/tailrd.db                                     application tracker
 data/drafts/                                       jobs you started but have not generated yet

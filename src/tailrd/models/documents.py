@@ -29,6 +29,7 @@ class ApplicationOptions(TailrdModel):
     start_date: str | None = None
     include_generated_ref: bool = False
     export_docx: bool = True
+    include_letter: bool = True  # False: the CV only
     cv_one_page: bool = False  # False: the CV may run to as many pages as it needs
     cv_mode: Literal["tailored", "strict"] = "tailored"  # strict: plain copy of the profile
     font_family: str = "Source Sans 3"

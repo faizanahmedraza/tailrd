@@ -231,8 +231,8 @@ def test_generate_shows_report_and_serves_pdfs(client: TestClient, tmp_path: Pat
     assert re.search(r"ATS score: \d+ / 100", r.text)
     assert re.search(r"Interview chance: (Low|Medium|High)</h3>", r.text)
     assert re.search(r"Apply recommendation: <strong>(Strong Yes|Yes|Maybe|No)</strong>", r.text)
-    assert (out / "CV_Lena_Schneider.pdf").is_file() and (
-        out / "CoverLetter_Lena_Schneider.pdf"
+    assert (out / "Isarwerk-Software-GmbH" / "CV_Lena_Schneider.pdf").is_file() and (
+        out / "Isarwerk-Software-GmbH" / "CoverLetter_Lena_Schneider.pdf"
     ).is_file()
     link = next(ln for ln in r.text.splitlines() if "/files/" in ln and "CV_" in ln)
     index = link.split("/files/")[1].split('"')[0]
@@ -246,13 +246,31 @@ def test_generate_shows_report_and_serves_pdfs(client: TestClient, tmp_path: Pat
     assert client.get(f"/jobs/{sid}/files/-1").status_code in (404, 422)
     from tailrd.render.pdf import analyse_pdf
 
-    text = analyse_pdf((out / "CV_Lena_Schneider.pdf").read_bytes()).text
+    text = analyse_pdf((out / "Isarwerk-Software-GmbH" / "CV_Lena_Schneider.pdf").read_bytes()).text
     assert (
         "Geburtsdatum: 31.01.1990" in text and "Staatsangeh÷rigkeit" not in text
     )  # only the ticked field
     assert "30 Kollegen" not in (tmp_path / "data" / "profile" / "profile.json").read_text(
         encoding="utf-8"
     )
+
+
+def test_cv_only_button_writes_no_letter_and_forms_lock_the_page(
+    client: TestClient, tmp_path: Path
+) -> None:
+    sid = start(client)
+    page = client.get(f"/jobs/{sid}/options").text
+    assert "Create CV only" in page and "Create CV and cover letter" in page
+    assert "data-lock-page" in page
+    r = client.post(
+        f"/jobs/{sid}/generate", data={"language": "de", "date": "2026-11-07", "documents": "cv"}
+    )
+    assert r.status_code == 200 and "data-lock-page" in r.text  # the report's forms lock too
+    company = tmp_path / "out" / "Isarwerk-Software-GmbH"
+    assert (company / "CV_Lena_Schneider.pdf").is_file()
+    assert not (company / "CoverLetter_Lena_Schneider.pdf").exists()
+    assert not [p for p in (tmp_path / "out").iterdir() if p.is_file()]
+    assert "CoverLetter_" not in r.text  # not listed, not offered for preview
 
 
 def test_progress_lists_the_real_steps_of_a_run(client: TestClient) -> None:
@@ -281,7 +299,7 @@ def test_missing_skills_are_added_together_and_the_same_run_folder_is_rewritten(
     assert keywords
     out = tmp_path / "out"
     folders = sorted(p for p in out.glob("*/*") if p.is_dir())
-    before = (out / "CV_Lena_Schneider.pdf").read_bytes()
+    before = (out / "Isarwerk-Software-GmbH" / "CV_Lena_Schneider.pdf").read_bytes()
     profile_file = tmp_path / "data" / "profile" / "profile.json"
     n = len(keywords)
 
@@ -300,7 +318,7 @@ def test_missing_skills_are_added_together_and_the_same_run_folder_is_rewritten(
     )
     assert r.status_code == 200 and "Added for this application only" in r.text
     assert sorted(p for p in out.glob("*/*") if p.is_dir()) == folders  # the same folder
-    after = (out / "CV_Lena_Schneider.pdf").read_bytes()
+    after = (out / "Isarwerk-Software-GmbH" / "CV_Lena_Schneider.pdf").read_bytes()
     assert after != before
     assert first.casefold() in analyse_pdf(after).text.casefold()
     assert f'"{first}"' not in profile_file.read_text(encoding="utf-8")  # not saved
@@ -365,7 +383,11 @@ def test_unsupported_claims_are_left_out_of_the_letter_with_a_warning(
     assert "claims your facts do not back were left out" in r.text and "250" in r.text
     from tailrd.render.pdf import analyse_pdf
 
-    letter = analyse_pdf((tmp_path / "out" / "CoverLetter_Lena_Schneider.pdf").read_bytes()).text
+    letter = analyse_pdf(
+        (
+            tmp_path / "out" / "Isarwerk-Software-GmbH" / "CoverLetter_Lena_Schneider.pdf"
+        ).read_bytes()
+    ).text
     assert "250 Personen" not in letter and "17 Jahren" not in letter
 
 
@@ -421,7 +443,11 @@ def test_options_offer_collapsed_cv_and_letter_pickers_and_use_the_choice(
     assert r.status_code == 200, r.text[:300]
     from tailrd.render.pdf import analyse_pdf
 
-    letter = analyse_pdf((tmp_path / "out" / "CoverLetter_Lena_Schneider.pdf").read_bytes())
+    letter = analyse_pdf(
+        (
+            tmp_path / "out" / "Isarwerk-Software-GmbH" / "CoverLetter_Lena_Schneider.pdf"
+        ).read_bytes()
+    )
     assert letter.pages == 1 and "·" in letter.text  # the minimal letter's one-line sender header
 
 
@@ -462,9 +488,11 @@ def test_generate_copies_the_whole_output_folder(client: TestClient, tmp_path: P
         data={"language": "de", "date": "2026-11-07", "docx": "1"},
     )
     assert r.status_code == 200, r.text[:300]
-    assert (tmp_path / "out" / "CV_Lena_Schneider.docx").is_file()
+    assert (tmp_path / "out" / "Isarwerk-Software-GmbH" / "CV_Lena_Schneider.docx").is_file()
     copy = tmp_path / "copy"
-    assert (copy / "CV_Lena_Schneider.pdf").stat().st_size > 1000  # real files, not empty links
+    assert (
+        copy / "Isarwerk-Software-GmbH" / "CV_Lena_Schneider.pdf"
+    ).stat().st_size > 1000  # real files, not empty links
     mirrored = sorted(p.relative_to(copy) for p in copy.rglob("*") if p.is_file())
     original = sorted(
         p.relative_to(tmp_path / "out") for p in (tmp_path / "out").rglob("*") if p.is_file()
@@ -512,7 +540,11 @@ def test_options_page_grid_certifications_and_signature_choices(
         "certifications_shown": "1",
     }
     client.post(f"/jobs/{sid}/generate", data={**base, "certifications": "1"})
-    kept = analyse_pdf((tmp_path / "out" / "CV_Lena_Schneider.pdf").read_bytes()).text
+    kept = analyse_pdf(
+        (tmp_path / "out" / "Isarwerk-Software-GmbH" / "CV_Lena_Schneider.pdf").read_bytes()
+    ).text
     client.post(f"/jobs/{sid}/generate", data=base)  # certifications box left unticked
-    dropped = analyse_pdf((tmp_path / "out" / "CV_Lena_Schneider.pdf").read_bytes()).text
+    dropped = analyse_pdf(
+        (tmp_path / "out" / "Isarwerk-Software-GmbH" / "CV_Lena_Schneider.pdf").read_bytes()
+    ).text
     assert "AWS Certified" in kept and "AWS Certified" not in dropped

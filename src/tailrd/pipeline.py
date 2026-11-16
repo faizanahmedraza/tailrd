@@ -116,8 +116,8 @@ class LanguageRun:
     lang: Lang
     cv: CvResult
     cv_fit: FitResult[CvContent]
-    letter: LetterResult
-    letter_fit: FitResult[LetterContent]
+    letter: LetterResult | None  # None when only the CV was asked for
+    letter_fit: FitResult[LetterContent] | None
     cv_layout: str
     letter_layout: str
     cv_pdf: PdfReport
@@ -254,58 +254,71 @@ def run_application(
             cv_report = analyse_pdf(cv_fit.pdf)
             check_pdf(cv_report, m, expected_images=expected)
 
-            progress(f"Writing cover letter{tag}")
-            letter = write_letter(
-                profile, jd, guarded, lang, answers=answers, start_date=options.start_date,
-                include_ref=options.include_generated_ref, on_unresolved="trim",
-            )  # fmt: skip
-            lm = letter_layout.manifest
-            lt_start, lt_min = font_range(lm, options.font_size_pt)
+            letter: LetterResult | None = None
+            letter_fit: FitResult[LetterContent] | None = None
+            if options.include_letter:
+                progress(f"Writing cover letter{tag}")
+                letter = write_letter(
+                    profile, jd, guarded, lang, answers=answers, start_date=options.start_date,
+                    include_ref=options.include_generated_ref, on_unresolved="trim",
+                )  # fmt: skip
+                lm = letter_layout.manifest
+                lt_start, lt_min = font_range(lm, options.font_size_pt)
 
-            def render_letter(
-                content: LetterContent,
-                font_pt: float,
-                spacing: float | None = None,
-                *,
-                _l: Layout = letter_layout,
-                _o: ApplicationOptions = lang_options,
-            ) -> bytes:
-                ctx = letter_context(
-                    _l, content, profile, jd, _o, assets, font_pt=font_pt, line_spacing=spacing
-                )
-                return renderer.render(render_html(_l, ctx))
+                def render_letter(
+                    content: LetterContent,
+                    font_pt: float,
+                    spacing: float | None = None,
+                    *,
+                    _l: Layout = letter_layout,
+                    _o: ApplicationOptions = lang_options,
+                ) -> bytes:
+                    ctx = letter_context(
+                        _l, content, profile, jd, _o, assets, font_pt=font_pt, line_spacing=spacing
+                    )
+                    return renderer.render(render_html(_l, ctx))
 
-            progress(f"Rendering cover letter{tag}")
-            letter_fit = fit_pages(
-                render_letter, letter.letter, target_pages=1, font_pt=lt_start,
-                min_pt=lt_min, allow_overflow=True,
-                render_spaced=render_letter, spacing=lang_options.line_spacing,
-            )  # fmt: skip
-            if letter_fit.pages > 1:
-                warnings.append(
-                    f"{lang.upper()}: the cover letter needs {letter_fit.pages} pages."
-                    if options.language == "both"
-                    else f"The cover letter needs {letter_fit.pages} pages."
+                progress(f"Rendering cover letter{tag}")
+                letter_fit = fit_pages(
+                    render_letter, letter.letter, target_pages=1, font_pt=lt_start,
+                    min_pt=lt_min, allow_overflow=True,
+                    render_spaced=render_letter, spacing=lang_options.line_spacing,
+                )  # fmt: skip
+                if letter_fit.pages > 1:
+                    warnings.append(
+                        f"{lang.upper()}: the cover letter needs {letter_fit.pages} pages."
+                        if options.language == "both"
+                        else f"The cover letter needs {letter_fit.pages} pages."
+                    )
+                use_sig = (
+                    lang_options.include_signature
+                    if lang_options.letter_signature is None
+                    else lang_options.letter_signature
                 )
-            use_sig = (
-                lang_options.include_signature
-                if lang_options.letter_signature is None
-                else lang_options.letter_signature
-            )
-            sig_expected = int(
-                bool(
-                    use_sig
-                    and lm.signature.supported
-                    and "signature" in lm.images_allowed
-                    and assets.signature
+                sig_expected = int(
+                    bool(
+                        use_sig
+                        and lm.signature.supported
+                        and "signature" in lm.images_allowed
+                        and assets.signature
+                    )
                 )
-            )
-            check_pdf(analyse_pdf(letter_fit.pdf), lm, expected_images=sig_expected)
+                check_pdf(analyse_pdf(letter_fit.pdf), lm, expected_images=sig_expected)
 
             runs.append(
-                LanguageRun(lang, cv, cv_fit, letter, letter_fit, m.id, lm.id, cv_report, m)
+                LanguageRun(
+                    lang,
+                    cv,
+                    cv_fit,
+                    letter,
+                    letter_fit,
+                    m.id,
+                    letter_layout.manifest.id,
+                    cv_report,
+                    m,
+                )
             )
-            for w in (*cv.warnings, *letter.warnings):
+            for w in (*cv.warnings, *(letter.warnings if letter else [])):
                 warnings.append(f"{lang.upper()}: {w}" if options.language == "both" else w)
             if cv_fit.dropped:
                 warnings.append(
@@ -322,8 +335,9 @@ def run_application(
             profile=profile, jd=jd, lang=r.lang, cv=r.cv_fit.content, pdf=r.cv_pdf, manifest=r.manifest,
             answers=answer_keys or {}, known_gaps=known_gaps or set(), today=moment.date(),
             provider=llm.provider if llm else "none", is_local=llm.is_local if llm else True,
-            writer=r.cv.source, warnings=[*r.cv.warnings, *r.letter.warnings], replaced=r.cv.replaced,
-            changes=r.letter.changes, flags=r.letter.flags,
+            writer=r.cv.source, replaced=r.cv.replaced,
+            warnings=[*r.cv.warnings, *(r.letter.warnings if r.letter else [])],
+            changes=r.letter.changes if r.letter else [], flags=r.letter.flags if r.letter else [],
         )  # fmt: skip
         analysis, detail = build_analysis(inp)
         analyses[r.lang] = analysis
@@ -332,7 +346,8 @@ def run_application(
     docs = []
     for r in runs:
         docs.append(DocFile("cv", r.lang, r.cv_fit.pdf))
-        docs.append(DocFile("letter", r.lang, r.letter_fit.pdf))
+        if r.letter_fit is not None:
+            docs.append(DocFile("letter", r.lang, r.letter_fit.pdf))
         if options.export_docx:
             lang_options = options.model_copy(update={"language": r.lang})
             docs.append(
@@ -345,17 +360,18 @@ def run_application(
                     "docx",
                 )
             )  # fmt: skip
-            docs.append(
-                DocFile(
-                    "letter", r.lang,
-                    letter_to_docx(
-                        r.letter_fit.content, profile, jd, lang_options,
-                        registry.get("letter", r.letter_layout).manifest, r.letter_fit.font_pt,
-                        assets, r.letter_fit.spacing,
-                    ),
-                    "docx",
-                )
-            )  # fmt: skip
+            if r.letter_fit is not None:
+                docs.append(
+                    DocFile(
+                        "letter", r.lang,
+                        letter_to_docx(
+                            r.letter_fit.content, profile, jd, lang_options,
+                            registry.get("letter", r.letter_layout).manifest, r.letter_fit.font_pt,
+                            assets, r.letter_fit.spacing,
+                        ),
+                        "docx",
+                    )
+                )  # fmt: skip
     files = write_outputs(
         settings.output_dir, company=jd.company, full_name=profile.contact.full_name,
         docs=docs, analyses=reports, jd_text=jd.raw_text, role=jd.role_title,

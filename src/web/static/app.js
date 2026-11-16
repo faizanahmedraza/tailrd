@@ -405,6 +405,7 @@
     note.className = "notice busy-banner";
     note.setAttribute("role", "status");
     note.setAttribute("aria-live", "polite");
+    note.tabIndex = -1;
     const row = document.createElement("div");
     row.className = "busy-head";
     const spinner = document.createElement("span");
@@ -457,12 +458,40 @@
       window.clearInterval(clock);
       if (timer) window.clearInterval(timer);
     };
-    const bar = button ? button.closest(".sticky-actions") : null;
-    if (bar && form.contains(bar)) {
-      bar.before(note);
-      note.scrollIntoView({ block: "center", behavior: "smooth" });
+    // Document runs lock the whole page: nothing else can be clicked or focused until it ends.
+    let overlay = null;
+    const locked = [];
+    const unlock = () => {
+      if (overlay) overlay.remove();
+      locked.forEach((el) => { el.inert = false; });
+    };
+    if (form.hasAttribute("data-lock-page")) {
+      overlay = document.createElement("div");
+      overlay.className = "busy-overlay";
+      overlay.setAttribute("role", "dialog");
+      overlay.setAttribute("aria-modal", "true");
+      overlay.setAttribute("aria-label", busyText);
+      const track = document.createElement("div");
+      track.className = "busy-bar";
+      track.setAttribute("aria-hidden", "true");
+      note.appendChild(track);
+      overlay.appendChild(note);
+      document.body.appendChild(overlay);
+      Array.from(document.body.children).forEach((el) => {
+        if (el !== overlay && !el.matches("script, #toast-tray")) {
+          el.inert = true;
+          locked.push(el);
+        }
+      });
+      note.focus();
     } else {
-      form.appendChild(note);
+      const bar = button ? button.closest(".sticky-actions") : null;
+      if (bar && form.contains(bar)) {
+        bar.before(note);
+        note.scrollIntoView({ block: "center", behavior: "smooth" });
+      } else {
+        form.appendChild(note);
+      }
     }
     const controller = new AbortController();
     const abortTimer = window.setTimeout(() => controller.abort(), 300000);
@@ -513,6 +542,7 @@
         if (origButtonText) button.textContent = origButtonText;
       }
       note.remove();
+      unlock();
       const timedOut = err && err.name === "AbortError";
       showToast(
         "error",

@@ -12,7 +12,7 @@
 </div>
 {% if error %}<p class="alert" role="alert" data-toast="error"><strong>Problem.</strong> {{ error }}</p>{% endif %}
 
-<form method="post" action="/jobs/{{ sid }}/generate" data-busy="Writing and checking your documents. This can take a minute. Please keep this page open.">
+<form method="post" action="/jobs/{{ sid }}/generate" data-lock-page data-busy="Writing and checking your documents. This can take a minute. Please keep this page open.">
   <div class="options-cols">
    <div class="opt-col">
     <fieldset class="card">
@@ -142,6 +142,7 @@
 
   <div class="actions sticky-actions">
     <button type="submit" class="primary">Create CV and cover letter</button>
+    <button type="submit" name="documents" value="cv">Create CV only</button>
     <a class="button" href="/jobs/{{ sid }}">Back to job review</a>
   </div>
 </form>

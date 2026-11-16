@@ -127,14 +127,16 @@ def test_english_run_with_ai_writes_both_documents_and_archive(tmp_path: Path) -
     ]
     assert res.warnings == []
 
-    cv = analyse_pdf((s.output_dir / "CV_Alex_Morgan.pdf").read_bytes())
+    cv = analyse_pdf((s.output_dir / "Northwind-Analytics-Ltd" / "CV_Alex_Morgan.pdf").read_bytes())
     assert cv.pages == 1 and cv.images == 0 and cv.all_fonts_embedded
     assert (
         "Alex Morgan" in cv.text
         and "Mar 2022 – Present" in cv.text
         and "Built weekly Power BI sales dashboards" in cv.text
     )
-    letter = analyse_pdf((s.output_dir / "CoverLetter_Alex_Morgan.pdf").read_bytes())
+    letter = analyse_pdf(
+        (s.output_dir / "Northwind-Analytics-Ltd" / "CoverLetter_Alex_Morgan.pdf").read_bytes()
+    )
     assert (
         letter.pages == 1
         and "Munich, 7 November 2026" in letter.text
@@ -190,7 +192,7 @@ def test_cv_may_run_longer_unless_one_page_is_asked(tmp_path: Path) -> None:
     s = settings_for(tmp_path)
     profile = long_summary_profile(s)
     res = run_application(s, profile, jd("jd_en.txt"), options(), None, now=lambda: CLOCK)
-    cv = analyse_pdf((s.output_dir / "CV_Alex_Morgan.pdf").read_bytes())
+    cv = analyse_pdf((s.output_dir / "Northwind-Analytics-Ltd" / "CV_Alex_Morgan.pdf").read_bytes())
     assert cv.pages > 1 and not any("removed" in w for w in res.warnings)
 
 
@@ -218,7 +220,12 @@ def test_chosen_font_size_is_used_and_a_one_page_cv_may_still_shrink(tmp_path: P
         s, profile, jd("jd_en.txt"), options(font_size_pt=12, cv_one_page=True), None,
         now=lambda: datetime(2026, 11, 8, 9, 0, 0),
     )  # fmt: skip
-    assert analyse_pdf((s.output_dir / "CV_Alex_Morgan.pdf").read_bytes()).pages == 1
+    assert (
+        analyse_pdf(
+            (s.output_dir / "Northwind-Analytics-Ltd" / "CV_Alex_Morgan.pdf").read_bytes()
+        ).pages
+        == 1
+    )
     assert tight.runs[0].cv_fit.font_pt <= 12
 
 
@@ -313,7 +320,9 @@ def test_german_run_with_photo_and_signature(tmp_path: Path) -> None:
     assert opts.include_photo is False  # the job asks for no photo
     opts = opts.model_copy(update={"include_photo": True, "include_signature": True})
     res = run_application(s, profile, jd("jd_de.txt"), opts, None, now=lambda: CLOCK)
-    cv = analyse_pdf((s.output_dir / "CV_Lena_Schneider.pdf").read_bytes())
+    cv = analyse_pdf(
+        (s.output_dir / "Isarwerk-Software-GmbH" / "CV_Lena_Schneider.pdf").read_bytes()
+    )
     assert cv.pages == 1 and cv.images == 2 and cv.all_fonts_embedded
     for text in (
         "Berufserfahrung",
@@ -323,7 +332,9 @@ def test_german_run_with_photo_and_signature(tmp_path: Path) -> None:
         "Rheinwerk Logistik GmbH",
     ):
         assert text in cv.text, text
-    letter = analyse_pdf((s.output_dir / "CoverLetter_Lena_Schneider.pdf").read_bytes())
+    letter = analyse_pdf(
+        (s.output_dir / "Isarwerk-Software-GmbH" / "CoverLetter_Lena_Schneider.pdf").read_bytes()
+    )
     assert (
         letter.images == 1
         and "Sehr geehrte Frau Brandt," in letter.text
@@ -356,8 +367,12 @@ def test_both_languages_use_matching_layouts_and_suffix_every_file(tmp_path: Pat
         and "analysis_EN.md" in archive
         and sum(n.endswith("_EN.pdf") for n in archive) == 2
     )
-    de = analyse_pdf((s.output_dir / "CV_Lena_Schneider_DE.pdf").read_bytes()).text
-    en = analyse_pdf((s.output_dir / "CV_Lena_Schneider_EN.pdf").read_bytes()).text
+    de = analyse_pdf(
+        (s.output_dir / "Isarwerk-Software-GmbH" / "CV_Lena_Schneider_DE.pdf").read_bytes()
+    ).text
+    en = analyse_pdf(
+        (s.output_dir / "Isarwerk-Software-GmbH" / "CV_Lena_Schneider_EN.pdf").read_bytes()
+    ).text
     assert (
         "Berufserfahrung" in de
         and "Experience" not in de
@@ -378,7 +393,12 @@ def test_ats_safe_never_contains_images_even_if_requested(tmp_path: Path) -> Non
         None,
         now=lambda: CLOCK,
     )
-    assert analyse_pdf((s.output_dir / "CV_Alex_Morgan.pdf").read_bytes()).images == 0
+    assert (
+        analyse_pdf(
+            (s.output_dir / "Northwind-Analytics-Ltd" / "CV_Alex_Morgan.pdf").read_bytes()
+        ).images
+        == 0
+    )
     assert res.runs[0].cv_layout == "ats_safe"
 
 
@@ -408,7 +428,12 @@ def test_missing_photo_is_reported_not_fatal(tmp_path: Path) -> None:
         now=lambda: CLOCK,
     )
     assert any("No photo is stored" in w for w in res.warnings)
-    assert analyse_pdf((s.output_dir / "CV_Lena_Schneider.pdf").read_bytes()).images == 0
+    assert (
+        analyse_pdf(
+            (s.output_dir / "Isarwerk-Software-GmbH" / "CV_Lena_Schneider.pdf").read_bytes()
+        ).images
+        == 0
+    )
 
 
 def test_defaults_follow_layout_language_and_assets(tmp_path: Path) -> None:
@@ -481,13 +506,13 @@ def test_docx_export_keeps_headings_dates_language_and_pictures(tmp_path: Path) 
         attachments=["Zeugnisse"]), None, now=lambda: CLOCK,
     )  # fmt: skip
     out = s.output_dir
-    assert {p.name for p in out.glob("*.docx")} == {
+    assert {p.name for p in (out / "Isarwerk-Software-GmbH").glob("*.docx")} == {
         "CV_Lena_Schneider_DE.docx", "CV_Lena_Schneider_EN.docx",
         "CoverLetter_Lena_Schneider_DE.docx", "CoverLetter_Lena_Schneider_EN.docx",
     }  # fmt: skip
     assert not list(res.files.archive_dir.glob("*.docx"))
 
-    de_path = out / "CV_Lena_Schneider_DE.docx"
+    de_path = out / "Isarwerk-Software-GmbH" / "CV_Lena_Schneider_DE.docx"
     de = Document(str(de_path))
     headings = [p.text for p in de.paragraphs if p.style.name.startswith("Heading")]
     assert _docx_text(de_path).startswith("Lena Schneider")  # the name sits beside the photo
@@ -500,13 +525,13 @@ def test_docx_export_keeps_headings_dates_language_and_pictures(tmp_path: Path) 
     assert len([n for n in parts if n.startswith("word/media/")]) == 2  # photo and signature
     assert "word/fonts/font1.odttf" in parts  # the PDF's font travels with the file
 
-    en_path = out / "CV_Lena_Schneider_EN.docx"
+    en_path = out / "Isarwerk-Software-GmbH" / "CV_Lena_Schneider_EN.docx"
     assert "Experience" in [
         p.text for p in Document(str(en_path)).paragraphs if p.style.name.startswith("Heading")
     ]
     assert "Mar 2021" in _docx_text(en_path)
 
-    letter_path = out / "CoverLetter_Lena_Schneider_DE.docx"
+    letter_path = out / "Isarwerk-Software-GmbH" / "CoverLetter_Lena_Schneider_DE.docx"
     letter = _docx_text(letter_path)
     assert "Anlagen: Zeugnisse" in letter and "Isarwerk Software GmbH" in letter
     assert "Sehr geehrte Frau Brandt" in letter and "München, " in letter
@@ -524,8 +549,10 @@ def test_every_layout_gets_a_word_file_with_the_same_pictures(tmp_path: Path, la
         options(language="de", layout=layout, include_photo=True, include_signature=True,
                 place="München", export_docx=True), None, now=lambda: CLOCK,
     )  # fmt: skip
-    path = s.output_dir / "CV_Lena_Schneider.docx"
-    pdf = analyse_pdf((s.output_dir / "CV_Lena_Schneider.pdf").read_bytes())
+    path = s.output_dir / "Isarwerk-Software-GmbH" / "CV_Lena_Schneider.docx"
+    pdf = analyse_pdf(
+        (s.output_dir / "Isarwerk-Software-GmbH" / "CV_Lena_Schneider.pdf").read_bytes()
+    )
     media = [n for n in _docx_parts(path) if n.startswith("word/media/")]
     assert len(media) == pdf.images  # ATS-Safe has none; the others photo and signature
     text = _docx_text(path)
@@ -584,7 +611,7 @@ def test_full_run_with_ollama_needs_no_internet(
     assert client.is_local
     res = run_application(s, profile, jd("jd_en.txt"), options(), client, now=lambda: CLOCK)
     assert attempts == [] and res.warnings == []
-    assert (s.output_dir / "CV_Alex_Morgan.pdf").is_file()
+    assert (s.output_dir / "Northwind-Analytics-Ltd" / "CV_Alex_Morgan.pdf").is_file()
     assert res.runs[0].letter.source == "llm" and res.runs[0].cv.source == "llm"
 
 
@@ -616,8 +643,39 @@ def test_run_uses_the_chosen_letter_layout_per_language(tmp_path: Path) -> None:
     )  # fmt: skip
     assert [r.letter_layout for r in res.runs] == ["modern_letter", "modern_letter"]
     for name in ("CoverLetter_Lena_Schneider_DE.pdf", "CoverLetter_Lena_Schneider_EN.pdf"):
-        report = analyse_pdf((s.output_dir / name).read_bytes())
+        report = analyse_pdf((s.output_dir / "Isarwerk-Software-GmbH" / name).read_bytes())
         assert report.pages == 1 and "Lena Schneider" in report.text
+
+
+def test_a_cv_only_run_writes_no_cover_letter(tmp_path: Path) -> None:
+    s = settings_for(tmp_path)
+    profile, _ = save_profile(s, "cv_en.txt")
+    events: list[str] = []
+    res = run_application(
+        s, profile, jd("jd_en.txt"), options(include_letter=False, export_docx=True), llm := fake_llm(),
+        now=lambda: CLOCK, on_progress=events.append,
+    )  # fmt: skip
+    assert names(res.files.upload_ready) == ["CV_Alex_Morgan.docx", "CV_Alex_Morgan.pdf"]
+    assert not [n for n in names(res.files.archive) if n.startswith("CoverLetter")]
+    assert res.runs[0].letter is None and res.runs[0].letter_fit is None
+    assert "Writing cover letter" not in events and "Writing CV" in events
+    assert llm.requests and all("tailor a candidate's CV" in r.system for r in llm.requests)
+    assert res.analyses  # the fit report is still made
+
+
+def test_root_copies_live_in_the_company_folder_not_the_output_folder(tmp_path: Path) -> None:
+    s = settings_for(tmp_path)
+    profile, _ = save_profile(s, "cv_en.txt")
+    res = run_application(
+        s, profile, jd("jd_en.txt"), options(export_docx=True), None, now=lambda: CLOCK
+    )
+    company = res.files.archive_dir.parent
+    assert company.parent == s.output_dir
+    assert sorted(p.name for p in company.glob("*.*")) == [
+        "CV_Alex_Morgan.docx", "CV_Alex_Morgan.pdf",
+        "CoverLetter_Alex_Morgan.docx", "CoverLetter_Alex_Morgan.pdf",
+    ]  # fmt: skip
+    assert not [p for p in s.output_dir.iterdir() if p.is_file()]
 
 
 def test_make_options_resolves_the_letter_layout(tmp_path: Path) -> None:
@@ -651,8 +709,10 @@ def test_photo_and_signature_work_on_an_english_cv_and_letter(tmp_path: Path) ->
         options(include_photo=True, include_signature=True, letter_signature=True),
         None, now=lambda: CLOCK,
     )  # fmt: skip
-    cv = analyse_pdf((s.output_dir / "CV_Alex_Morgan.pdf").read_bytes())
-    letter = analyse_pdf((s.output_dir / "CoverLetter_Alex_Morgan.pdf").read_bytes())
+    cv = analyse_pdf((s.output_dir / "Northwind-Analytics-Ltd" / "CV_Alex_Morgan.pdf").read_bytes())
+    letter = analyse_pdf(
+        (s.output_dir / "Northwind-Analytics-Ltd" / "CoverLetter_Alex_Morgan.pdf").read_bytes()
+    )
     assert (
         cv.images == 2 and letter.images == 1
     )  # photo and signature on the CV, signature on the letter
@@ -675,7 +735,12 @@ def test_every_layout_but_ats_safe_accepts_photo_and_signature(tmp_path: Path, l
         s, profile, jd("jd_en.txt"), options(layout=layout, include_photo=True, include_signature=True),
         None, now=lambda: CLOCK,
     )  # fmt: skip
-    assert analyse_pdf((s.output_dir / "CV_Alex_Morgan.pdf").read_bytes()).images == 2
+    assert (
+        analyse_pdf(
+            (s.output_dir / "Northwind-Analytics-Ltd" / "CV_Alex_Morgan.pdf").read_bytes()
+        ).images
+        == 2
+    )
 
 
 def test_ats_safe_stays_free_of_images(tmp_path: Path) -> None:
@@ -685,4 +750,9 @@ def test_ats_safe_stays_free_of_images(tmp_path: Path) -> None:
         s, profile, jd("jd_en.txt"), options(layout="ats_safe", include_photo=True, include_signature=True),
         None, now=lambda: CLOCK,
     )  # fmt: skip
-    assert analyse_pdf((s.output_dir / "CV_Alex_Morgan.pdf").read_bytes()).images == 0
+    assert (
+        analyse_pdf(
+            (s.output_dir / "Northwind-Analytics-Ltd" / "CV_Alex_Morgan.pdf").read_bytes()
+        ).images
+        == 0
+    )

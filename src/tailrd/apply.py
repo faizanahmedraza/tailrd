@@ -87,6 +87,7 @@ def make_options(
     line_spacing: float = 1.3,
     font_size: float | None = None,
     cv_mode: Literal["tailored", "strict"] = "tailored",
+    letter: bool = True,
 ) -> ApplicationOptions:
     """Proposed defaults with the user's choices on top. Personal fields are always opt-in."""
     base = default_options(profile, jd, registry, assets, today)
@@ -140,6 +141,7 @@ def make_options(
         line_spacing=line_spacing,
         font_size_pt=font_size if font_size and font_size > 0 else None,
         cv_mode=cv_mode,
+        include_letter=letter,
     )
 
 
@@ -156,7 +158,8 @@ def build_preview(
     requests: list[LlmRequest] = []
     for lang in languages_of(options.language):
         requests.append(cv_request(jd, ledger, lang, None))
-        requests.append(letter_request(jd, ledger, lang, None))
+        if options.include_letter:
+            requests.append(letter_request(jd, ledger, lang, None))
     if not requests:
         raise RenderError("Nothing to preview.")
     return preview(requests), requests

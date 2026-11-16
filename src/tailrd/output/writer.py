@@ -63,13 +63,15 @@ def write_outputs(
     role: str = "",
     job_id: str = "",
 ) -> WrittenFiles:
-    """Write generated documents both to the application's folder and to upload-ready paths.
+    """Write the documents into the application's folder and the Word and PDF copies to apply with
+    into the company folder.
 
     The folder name does not change between runs, so a new run replaces the files of the last."""
     base = out
     arch_dir = archive_dir(base, company, role, job_id)
     ensure_inside(base, arch_dir)
     arch_dir.mkdir(parents=True, exist_ok=True)
+    company_dir = arch_dir.parent
 
     person = person_part(full_name)
     comp = sanitize_component(company, fallback="company")
@@ -88,13 +90,13 @@ def write_outputs(
         arch_name = f"{kind_name}_{tag}{suffix}.{doc.ext}"
         upload_name = f"{kind_name}_{person}{suffix}.{doc.ext}"
 
-        if doc.ext == "pdf":  # Word files go to the main folder only
+        if doc.ext == "pdf":  # Word files go to the company folder only
             arch_target = arch_dir / arch_name
             ensure_inside(arch_dir, arch_target)
             write_atomic(arch_target, doc.content)
             archive_paths.append(arch_target)
 
-        upload_target = base / upload_name
+        upload_target = company_dir / upload_name
         ensure_inside(base, upload_target)
         write_atomic(upload_target, doc.content)
         upload_ready_paths.append(upload_target)
