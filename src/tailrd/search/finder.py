@@ -10,7 +10,14 @@ from pydantic import BaseModel, Field
 from tailrd.errors import ProfileValidationError
 from tailrd.llm.base import LlmRequest, WebSearchClient
 from tailrd.llm.prompt_loader import load_prompt
-from tailrd.search.models import JobCandidate, SearchPreferences, normalize_location_and_remote
+from tailrd.search.models import (
+    COMPANY_SITE_ATTRIBUTION,
+    JobCandidate,
+    SearchPreferences,
+    is_company_career_url,
+    normalize_company_size,
+    normalize_location_and_remote,
+)
 
 
 class _CandidateItem(BaseModel):
@@ -21,6 +28,7 @@ class _CandidateItem(BaseModel):
     remote: str | None = None
     employment_type: str | None = None
     posted_date: str | None = None
+    company_size: str | None = None
 
 
 class _CandidateList(BaseModel):
@@ -59,6 +67,7 @@ def build_search_payload(
         "exclude_companies": prefs.exclude_companies,
         "include_sites": prefs.include_sites,
         "exclude_sites": prefs.exclude_sites,
+        "company_sizes": prefs.company_sizes,
         "max_results": prefs.max_results,
     }
 
@@ -70,12 +79,39 @@ def find_candidates(
     today: date | None = None,
 ) -> tuple[list[JobCandidate], set[str]]:
     """Ask the remote AI model to run a web search and return raw candidates + grounding URLs."""
+    return _search(prefs, client, "job_search", today=today, company_sites_only=False)
+
+
+def find_company_site_candidates(
+    prefs: SearchPreferences,
+    client: WebSearchClient,
+    *,
+    today: date | None = None,
+) -> tuple[list[JobCandidate], set[str]]:
+    """Second web search aimed at postings on companies' own career sites (any company size).
+
+    Results that turn out to be job portal links are left out: the general search covers those.
+    """
+    return _search(prefs, client, "job_search_company_sites", today=today, company_sites_only=True)
+
+
+def _search(
+    prefs: SearchPreferences,
+    client: WebSearchClient,
+    prompt_name: str,
+    *,
+    today: date | None,
+    company_sites_only: bool,
+) -> tuple[list[JobCandidate], set[str]]:
     if not (prefs.roles or prefs.keywords):
         raise ProfileValidationError("Add at least one desired role or keyword before searching.")
-    prompt = load_prompt("job_search")
+    prompt = load_prompt(prompt_name)
     payload = build_search_payload(prefs, today=today)
+    where = (
+        "on the hiring companies' own career websites" if company_sites_only else "on the live web"
+    )
     user_msg = (
-        "Search the live web for open job postings matching these preferences:\n"
+        f"Search {where} for open job postings matching these preferences:\n"
         f"<search_preferences>\n{json.dumps(payload, ensure_ascii=False, indent=2)}\n</search_preferences>"
     )
     reply = client.search_web(
@@ -90,6 +126,9 @@ def find_candidates(
         company = item.company.strip()
         if not (url and title and company):
             continue
+        on_company_site = is_company_career_url(url)
+        if company_sites_only and not on_company_site:
+            continue
         location, remote = normalize_location_and_remote(item.location, item.remote)
         candidates.append(
             JobCandidate(
@@ -101,6 +140,8 @@ def find_candidates(
                 employment_type=item.employment_type.strip() if item.employment_type else None,
                 posted_date=_safe_date(item.posted_date),
                 source="web_search",
+                source_attribution=COMPANY_SITE_ATTRIBUTION if on_company_site else "",
+                company_size=normalize_company_size(item.company_size),
             )
         )
     return candidates, grounding_urls

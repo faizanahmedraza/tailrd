@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from datetime import date, datetime
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import Field, field_validator, model_validator
 
@@ -15,6 +16,107 @@ EmploymentType = Literal["full-time", "part-time", "contract", "internship", "wo
 SeniorityLevel = Literal["intern", "junior", "mid", "senior", "lead"]
 VerificationStatus = Literal["verified", "checked", "unverified"]
 ResultSource = Literal["web_search", "arbeitnow", "remotive", "arbeitsagentur", "himalayas"]
+CompanySize = Literal["small", "medium", "large"]
+
+COMPANY_SIZE_CHOICES: tuple[tuple[CompanySize, str], ...] = (
+    ("small", "Small (startups, under 50 employees)"),
+    ("medium", "Medium (50 to 999 employees)"),
+    ("large", "Large (1,000+ employees, corporations)"),
+)
+COMPANY_SITE_ATTRIBUTION = "Company career site"
+
+# Applicant tracking systems that host a company's own career pages.
+_ATS_HOSTS = (
+    "greenhouse.io",
+    "lever.co",
+    "ashbyhq.com",
+    "myworkdayjobs.com",
+    "workday.com",
+    "smartrecruiters.com",
+    "personio.de",
+    "personio.com",
+    "recruitee.com",
+    "teamtailor.com",
+    "workable.com",
+    "bamboohr.com",
+    "join.com",
+    "softgarden.io",
+    "successfactors.com",
+    "successfactors.eu",
+    "icims.com",
+    "jobvite.com",
+    "breezy.hr",
+    "pinpointhq.com",
+    "rippling-ats.com",
+    "dvinci-easy.com",
+    "onlyfy.jobs",
+    "concludis.de",
+    "taleo.net",
+    "oraclecloud.com",
+)
+# Job portals and aggregators: not a company's own site even when the path says /jobs.
+_PORTAL_HOSTS = (
+    "linkedin.com",
+    "indeed.com",
+    "indeed.de",
+    "stepstone.de",
+    "stepstone.com",
+    "glassdoor.com",
+    "glassdoor.de",
+    "xing.com",
+    "monster.com",
+    "monster.de",
+    "arbeitnow.com",
+    "remotive.com",
+    "himalayas.app",
+    "arbeitsagentur.de",
+    "wellfound.com",
+    "ziprecruiter.com",
+    "jobs.ch",
+    "jobware.de",
+    "kununu.com",
+    "stellenanzeigen.de",
+    "google.com",
+)
+_CAREER_PATH = re.compile(
+    r"/(?:careers?|jobs?|karriere|stellenangebote|stellen|vacancies|openings|join-us|work-with-us)(?:/|$|[?#-])",
+    re.IGNORECASE,
+)
+_CAREER_HOST = re.compile(r"^(?:careers?|jobs|karriere|join)\.", re.IGNORECASE)
+
+
+def _host_matches(host: str, domains: tuple[str, ...]) -> bool:
+    return any(host == d or host.endswith(f".{d}") for d in domains)
+
+
+def is_company_career_url(url: str) -> bool:
+    """True for a company's own career page or its hosted applicant tracking page."""
+    parts = urlsplit(url.strip())
+    host = (parts.hostname or "").lower()
+    if not host or _host_matches(host, _PORTAL_HOSTS):
+        return False
+    if _host_matches(host, _ATS_HOSTS):
+        return True
+    return bool(_CAREER_HOST.match(host) or _CAREER_PATH.search(parts.path or "/"))
+
+
+def normalize_company_size(raw: str | None) -> CompanySize | None:
+    """Map free-text size hints from the model ('startup', 'SME', 'enterprise') to a size."""
+    if not raw:
+        return None
+    text = raw.strip().casefold()
+    if not text:
+        return None
+    if any(w in text for w in ("small", "startup", "start-up", "micro", "klein")):
+        return "small"
+    if any(w in text for w in ("medium", "mid", "sme", "mittel", "scale-up", "scaleup")):
+        return "medium"
+    if any(
+        w in text for w in ("large", "enterprise", "corporat", "konzern", "big", "multinational")
+    ):
+        return "large"
+    return None
+
 
 REMOTE_CHOICES: tuple[tuple[RemotePreference, str], ...] = (
     ("any", "Any (remote, hybrid or on-site)"),
@@ -67,6 +169,8 @@ class SearchPreferences(TailrdModel):
     include_sites: list[str] = Field(default_factory=list)
     exclude_sites: list[str] = Field(default_factory=list)
     include_job_boards: bool = True
+    include_company_sites: bool = True
+    company_sizes: list[CompanySize] = Field(default_factory=list)
     include_unverified: bool = False
     max_results: int = Field(default=25, ge=1, le=50)
 
@@ -290,6 +394,7 @@ class JobCandidate(TailrdModel):
     source: ResultSource = "web_search"
     description_text: str = ""
     source_attribution: str = ""
+    company_size: CompanySize | None = None
 
 
 class VerifiedJob(TailrdModel):
@@ -307,6 +412,7 @@ class VerifiedJob(TailrdModel):
     source_attribution: str = ""
     page_text: str = ""
     already_tracked_id: int | None = None
+    company_size: CompanySize | None = None
 
     @model_validator(mode="after")
     def _clean_place(self) -> VerifiedJob:

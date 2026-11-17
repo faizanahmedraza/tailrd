@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections.abc import Iterator
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -392,3 +393,207 @@ def test_search_jobs_auto_saves_existing_and_new_preference_sets(
     saved = json.loads((tmp_path / "job_search.json").read_text(encoding="utf-8"))
     assert [p["name"] for p in saved["profiles"]] == ["Berlin", "Remote EU"]
     assert saved["active_name"] == "Remote EU"
+
+
+def test_search_hides_applied_jobs_live_and_from_cache(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tailrd.models.application import Application
+    from tailrd.tracker.repo import TrackerRepo
+
+    settings = _active_settings(tmp_path)
+    repo = TrackerRepo(tmp_path / "tailrd.db")
+    applied_app = repo.add(
+        Application(
+            company="AlreadyCo GmbH",
+            role="Python Engineer",
+            job_id="A1",
+            jd_hash="h1",
+            status="applied",
+        )
+    )
+    later_app = repo.add(
+        Application(
+            company="LaterCo",
+            role="Backend Engineer",
+            job_id="L1",
+            jd_hash="h2",
+            status="draft",
+        )
+    )
+
+    llm = FakeLlmClient(
+        lambda _req: json.dumps(
+            {
+                "jobs": [
+                    {
+                        "url": "https://jobs.example.com/already",
+                        "title": "Python Engineer (m/w/d)",
+                        "company": "AlreadyCo",
+                    },
+                    {
+                        "url": "https://jobs.example.com/later",
+                        "title": "Backend Engineer",
+                        "company": "LaterCo",
+                    },
+                    {
+                        "url": "https://jobs.example.com/fresh",
+                        "title": "Platform Engineer",
+                        "company": "FreshCo",
+                    },
+                ]
+            }
+        ),
+        sources=(
+            WebSearchSource(url="https://jobs.example.com/already"),
+            WebSearchSource(url="https://jobs.example.com/later"),
+            WebSearchSource(url="https://jobs.example.com/fresh"),
+        ),
+    )
+
+    def fake_dl(url: str, **_kw: object) -> DownloadedPage:
+        pages = {
+            "https://jobs.example.com/already": ("Python Engineer", "AlreadyCo"),
+            "https://jobs.example.com/later": ("Backend Engineer", "LaterCo"),
+            "https://jobs.example.com/fresh": ("Platform Engineer", "FreshCo"),
+        }
+        title, company = pages[url]
+        return DownloadedPage(
+            f"<html><body><h1>{title}</h1><p>{company}</p></body></html>",
+            url,
+            "text/html",
+        )
+
+    monkeypatch.setattr("tailrd.search.service.download_page", fake_dl)
+
+    with TestClient(create_app(settings, llm=llm), follow_redirects=True) as client:
+        client.headers["x-tailrd-token"] = client.app.state.token  # type: ignore[attr-defined]
+        res = client.post(
+            "/search/run",
+            data={"action": "search", "name": "Test", "roles": "Engineer"},
+        )
+        assert res.status_code == 200
+        assert "Results (2)" in res.text
+        assert "LaterCo" in res.text
+        assert "FreshCo" in res.text
+        assert f"Already applied (#{applied_app.id})" in res.text
+        # AlreadyCo must not appear in the main Results table
+        results_table = res.text.split('aria-label="Verified job results"')[1].split("</table>")[0]
+        assert "AlreadyCo" not in results_table
+
+        # Now mark LaterCo as applied in the tracker and reload /search without re-running search
+        assert later_app.id is not None
+        repo.set_status(later_app.id, "applied", date.today())
+        reloaded = client.get("/search")
+        assert reloaded.status_code == 200
+        assert "Results (1)" in reloaded.text
+        reloaded_table = reloaded.text.split('aria-label="Verified job results"')[1].split(
+            "</table>"
+        )[0]
+        assert "FreshCo" in reloaded_table
+        assert "LaterCo" not in reloaded_table
+        assert "AlreadyCo" not in reloaded_table
+
+
+def test_search_web_ui_saves_company_sizes_and_direct_site_toggle(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = _active_settings(tmp_path)
+    llm = FakeLlmClient(
+        lambda req: json.dumps(
+            {
+                "jobs": [
+                    {
+                        "url": (
+                            "https://smallco.io/careers/dev"
+                            if "own career websites" in req.user
+                            else "https://jobs.example.com/1"
+                        ),
+                        "title": "Python Engineer",
+                        "company": "SmallCo" if "own career websites" in req.user else "PortalCo",
+                        "company_size": "small" if "own career websites" in req.user else "large",
+                    }
+                ]
+            }
+        ),
+        sources=(
+            WebSearchSource(url="https://smallco.io/careers/dev"),
+            WebSearchSource(url="https://jobs.example.com/1"),
+        ),
+    )
+
+    def fake_dl(url: str, **_kw: object) -> DownloadedPage:
+        company = "SmallCo" if "smallco" in url else "PortalCo"
+        return DownloadedPage(
+            f"<html><body><h1>Python Engineer</h1><p>{company}</p></body></html>",
+            url,
+            "text/html",
+        )
+
+    monkeypatch.setattr("tailrd.search.service.download_page", fake_dl)
+
+    with TestClient(create_app(settings, llm=llm), follow_redirects=True) as client:
+        client.headers["x-tailrd-token"] = client.app.state.token  # type: ignore[attr-defined]
+        res = client.post(
+            "/search/run",
+            data={
+                "action": "search",
+                "name": "CompanyMix",
+                "roles": "Python Engineer",
+                "include_company_sites": "1",
+                "company_sizes": ["small", "medium"],
+            },
+        )
+        assert res.status_code == 200
+        assert len(llm.requests) == 2
+        assert "Results (1)" in res.text
+        assert "SmallCo" in res.text
+        assert "Company career site" in res.text
+        assert "Small company" in res.text
+        assert "PortalCo" in res.text  # in Filtered out / dropped section, not Results table
+        results_table = res.text.split('aria-label="Verified job results"')[1].split("</table>")[0]
+        assert "PortalCo" not in results_table
+
+
+def test_cli_search_save_supports_company_size_and_validation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tailrd.config import get_settings
+
+    monkeypatch.setenv("TAILRD_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("TAILRD_LLM_PROVIDER", "gemini")
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setenv("TAILRD_JOB_SEARCH_ENABLED", "true")
+    get_settings.cache_clear()
+    try:
+        runner = CliRunner()
+
+        ok = runner.invoke(
+            cli_app,
+            [
+                "search",
+                "save",
+                "--name",
+                "Mix",
+                "--role",
+                "Python Engineer",
+                "--company-size",
+                "small",
+                "--company-size",
+                "large",
+                "--no-company-sites",
+            ],
+        )
+        assert ok.exit_code == 0
+        saved = json.loads((tmp_path / "job_search.json").read_text(encoding="utf-8"))
+        assert saved["profiles"][0]["company_sizes"] == ["small", "large"]
+        assert saved["profiles"][0]["include_company_sites"] is False
+
+        bad = runner.invoke(
+            cli_app,
+            ["search", "save", "--role", "Python Engineer", "--company-size", "giant"],
+        )
+        assert bad.exit_code == 1
+        assert "small, medium, large" in bad.output
+    finally:
+        get_settings.cache_clear()

@@ -10,14 +10,19 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from tailrd.errors import BadLinkError, JdFetchError, PageStatusError
 from tailrd.jd.fetcher import DownloadedPage
 from tailrd.jd.html_text import find_jobposting, flatten_ld
+from tailrd.jd.slug import role_key
 from tailrd.lang.detect import detect_language
+from tailrd.models.application import Application
 from tailrd.search.models import (
+    COMPANY_SITE_ATTRIBUTION,
     COUNTRY_NAMES,
     DroppedCandidate,
     JobCandidate,
     SearchPreferences,
+    SearchRun,
     VerificationStatus,
     VerifiedJob,
+    is_company_career_url,
     normalize_location_and_remote,
 )
 from tailrd.tracker.repo import TrackerRepo
@@ -128,14 +133,23 @@ def _pre_filter_reason(cand: JobCandidate, prefs: SearchPreferences, today: date
         and (today - cand.posted_date).days > prefs.posted_within_days
     ):
         return f"Posted more than {prefs.posted_within_days} days ago"
+    if prefs.company_sizes and cand.company_size and cand.company_size not in prefs.company_sizes:
+        return f"Company size ({cand.company_size}) not in your preferences"
     return None
+
+
+def _attribution(cand: JobCandidate, final_url: str) -> str:
+    """Board name for board results; 'Company career site' when the page is on the company's site."""
+    if cand.source_attribution:
+        return cand.source_attribution
+    return COMPANY_SITE_ATTRIBUTION if is_company_career_url(final_url) else ""
 
 
 def _unverified_from_block(
     cand: JobCandidate,
     reason: str,
     grounding_urls: set[str],
-    tracker_repo: TrackerRepo | None,
+    tracked_apps: list[Application],
 ) -> VerifiedJob | None:
     is_grounded = (
         cand.source != "web_search"
@@ -144,7 +158,7 @@ def _unverified_from_block(
     )
     if not is_grounded:
         return None
-    tracked_id = _tracked_id(tracker_repo, cand.company, cand.title)
+    tracked = match_tracked_application(tracked_apps, cand.company, cand.title)
     clean_loc, clean_mode = normalize_location_and_remote(cand.location, cand.remote)
     return VerifiedJob(
         url=cand.url,
@@ -157,17 +171,67 @@ def _unverified_from_block(
         verification="unverified",
         verification_note=reason,
         source=cand.source,
-        source_attribution=cand.source_attribution,
+        source_attribution=_attribution(cand, cand.url),
         page_text=cand.description_text,
-        already_tracked_id=tracked_id,
+        already_tracked_id=tracked.id if tracked else None,
+        company_size=cand.company_size,
     )
 
 
-def _tracked_id(repo: TrackerRepo | None, company: str, role: str) -> int | None:
-    if repo is None:
+def _company_key(company: str) -> str:
+    tokens = [t for t in _norm(company).split() if t not in _LEGAL_SUFFIXES]
+    return " ".join(tokens) if tokens else _norm(company)
+
+
+def match_tracked_application(
+    apps: list[Application], company: str, role: str
+) -> Application | None:
+    """Return the most recent matching tracker Application, preferring non-draft entries."""
+    ckey = _company_key(company)
+    rkey = role_key(role)
+    if not (ckey and rkey):
         return None
-    matches = repo.find_by_company_role(company, role)
-    return matches[0].id if matches else None
+    matches = [a for a in apps if _company_key(a.company) == ckey and role_key(a.role) == rkey]
+    if not matches:
+        return None
+    for app in matches:
+        if app.status != "draft":
+            return app
+    return matches[0]
+
+
+def exclude_applied_from_run(run: SearchRun, apps: list[Application]) -> SearchRun:
+    """Filter out jobs already applied to from cached search results and unverified links."""
+    if not apps:
+        return run
+    kept_results: list[VerifiedJob] = []
+    kept_unverified: list[VerifiedJob] = []
+    dropped = list(run.dropped)
+    dropped_urls = {canonical_url(d.url) for d in dropped}
+
+    for bucket, target in ((run.results, kept_results), (run.unverified, kept_unverified)):
+        for job in bucket:
+            match = match_tracked_application(apps, job.company, job.role_title)
+            if match is not None and match.status != "draft":
+                curl = canonical_url(job.url)
+                if curl not in dropped_urls:
+                    dropped.append(
+                        DroppedCandidate(
+                            url=job.url,
+                            title=job.role_title,
+                            company=job.company,
+                            reason=f"Already applied (#{match.id})",
+                        )
+                    )
+                    dropped_urls.add(curl)
+                continue
+            if match is not None and job.already_tracked_id != match.id:
+                job = job.model_copy(update={"already_tracked_id": match.id})
+            target.append(job)
+
+    return run.model_copy(
+        update={"results": kept_results, "unverified": kept_unverified, "dropped": dropped}
+    )
 
 
 def _place_from_ld_node(node: object) -> str:
@@ -208,12 +272,20 @@ def _verify_one(
     prefs: SearchPreferences,
     downloader: Downloader,
     grounding_urls: set[str],
-    tracker_repo: TrackerRepo | None,
+    tracked_apps: list[Application],
     today: date,
 ) -> tuple[VerifiedJob | None, DroppedCandidate | None]:
     if reason := _pre_filter_reason(cand, prefs, today):
         return None, DroppedCandidate(
             url=cand.url, title=cand.title, company=cand.company, reason=reason
+        )
+    cand_tracked = match_tracked_application(tracked_apps, cand.company, cand.title)
+    if cand_tracked is not None and cand_tracked.status != "draft":
+        return None, DroppedCandidate(
+            url=cand.url,
+            title=cand.title,
+            company=cand.company,
+            reason=f"Already applied (#{cand_tracked.id})",
         )
 
     try:
@@ -234,7 +306,7 @@ def _verify_one(
                 reason=f"Listing not found (HTTP {exc.status})",
             )
         unv = _unverified_from_block(
-            cand, f"Site blocked automated check (HTTP {exc.status})", grounding_urls, tracker_repo
+            cand, f"Site blocked automated check (HTTP {exc.status})", grounding_urls, tracked_apps
         )
         if unv is not None:
             return unv, None
@@ -249,7 +321,7 @@ def _verify_one(
             cand,
             "Page could not be read automatically (login or JS required)",
             grounding_urls,
-            tracker_repo,
+            tracked_apps,
         )
         if unv is not None:
             return unv, None
@@ -330,6 +402,14 @@ def _verify_one(
                 company=company,
                 reason=f"Posted more than {prefs.posted_within_days} days ago",
             )
+        ld_tracked = match_tracked_application(tracked_apps, company, title)
+        if ld_tracked is not None and ld_tracked.status != "draft":
+            return None, DroppedCandidate(
+                url=page.final_url,
+                title=title,
+                company=company,
+                reason=f"Already applied (#{ld_tracked.id})",
+            )
         return (
             VerifiedJob(
                 url=page.final_url,
@@ -343,9 +423,10 @@ def _verify_one(
                 verification="verified",
                 verification_note="Verified from page job posting data",
                 source=cand.source,
-                source_attribution=cand.source_attribution,
+                source_attribution=_attribution(cand, page.final_url),
                 page_text=text,
-                already_tracked_id=_tracked_id(tracker_repo, company, title),
+                already_tracked_id=ld_tracked.id if ld_tracked else None,
+                company_size=cand.company_size,
             ),
             None,
         )
@@ -370,11 +451,20 @@ def _verify_one(
             verification="checked",
             verification_note="Page opened and matched role and company",
             source=cand.source,
-            source_attribution=cand.source_attribution,
+            source_attribution=_attribution(cand, page.final_url),
             page_text=text,
-            already_tracked_id=_tracked_id(tracker_repo, cand.company, cand.title),
+            already_tracked_id=cand_tracked.id if cand_tracked else None,
+            company_size=cand.company_size,
         ),
         None,
+    )
+
+
+def _is_company_site(job: VerifiedJob) -> int:
+    return (
+        1
+        if job.source_attribution == COMPANY_SITE_ATTRIBUTION or is_company_career_url(job.url)
+        else 0
     )
 
 
@@ -390,6 +480,7 @@ def verify_candidates(
     """Verify, filter, and deduplicate candidates. Returns (verified_or_checked, unverified, dropped)."""
     day = today or date.today()
     sources = grounding_urls or set()
+    tracked_apps = tracker_repo.list_all() if tracker_repo is not None else []
     seen_urls: set[str] = set()
     by_job_key: dict[tuple[str, str], VerifiedJob] = {}
     dropped: list[DroppedCandidate] = []
@@ -399,17 +490,20 @@ def verify_candidates(
         if curl in seen_urls:
             continue
         seen_urls.add(curl)
-        job, drop = _verify_one(cand, prefs, downloader, sources, tracker_repo, day)
+        job, drop = _verify_one(cand, prefs, downloader, sources, tracked_apps, day)
         if drop is not None:
             dropped.append(drop)
             continue
         if job is None:
             continue
-        # Deduplicate after redirect resolution too.
+        # Deduplicate after redirect resolution too, preferring company career sites over portals.
         final_curl = canonical_url(job.url)
         key = (_norm(job.company), _norm(job.role_title))
         existing = by_job_key.get(key)
-        if existing is None or _RANK[job.verification] > _RANK[existing.verification]:
+        if existing is None or (_RANK[job.verification], _is_company_site(job)) > (
+            _RANK[existing.verification],
+            _is_company_site(existing),
+        ):
             by_job_key[key] = job
             seen_urls.add(final_curl)
 
@@ -417,6 +511,7 @@ def verify_candidates(
     all_kept.sort(
         key=lambda j: (
             _RANK[j.verification],
+            _is_company_site(j),
             j.posted_date.toordinal() if j.posted_date else 0,
         ),
         reverse=True,

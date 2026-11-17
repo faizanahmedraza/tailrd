@@ -8,12 +8,12 @@ import httpx
 
 from tailrd.ai_status import job_search_status
 from tailrd.config import Settings
-from tailrd.errors import ConfigError
+from tailrd.errors import ConfigError, PlanLimitError, TailrdError
 from tailrd.jd.fetcher import build_page_client, download_page, system_resolver
 from tailrd.llm.base import WebSearchClient
 from tailrd.llm.factory import create_client
 from tailrd.search.boards import fetch_board_candidates
-from tailrd.search.finder import find_candidates
+from tailrd.search.finder import find_candidates, find_company_site_candidates
 from tailrd.search.models import JobCandidate, SearchPreferences, SearchRun
 from tailrd.search.verify import Downloader, verify_candidates
 from tailrd.tracker.repo import TrackerRepo
@@ -57,6 +57,20 @@ def run_job_search(
 
     ai_candidates, grounding_urls = find_candidates(prefs, search_client, today=today)
     candidates.extend(ai_candidates)
+
+    if prefs.include_company_sites:
+        try:
+            site_candidates, site_urls = find_company_site_candidates(
+                prefs, search_client, today=today
+            )
+        except PlanLimitError:
+            raise
+        except TailrdError as exc:
+            warnings.append(f"Company career site search could not finish: {exc.user_message}")
+        else:
+            candidates.extend(site_candidates)
+            grounding_urls |= site_urls
+            checked_sources.append("company career sites")
 
     if prefs.include_job_boards:
         board_rows, board_warnings, board_names = fetch_board_candidates(

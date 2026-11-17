@@ -55,7 +55,7 @@
 
 <section class="card" aria-labelledby="prefs-form-title">
   <h2 id="prefs-form-title" style="margin-top:0">Search preferences</h2>
-  <form method="post" action="/search/run" data-scroll-target="#search-results" data-busy="Searching the web and checking job links..." data-notify-title="Job search finished" data-notify-body="Verified job results are ready to review.">
+  <form method="post" action="/search/run" data-scroll-target="#search-results" data-busy="Searching the web and checking job links...">
     <div class="two-col">
       <div>
         <label for="pref-name" style="margin-top:0">Preference set name</label>
@@ -121,10 +121,18 @@
           <label class="inline choice"><input type="checkbox" name="languages" value="en"{% if 'en' in prefs.languages %} checked{% endif %}> <span>English</span></label>
           <label class="inline choice"><input type="checkbox" name="languages" value="de"{% if 'de' in prefs.languages %} checked{% endif %}> <span>German</span></label>
         </fieldset>
+        <fieldset style="margin-top:var(--s3)">
+          <legend><strong>Company size</strong></legend>
+          {% for val, label in company_size_choices %}
+          <label class="inline choice"><input type="checkbox" name="company_sizes" value="{{ val }}"{% if val in prefs.company_sizes %} checked{% endif %}> <span>{{ label }}</span></label>
+          {% endfor %}
+          <p class="hint" style="margin:var(--s1) 0 0">Leave all unticked for any size. Sizes are estimated from search results, so jobs without a clear size are kept.</p>
+        </fieldset>
       </div>
     </div>
 
     <div style="margin-top:var(--s4)">
+      <label class="inline choice"><input type="checkbox" name="include_company_sites" value="1"{% if prefs.include_company_sites %} checked{% endif %}> <span>Also search companies' own career websites directly (small, medium and large companies, including their Greenhouse, Lever, Personio or Workday pages)</span></label>
       <label class="inline choice"><input type="checkbox" name="include_job_boards" value="1"{% if prefs.include_job_boards %} checked{% endif %}> <span>Also check free, keyless job board APIs (Arbeitnow, Remotive, Himalayas, Bundesagentur für Arbeit)</span></label>
       <label class="inline choice"><input type="checkbox" name="include_unverified" value="1"{% if prefs.include_unverified %} checked{% endif %}> <span>Also list unverified links from sites that block automated checks (for example LinkedIn or Indeed)</span></label>
     </div>
@@ -134,7 +142,7 @@
     </p>
 
     <div class="actions">
-      <button type="submit" name="action" value="search" class="primary">Search jobs</button>
+      <button type="submit" name="action" value="search" class="primary" data-notify-title="Job search finished" data-notify-body="Verified job results are ready to review.">Search jobs</button>
       <button type="submit" name="action" value="save">Save preferences</button>
     </div>
   </form>
@@ -174,6 +182,7 @@
           <td class="cell-text" data-label="Company">
             <strong>{{ job.company }}</strong>
             {% if job.source_attribution %}<br><span class="small-meta">via {{ job.source_attribution }}</span>{% endif %}
+            {% if job.company_size %}<br><span class="small-meta">{{ job.company_size | capitalize }} company</span>{% endif %}
           </td>
           <td class="cell-text" data-label="Role">
             {{ job.role_title }}

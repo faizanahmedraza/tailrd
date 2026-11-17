@@ -13,8 +13,12 @@ from tailrd.config import Settings
 from tailrd.errors import ConfigError, ProfileValidationError
 from tailrd.llm.base import WebSearchSource
 from tailrd.llm.fake import FakeLlmClient
-from tailrd.search.finder import build_search_payload, find_candidates
-from tailrd.search.models import SearchPreferences
+from tailrd.search.finder import build_search_payload, find_candidates, find_company_site_candidates
+from tailrd.search.models import (
+    SearchPreferences,
+    is_company_career_url,
+    normalize_company_size,
+)
 from tailrd.search.service import ensure_job_search_ready
 from tailrd.search.store import SearchPreferencesStore
 
@@ -136,3 +140,62 @@ def test_finder_requires_role_or_keyword() -> None:
     fake = FakeLlmClient()
     with pytest.raises(ProfileValidationError, match="role or keyword"):
         find_candidates(SearchPreferences(name="Empty"), fake)
+
+
+def test_company_career_url_and_size_helpers() -> None:
+    assert is_company_career_url("https://acme.de/karriere/python-engineer") is True
+    assert is_company_career_url("https://careers.smallstartup.io/role-1") is True
+    assert is_company_career_url("https://boards.greenhouse.io/acme/jobs/123") is True
+    assert is_company_career_url("https://acme.jobs.personio.de/job/456") is True
+    assert is_company_career_url("https://acme.myworkdayjobs.com/en-US/Careers/job/789") is True
+
+    assert is_company_career_url("https://www.linkedin.com/jobs/view/123") is False
+    assert is_company_career_url("https://de.indeed.com/viewjob?jk=abc") is False
+    assert is_company_career_url("https://www.stepstone.de/stellenangebote--123.html") is False
+    assert is_company_career_url("https://www.arbeitnow.com/jobs/123") is False
+
+    assert normalize_company_size("startup") == "small"
+    assert normalize_company_size("Mittelstand SME") == "medium"
+    assert normalize_company_size("Enterprise corporation") == "large"
+    assert normalize_company_size("unknown") is None
+
+
+def test_find_company_site_candidates_filters_portals_and_sets_attribution() -> None:
+    prefs = SearchPreferences(
+        name="Direct",
+        roles=["Python Engineer"],
+        company_sizes=["small", "medium"],
+    )
+    reply_json = json.dumps(
+        {
+            "jobs": [
+                {
+                    "url": "https://www.linkedin.com/jobs/view/999",
+                    "title": "Python Engineer",
+                    "company": "PortalCopy",
+                    "company_size": "large",
+                },
+                {
+                    "url": "https://smallstartup.io/careers/python-dev",
+                    "title": "Python Engineer",
+                    "company": "SmallStartup",
+                    "company_size": "startup",
+                },
+                {
+                    "url": "https://boards.greenhouse.io/midco/jobs/42",
+                    "title": "Backend Engineer",
+                    "company": "MidCo",
+                    "company_size": "medium",
+                },
+            ]
+        }
+    )
+    fake = FakeLlmClient(
+        lambda _req: reply_json,
+        sources=(WebSearchSource(url="https://smallstartup.io/careers/python-dev"),),
+    )
+    cands, _ = find_company_site_candidates(prefs, fake, today=date(2026, 11, 17))
+    assert [c.company for c in cands] == ["SmallStartup", "MidCo"]
+    assert all(c.source_attribution == "Company career site" for c in cands)
+    assert [c.company_size for c in cands] == ["small", "medium"]
+    assert "company_sizes" in fake.requests[0].user

@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from typing import get_args
+
 import typer
 
 from tailrd.cli_common import handle_errors
 from tailrd.config import get_settings
 from tailrd.errors import ProfileValidationError
-from tailrd.search.models import RemotePreference, SearchPreferences
+from tailrd.search.models import CompanySize, RemotePreference, SearchPreferences
 from tailrd.search.service import ensure_job_search_ready, run_job_search
 from tailrd.search.store import SearchPreferencesStore
 from tailrd.tracker.repo import TrackerRepo
@@ -57,10 +59,24 @@ def save_prefs(
     exclude_keyword: list[str] = typer.Option([], "--exclude-keyword"),
     max_results: int = typer.Option(25, "--max", help="Maximum verified results (1-50)."),
     no_boards: bool = typer.Option(False, "--no-boards", help="Skip keyless public job boards."),
+    no_company_sites: bool = typer.Option(
+        False, "--no-company-sites", help="Skip the direct search of company career websites."
+    ),
+    company_size: list[str] = typer.Option(
+        [], "--company-size", help="small | medium | large (repeatable; none means any size)."
+    ),
 ) -> None:
     """Save a job search preference set."""
     if not (role or keyword):
         raise ProfileValidationError("Pass at least one --role or --keyword.")
+    valid_sizes: tuple[str, ...] = get_args(CompanySize)
+    sizes: list[CompanySize] = []
+    for raw in company_size:
+        val = raw.strip().lower()
+        if val not in valid_sizes:
+            raise ProfileValidationError(f"Company size must be one of: {', '.join(valid_sizes)}.")
+        if val not in sizes:
+            sizes.append(val)  # type: ignore[arg-type]
     prefs = SearchPreferences(
         name=name,
         roles=role,
@@ -73,6 +89,8 @@ def save_prefs(
         exclude_keywords=exclude_keyword,
         max_results=max(1, min(50, max_results)),
         include_job_boards=not no_boards,
+        include_company_sites=not no_company_sites,
+        company_sizes=sizes,
     )
     _store().save(prefs)
     typer.echo(f"Saved job search preferences '{prefs.name}'.")

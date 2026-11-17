@@ -1,6 +1,16 @@
 # Changelog
 
 
+## 0.20.0 (2026-11-18)
+
+- Job search:
+  - Added direct search of companies' own career websites (`include_company_sites`, enabled by default) across small, medium, and large companies—including single-company ATS pages (Greenhouse, Lever, Ashby, Workday, Personio, SmartRecruiters, Recruitee, Teamtailor, Workable, etc.)—via a dedicated `job_search_company_sites` prompt.
+  - Added optional **Company size** preferences (`small`, `medium`, `large`) in `/search` and `tailrd search save --company-size ...` (`--no-company-sites` to disable direct site search).
+  - Strictly prioritized company career-site results ahead of job portals during both deduplication and result ranking.
+  - Excluded jobs already applied to in the tracker (any status other than `draft`) from both live search results and cached `/search` views (`Already applied (#<id>)`).
+- Notifications:
+  - Clicking **Create CV only** now shows `"Your CV is ready"` instead of mentioning a cover letter, and **Save preferences** on `/search` no longer triggers a search-completion notification.
+
 ## 0.19.0 (2026-11-17)
 
 - Browser desktop notifications (local-only via the Browser `Notification` API, no external push service):

@@ -406,8 +406,8 @@
     const openInNewTab = form.hasAttribute("data-new-tab");
     const newTab = openInNewTab ? window.open("", "_blank") : null;
     const busyText = form.dataset.busy || "Processing... Please wait.";
-    const notifyTitle = form.getAttribute("data-notify-title") || "";
-    const notifyBody = form.getAttribute("data-notify-body") || "";
+    const notifyTitle = (button && button.getAttribute("data-notify-title")) || form.getAttribute("data-notify-title") || "";
+    const notifyBody = (button && button.getAttribute("data-notify-body")) || form.getAttribute("data-notify-body") || "";
     if (newTab && !newTab.closed) {
       const cs = getComputedStyle(document.documentElement);
       const bg = cs.getPropertyValue("--bg").trim() || "#F5F3EE";

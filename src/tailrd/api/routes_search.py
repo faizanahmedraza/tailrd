@@ -13,9 +13,11 @@ from tailrd.errors import PlanLimitError, ProfileValidationError, TailrdError
 from tailrd.llm.base import WebSearchClient
 from tailrd.search.cache import SearchCache
 from tailrd.search.models import (
+    COMPANY_SIZE_CHOICES,
     EMPLOYMENT_CHOICES,
     REMOTE_CHOICES,
     SENIORITY_CHOICES,
+    CompanySize,
     EmploymentType,
     RemotePreference,
     SearchPreferences,
@@ -24,6 +26,7 @@ from tailrd.search.models import (
 )
 from tailrd.search.service import ensure_job_search_ready, run_job_search
 from tailrd.search.store import SearchPreferencesStore
+from tailrd.search.verify import exclude_applied_from_run
 from tailrd.tracker.repo import TrackerRepo
 
 router = APIRouter()
@@ -33,6 +36,7 @@ PER_PAGE = 20
 _VALID_REMOTE: dict[str, RemotePreference] = {k: k for k, _ in REMOTE_CHOICES}
 _VALID_EMP: dict[str, EmploymentType] = {k: k for k, _ in EMPLOYMENT_CHOICES}
 _VALID_SEN: dict[str, SeniorityLevel] = {k: k for k, _ in SENIORITY_CHOICES}
+_VALID_SIZE: dict[str, CompanySize] = {k: k for k, _ in COMPANY_SIZE_CHOICES}
 _VALID_LANG: dict[str, Literal["en", "de"]] = {"en": "en", "de": "de"}
 
 
@@ -68,6 +72,9 @@ async def _prefs_from_request(request: Request) -> SearchPreferences:
         _VALID_EMP[str(v)] for v in form.getlist("employment_types") if str(v) in _VALID_EMP
     ]
     seniority = [_VALID_SEN[str(v)] for v in form.getlist("seniority") if str(v) in _VALID_SEN]
+    company_sizes = [
+        _VALID_SIZE[str(v)] for v in form.getlist("company_sizes") if str(v) in _VALID_SIZE
+    ]
     languages = [_VALID_LANG[str(v)] for v in form.getlist("languages") if str(v) in _VALID_LANG]
     days_raw = str(form.get("posted_within_days") or "").strip()
     posted_days: int | None
@@ -100,6 +107,8 @@ async def _prefs_from_request(request: Request) -> SearchPreferences:
         include_sites=_split_terms(form.get("include_sites")),
         exclude_sites=_split_terms(form.get("exclude_sites")),
         include_job_boards=bool(form.get("include_job_boards")),
+        include_company_sites=bool(form.get("include_company_sites")),
+        company_sizes=company_sizes,
         include_unverified=bool(form.get("include_unverified")),
         max_results=max_results,
     )
@@ -121,6 +130,9 @@ def _search_ctx(
     if active_prefs is None:
         active_prefs = _prefs_store(request).get() or SearchPreferences()
     last_run: SearchRun | None = _search_cache(request).load() if status.active else None
+    if last_run is not None:
+        tracked_apps = TrackerRepo(settings.data_dir / "tailrd.db").list_all()
+        last_run = exclude_applied_from_run(last_run, tracked_apps)
     all_results = last_run.results if last_run else []
     total_results = len(all_results)
     pages = max(1, (total_results + PER_PAGE - 1) // PER_PAGE)
@@ -144,6 +156,7 @@ def _search_ctx(
         "remote_choices": REMOTE_CHOICES,
         "employment_choices": EMPLOYMENT_CHOICES,
         "seniority_choices": SENIORITY_CHOICES,
+        "company_size_choices": COMPANY_SIZE_CHOICES,
         "plan_error": plan_error,
         "search_error": search_error,
     }

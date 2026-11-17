@@ -367,3 +367,223 @@ def test_location_formatting_and_regional_remote_locations() -> None:
     assert [c.company for c in cands] == ["BerlinCo", "USRemoteCo"]
     assert cands[1].location == "USA"
     assert cands[1].remote == "remote"
+
+
+def test_verify_candidates_excludes_applied_jobs_and_keeps_drafts(tmp_path: Path) -> None:
+    repo = TrackerRepo(tmp_path / "tailrd.db")
+    applied = repo.add(
+        Application(
+            company="Acme GmbH",
+            role="Python Engineer",
+            job_id="A1",
+            jd_hash="h1",
+            status="applied",
+        )
+    )
+    interview = repo.add(
+        Application(
+            company="Beta AG",
+            role="Backend Developer (m/w/d)",
+            job_id="B1",
+            jd_hash="h2",
+            status="interview",
+        )
+    )
+    draft = repo.add(
+        Application(
+            company="DraftCo",
+            role="Data Engineer",
+            job_id="D1",
+            jd_hash="h3",
+            status="draft",
+        )
+    )
+
+    pages: dict[str, DownloadedPage | Exception] = {
+        "https://jobs.example.com/acme": DownloadedPage(
+            body=_jsonld_html(title="Python Engineer (m/w/d)", company="Acme"),
+            final_url="https://jobs.example.com/acme",
+            content_type="text/html",
+        ),
+        "https://jobs.example.com/beta-alias": DownloadedPage(
+            body=_jsonld_html(title="Backend Developer", company="Beta AG"),
+            final_url="https://jobs.example.com/beta-alias",
+            content_type="text/html",
+        ),
+        "https://jobs.example.com/beta-blocked": PageStatusError("Blocked", 403),
+        "https://jobs.example.com/draft": DownloadedPage(
+            body=_jsonld_html(title="Data Engineer", company="DraftCo"),
+            final_url="https://jobs.example.com/draft",
+            content_type="text/html",
+        ),
+        "https://jobs.example.com/fresh": DownloadedPage(
+            body=_jsonld_html(title="Staff Engineer", company="FreshCo"),
+            final_url="https://jobs.example.com/fresh",
+            content_type="text/html",
+        ),
+    }
+
+    candidates = [
+        JobCandidate(
+            url="https://jobs.example.com/acme",
+            title="Python Engineer (m/w/d)",
+            company="Acme",
+        ),
+        JobCandidate(
+            url="https://jobs.example.com/beta-alias",
+            title="Platform Role",
+            company="Some Alias",
+        ),
+        JobCandidate(
+            url="https://jobs.example.com/beta-blocked",
+            title="Backend Developer",
+            company="Beta AG",
+        ),
+        JobCandidate(
+            url="https://jobs.example.com/draft",
+            title="Data Engineer",
+            company="DraftCo",
+        ),
+        JobCandidate(
+            url="https://jobs.example.com/fresh",
+            title="Staff Engineer",
+            company="FreshCo",
+        ),
+    ]
+
+    def fake_dl(url: str) -> DownloadedPage:
+        item = pages[url]
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+    prefs = SearchPreferences(name="Test", roles=["Engineer"], include_unverified=True)
+    verified, unverified, dropped = verify_candidates(
+        candidates,
+        prefs,
+        fake_dl,
+        grounding_urls={"https://jobs.example.com/beta-blocked"},
+        tracker_repo=repo,
+        today=date(2026, 11, 17),
+    )
+
+    assert [v.company for v in verified] == ["DraftCo", "FreshCo"]
+    assert verified[0].already_tracked_id == draft.id
+    assert verified[1].already_tracked_id is None
+    assert unverified == []
+    dropped_reasons = {d.url: d.reason for d in dropped}
+    assert dropped_reasons["https://jobs.example.com/acme"] == f"Already applied (#{applied.id})"
+    assert (
+        dropped_reasons["https://jobs.example.com/beta-alias"]
+        == f"Already applied (#{interview.id})"
+    )
+    assert (
+        dropped_reasons["https://jobs.example.com/beta-blocked"]
+        == f"Already applied (#{interview.id})"
+    )
+
+
+def test_verify_candidates_filters_company_size_and_attributes_company_sites() -> None:
+    candidates = [
+        JobCandidate(
+            url="https://smallco.io/careers/dev",
+            title="Python Engineer",
+            company="SmallCo",
+            company_size="small",
+        ),
+        JobCandidate(
+            url="https://jobs.lever.co/midco/123",
+            title="Python Engineer",
+            company="MidCo",
+            company_size="medium",
+        ),
+        JobCandidate(
+            url="https://bigcorp.com/careers/dev",
+            title="Python Engineer",
+            company="BigCorp",
+            company_size="large",
+        ),
+        JobCandidate(
+            url="https://unknownco.com/careers/dev",
+            title="Python Engineer",
+            company="UnknownCo",
+            company_size=None,
+        ),
+    ]
+
+    def fake_dl(url: str) -> DownloadedPage:
+        company = {
+            "https://smallco.io/careers/dev": "SmallCo",
+            "https://jobs.lever.co/midco/123": "MidCo",
+            "https://bigcorp.com/careers/dev": "BigCorp",
+            "https://unknownco.com/careers/dev": "UnknownCo",
+        }[url]
+        return DownloadedPage(
+            body=_jsonld_html(title="Python Engineer", company=company),
+            final_url=url,
+            content_type="text/html",
+        )
+
+    prefs = SearchPreferences(
+        name="SmallAndMid",
+        roles=["Python Engineer"],
+        company_sizes=["small", "medium"],
+    )
+    verified, _, dropped = verify_candidates(candidates, prefs, fake_dl, today=date(2026, 11, 17))
+    assert {v.company for v in verified} == {"SmallCo", "MidCo", "UnknownCo"}
+    assert all(v.source_attribution == "Company career site" for v in verified)
+    assert len(dropped) == 1
+    assert dropped[0].company == "BigCorp"
+    assert "large" in dropped[0].reason.lower()
+
+
+def test_verify_candidates_prioritizes_company_sites_over_portals() -> None:
+    candidates = [
+        # Portal result appears first and has a newer date, plus a duplicate of Acme on a portal.
+        JobCandidate(
+            url="https://www.linkedin.com/jobs/view/111",
+            title="Python Engineer",
+            company="Acme",
+            posted_date=date(2026, 11, 16),
+        ),
+        JobCandidate(
+            url="https://www.stepstone.de/jobs/222",
+            title="Backend Engineer",
+            company="PortalOnlyCo",
+            posted_date=date(2026, 11, 17),
+        ),
+        JobCandidate(
+            url="https://acme.io/careers/python-engineer",
+            title="Python Engineer",
+            company="Acme",
+            posted_date=date(2026, 11, 10),
+        ),
+    ]
+
+    def fake_dl(url: str) -> DownloadedPage:
+        if "stepstone" in url:
+            return DownloadedPage(
+                body=_jsonld_html(
+                    title="Backend Engineer",
+                    company="PortalOnlyCo",
+                    date_posted="2026-11-17",
+                ),
+                final_url=url,
+                content_type="text/html",
+            )
+        return DownloadedPage(
+            body=_jsonld_html(
+                title="Python Engineer",
+                company="Acme",
+                date_posted="2026-11-10" if "acme.io" in url else "2026-11-16",
+            ),
+            final_url=url,
+            content_type="text/html",
+        )
+
+    prefs = SearchPreferences(name="Priority", roles=["Engineer"])
+    verified, _, _ = verify_candidates(candidates, prefs, fake_dl, today=date(2026, 11, 17))
+    assert [(v.company, v.url) for v in verified] == [
+        ("Acme", "https://acme.io/careers/python-engineer"),
+        ("PortalOnlyCo", "https://www.stepstone.de/jobs/222"),
+    ]

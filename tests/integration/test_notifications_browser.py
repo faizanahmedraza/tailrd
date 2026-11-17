@@ -205,7 +205,7 @@ def test_background_task_completion_and_busy_prompt(tmp_path: Path) -> None:
         assert len(calls) == 1
         assert calls[0]["title"] == "Job analysis ready"
 
-        # 3. Generating documents in background tab
+        # 3. Generating documents in background tab (CV + cover letter, and CV only)
         sid = urlparse(page.url).path.rstrip("/").split("/")[-1]
         page.goto(f"{base_url}/jobs/{sid}/options")
         page.evaluate("window.__TAILRD_NOTIFY_SPY.calls = []")
@@ -216,6 +216,18 @@ def test_background_task_completion_and_busy_prompt(tmp_path: Path) -> None:
         gen_calls = page.evaluate("window.__TAILRD_NOTIFY_SPY.calls")
         assert len(gen_calls) == 1
         assert gen_calls[0]["title"] == "Your CV and cover letter are ready"
+
+        page.goto(f"{base_url}/jobs/{sid}/options")
+        page.evaluate("window.__TAILRD_NOTIFY_SPY.calls = []")
+        page.evaluate("window.__TAILRD_NOTIFY_SPY.hidden = true")
+        page.get_by_role("button", name="Create CV only").click()
+        page.wait_for_url(f"**/jobs/{sid}/report", timeout=30000)
+        page.wait_for_function("() => window.__TAILRD_NOTIFY_SPY.calls.length === 1")
+        cv_only_calls = page.evaluate("window.__TAILRD_NOTIFY_SPY.calls")
+        assert len(cv_only_calls) == 1
+        assert cv_only_calls[0]["title"] == "Your CV is ready"
+        assert "cover letter" not in cv_only_calls[0]["title"].lower()
+        assert "cover letter" not in cv_only_calls[0]["body"].lower()
 
         # 4. Inline 'Notify me when ready' prompt inside busy banner while request is in flight
         prompt_ctx = browser.new_context()
