@@ -78,6 +78,8 @@ tailrd tracker export --out applications.csv
 tailrd tracker diff 3 5 --lang en             # what changed between two CVs
 tailrd apply samples\jd_en.txt --no-docx      # PDFs only (Word files are on by default)
 tailrd apply samples\jd_en.txt --one-page     # keep the CV on one page or stop with an error
+tailrd search save --role "AI Engineer" --location Berlin --remote hybrid
+tailrd search run                             # remote AI + verified results (requires remote AI enabled in Settings)
 tailrd apply samples\jd_en.txt --cv-mode strict  # copy of the profile, no AI for the CV
 tailrd profile import scan.pdf --ocr          # scanned CV, read locally with Tesseract
 ```

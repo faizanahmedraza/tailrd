@@ -7,7 +7,7 @@ import re
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Literal, Protocol, TypeVar
+from typing import Generic, Literal, Protocol, TypeVar, runtime_checkable
 
 from pydantic import BaseModel, ValidationError
 
@@ -35,6 +35,26 @@ class LlmClient(Protocol):
     def complete_text(self, req: LlmRequest) -> str: ...
 
     def complete_json(self, req: LlmRequest, schema: type[T]) -> T: ...
+
+
+@dataclass(frozen=True)
+class WebSearchSource:
+    url: str
+    title: str = ""
+
+
+@dataclass(frozen=True)
+class WebSearchReply(Generic[T]):
+    data: T
+    sources: tuple[WebSearchSource, ...] = ()
+
+
+@runtime_checkable
+class WebSearchClient(Protocol):
+    provider: str
+    is_local: bool
+
+    def search_web(self, req: LlmRequest, schema: type[T]) -> WebSearchReply[T]: ...
 
 
 _THINK = re.compile(r"<think>.*?</think>", re.DOTALL)
@@ -161,3 +181,24 @@ class BaseLlmClient(ABC):
             "The AI model returned a reply in the wrong format twice. Try again or switch model.",
             detail=last_error,
         )
+
+    def _search_system(self, req: LlmRequest, schema: type[T]) -> str:
+        schema_text = json.dumps(schema.model_json_schema(), ensure_ascii=False)
+        return (
+            f"{req.system}\n\nReturn only one JSON object, no prose and no code fences, "
+            f"that validates against this JSON Schema:\n{schema_text}"
+        )
+
+    def _parse_search_json(self, raw: str, schema: type[T], req: LlmRequest) -> T:
+        try:
+            return parse_reply(raw, schema)
+        except (ValueError, ValidationError) as exc:
+            repair = LlmRequest(
+                "Reformat the user's text into valid JSON matching the schema. "
+                "Do not invent or change any job links or facts.",
+                f"Previous reply was invalid JSON ({str(exc)[:400]}):\n\n{raw[:8000]}",
+                task="extract",
+                temperature=0.0,
+                max_output_tokens=req.max_output_tokens,
+            )
+            return self.complete_json(repair, schema)

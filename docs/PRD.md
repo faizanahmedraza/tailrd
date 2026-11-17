@@ -41,7 +41,7 @@ Tailrd solves tailoring without fabricating facts, in a human voice, in the righ
 ## 4. Non-goals
 
 - Not an auto-apply bot; it never submits applications.
-- Not a job board or job search engine.
+- Not a job board or listing host: Tailrd does not store or republish job listings. An optional remote-AI job search helper can look up live postings from saved preferences and verify links before handing them off to the tailoring flow.
 - No cloud accounts, sync, or multi-user features in the MVP.
 - No AI-generated photos or signatures, ever.
 - No guarantee of ATS pass or interview outcome; scores are estimates.

@@ -10,7 +10,7 @@ from urllib.parse import urljoin, urlsplit
 
 import httpx
 
-from tailrd.errors import JdFetchError
+from tailrd.errors import BadLinkError, JdFetchError, PageStatusError
 from tailrd.jd.html_text import extract_jobposting, html_to_text
 
 MAX_BYTES = 2 * 1024 * 1024
@@ -23,10 +23,28 @@ _PASTE = "Paste the job text instead."
 Resolver = Callable[[str, int], list[str]]
 
 
+USER_AGENT = "Mozilla/5.0 (compatible; Tailrd/0.1; local job text reader)"
+
+
 @dataclass(frozen=True)
 class FetchedPage:
     text: str
     final_url: str
+
+
+@dataclass(frozen=True)
+class DownloadedPage:
+    """The raw page after redirects, before it is turned into job text."""
+
+    body: str
+    final_url: str
+    content_type: str
+
+    def to_text(self) -> str:
+        """Readable text, with the page's JobPosting data first when it has some."""
+        structured = extract_jobposting(self.body) if self.content_type != "text/plain" else ""
+        text = html_to_text(self.body) if self.content_type != "text/plain" else self.body.strip()
+        return f"{structured}\n\n{text}".strip() if structured else text
 
 
 def system_resolver(host: str, port: int) -> list[str]:
@@ -45,10 +63,10 @@ def check_url(url: str, resolver: Resolver, *, via_proxy: bool = False) -> None:
     """Raise JdFetchError unless the URL is http(s) and points at a public host."""
     parts = urlsplit(url)
     if parts.scheme not in ("http", "https"):
-        raise JdFetchError(f"Only http and https links are supported. {_PASTE}")
+        raise BadLinkError(f"Only http and https links are supported. {_PASTE}")
     host = parts.hostname
     if not host or parts.username or parts.password:
-        raise JdFetchError(f"That link is not valid. {_PASTE}")
+        raise BadLinkError(f"That link is not valid. {_PASTE}")
     port = parts.port or (443 if parts.scheme == "https" else 80)
 
     try:
@@ -59,9 +77,9 @@ def check_url(url: str, resolver: Resolver, *, via_proxy: bool = False) -> None:
         except OSError as exc:
             if via_proxy and "." in host and not host.lower().endswith(_LOCAL_SUFFIXES):
                 return  # only the proxy can resolve external names on this network
-            raise JdFetchError(f"The address '{host}' could not be found. {_PASTE}") from exc
+            raise BadLinkError(f"The address '{host}' could not be found. {_PASTE}") from exc
     if not ips or not all(_is_public(ip) for ip in ips):
-        raise JdFetchError(
+        raise BadLinkError(
             f"For safety, Tailrd only opens public websites, not local or private addresses. {_PASTE}"
         )
 
@@ -77,7 +95,17 @@ def _read_limited(resp: httpx.Response, max_bytes: int) -> bytes:
     return b"".join(chunks)
 
 
-def fetch_page(
+def build_page_client(proxy: str = "", timeout: float = 10.0) -> httpx.Client:
+    """HTTP client for job pages. Redirects are followed by hand so every hop is checked."""
+    return httpx.Client(
+        timeout=timeout,
+        proxy=proxy or None,
+        follow_redirects=False,
+        headers={"User-Agent": USER_AGENT},
+    )
+
+
+def download_page(
     url: str,
     *,
     client: httpx.Client | None = None,
@@ -85,14 +113,10 @@ def fetch_page(
     proxy: str = "",
     timeout: float = 10.0,
     max_bytes: int = MAX_BYTES,
-) -> FetchedPage:
+) -> DownloadedPage:
+    """The page body after at most MAX_REDIRECTS checked redirects."""
     own = client is None
-    http = client or httpx.Client(
-        timeout=timeout,
-        proxy=proxy or None,
-        follow_redirects=False,
-        headers={"User-Agent": "Mozilla/5.0 (compatible; Tailrd/0.1; local job text reader)"},
-    )
+    http = client or build_page_client(proxy, timeout)
     try:
         current = url.strip()
         for _hop in range(MAX_REDIRECTS + 1):
@@ -106,8 +130,9 @@ def fetch_page(
                         current = urljoin(current, location)
                         continue
                     if resp.status_code >= 400:
-                        raise JdFetchError(
-                            f"The page answered with an error (HTTP {resp.status_code}). {_PASTE}"
+                        raise PageStatusError(
+                            f"The page answered with an error (HTTP {resp.status_code}). {_PASTE}",
+                            resp.status_code,
                         )
                     ctype = resp.headers.get("content-type", "").split(";")[0].strip().lower()
                     if ctype and ctype not in _TEXT_TYPES:
@@ -118,17 +143,29 @@ def fetch_page(
                 raise JdFetchError(f"The page took too long to answer. {_PASTE}") from exc
             except httpx.HTTPError as exc:
                 raise JdFetchError(f"The page could not be opened. {_PASTE}") from exc
-            html = body.decode(encoding, errors="replace")
-            structured = extract_jobposting(html)
-            text = html_to_text(html) if ctype != "text/plain" else html.strip()
-            combined = f"{structured}\n\n{text}".strip() if structured else text
-            if len(combined) < MIN_TEXT_CHARS:
-                raise JdFetchError(
-                    "Not enough text could be read from that page. It may need a login or load "
-                    f"its content with JavaScript. {_PASTE}"
-                )
-            return FetchedPage(combined, current)
+            return DownloadedPage(body.decode(encoding, errors="replace"), current, ctype)
         raise JdFetchError(f"The link redirects too many times. {_PASTE}")
     finally:
         if own:
             http.close()
+
+
+def fetch_page(
+    url: str,
+    *,
+    client: httpx.Client | None = None,
+    resolver: Resolver = system_resolver,
+    proxy: str = "",
+    timeout: float = 10.0,
+    max_bytes: int = MAX_BYTES,
+) -> FetchedPage:
+    page = download_page(
+        url, client=client, resolver=resolver, proxy=proxy, timeout=timeout, max_bytes=max_bytes
+    )
+    text = page.to_text()
+    if len(text) < MIN_TEXT_CHARS:
+        raise JdFetchError(
+            "Not enough text could be read from that page. It may need a login or load "
+            f"its content with JavaScript. {_PASTE}"
+        )
+    return FetchedPage(text, page.final_url)

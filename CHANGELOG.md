@@ -1,6 +1,12 @@
 # Changelog
 
 
+## 0.18.0 (2026-11-17)
+
+- Job search (optional, remote AI only): activates only when a remote AI provider (`gemini`, `openai`, `anthropic`) is ready and `Enable remote AI job search` is switched on in Settings. Save named search preference sets (roles, keywords, locations, separate remote-only locations, remote/hybrid/on-site, employment type, seniority, language, recency, company/site exclusions), auto-save on Search jobs, and delete any saved set from its inline trash icon.
+- Sources & verification: searches via the active provider's web search tool (`google_search`, OpenAI `web_search`, Anthropic `web_search_20250305`) plus keyless public job boards (Arbeitnow, Remotive, Himalayas, Bundesagentur für Arbeit), verifies each link in plain code (`JobPosting` JSON-LD or page-text match, with blocked sites clearly marked or hidden), collapses long country-code lists into readable place names, and stops cleanly with a billing/plan notice (`PlanLimitError`) if a provider requires extra credits or lacks web-search access.
+- Results UX & cache: caches only the latest search run (including filtered-out checks) in SQLite (replaced on each search and removed on Clear results), auto-scrolls to `#search-results` when search finishes, paginates past 20 results, stacks **Review & questions** (opening in a new tab with a themed loading screen) and **Open link**, and adds theme-matching scrollbars to both Job search and Applications tracker tables (`tailrd search ...` in the CLI too).
+
 ## 0.17.0 (2026-11-16)
 
 - Report: removed the redundant `Score breakdown table` below the ATS score progress bars.

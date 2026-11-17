@@ -31,6 +31,7 @@ DEFAULT_EXTRACT_MODELS: dict[str, str] = {
     "fake": "fake",
 }
 LOCAL_PROVIDERS: frozenset[str] = frozenset({"ollama", "fake"})
+WEB_SEARCH_PROVIDERS: frozenset[str] = frozenset({"gemini", "openai", "anthropic"})
 
 
 class Settings(BaseSettings):
@@ -87,6 +88,7 @@ class Settings(BaseSettings):
     cv_mode: Literal["tailored", "strict"] = Field("tailored", validation_alias="TAILRD_CV_MODE")
     default_layout: str = Field("auto", validation_alias="TAILRD_DEFAULT_LAYOUT")
     default_letter_layout: str = Field("auto", validation_alias="TAILRD_DEFAULT_LETTER_LAYOUT")
+    job_search_enabled: bool = Field(False, validation_alias="TAILRD_JOB_SEARCH_ENABLED")
 
     max_cv_upload_bytes: int = 10 * 1024 * 1024
     max_photo_upload_bytes: int = 5 * 1024 * 1024
@@ -113,6 +115,10 @@ class Settings(BaseSettings):
         if self.llm_provider == "ollama":
             return is_loopback(self.llm_base_url)
         return self.llm_provider in LOCAL_PROVIDERS
+
+    @property
+    def supports_web_search(self) -> bool:
+        return self.llm_provider in WEB_SEARCH_PROVIDERS
 
     @property
     def profile_dir(self) -> Path:

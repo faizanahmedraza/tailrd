@@ -8,9 +8,9 @@
   <link rel="icon" href="data:,">
   <link rel="preload" href="/fonts/IBMPlexSans-Regular.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/IBMPlexSerif-Medium.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/static/app.css?v=13">
+  <link rel="stylesheet" href="/static/app.css?v=16">
   <script src="/static/theme.js?v=6"></script>
-  <script src="/static/app.js?v=13" defer></script>
+  <script src="/static/app.js?v=16" defer></script>
   <script src="/static/tour.js?v=1" defer></script>
   {% block head %}{% endblock %}
 </head>
@@ -25,6 +25,9 @@
       <nav aria-label="Main" data-tour="nav">
         <a href="/"{% if current_path == "/" %} aria-current="page"{% endif %}>Home</a>
         <a href="/jobs/new"{% if current_path and current_path.startswith("/jobs") %} aria-current="page"{% endif %}>New job</a>
+        {% if job_search_status is defined and job_search_status().active %}
+        <a href="/search"{% if current_path and current_path.startswith("/search") %} aria-current="page"{% endif %}>Job search</a>
+        {% endif %}
         <a href="/profile"{% if current_path and current_path.startswith("/profile") %} aria-current="page"{% endif %}>Profile</a>
         <a href="/tracker"{% if current_path and current_path.startswith("/tracker") %} aria-current="page"{% endif %}>Applications</a>
         <a href="/settings"{% if current_path and current_path.startswith("/settings") %} aria-current="page"{% endif %}>Settings</a>

@@ -69,3 +69,28 @@ def ai_status(settings: Settings) -> AiStatus:
         f"Your CV text without email, phone and street address is sent to {provider}. "
         "Photo and signature are never sent.",
     )  # fmt: skip
+
+
+@dataclass(frozen=True)
+class JobSearchStatus:
+    active: bool
+    reason: str = ""
+
+
+def job_search_status(settings: Settings) -> JobSearchStatus:
+    """Job search activates only when a remote AI model is ready and the feature is enabled."""
+    if not settings.supports_web_search:
+        return JobSearchStatus(
+            False,
+            "Job search requires a remote AI provider (Gemini, OpenAI, or Anthropic). "
+            "Local models such as Ollama cannot run live web search.",
+        )
+    status = ai_status(settings)
+    if not status.ready:
+        return JobSearchStatus(False, f"{status.headline} {status.detail}".strip())
+    if not settings.job_search_enabled:
+        return JobSearchStatus(
+            False,
+            "Job search is turned off. Turn on 'Remote AI job search' in Settings to enable it.",
+        )
+    return JobSearchStatus(True)

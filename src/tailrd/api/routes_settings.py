@@ -10,6 +10,7 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, Response
 from pydantic import SecretStr
 
+from tailrd.ai_status import job_search_status
 from tailrd.api.routes_profile import error_page, profile_service, redirect, render_page, set_flash
 from tailrd.config import DEFAULT_EXTRACT_MODELS, DEFAULT_WRITE_MODELS, Provider, Settings
 from tailrd.errors import ConfigError, ProfileValidationError, TailrdError
@@ -95,6 +96,8 @@ async def settings_page(request: Request) -> Response:
         "output_dir": str(s.output_dir),
         "link_dir": s.link_dir,
         "is_wsl": is_wsl(),
+        "job_search_enabled": s.job_search_enabled,
+        "job_search": job_search_status(s),
     }
     return render_page(request, "settings.html", ctx)
 
@@ -115,6 +118,7 @@ async def settings_save(
     default_layout: str = Form("auto"),
     default_letter_layout: str = Form("auto"),
     link_dir: str = Form(""),
+    job_search_enabled: str = Form(""),
 ) -> Response:
     try:
         if provider not in PROVIDERS:
@@ -170,6 +174,7 @@ async def settings_save(
             if chosen_provider in ("ollama", prev_provider):
                 chosen_provider = "anthropic"
 
+        search_on = bool(job_search_enabled.strip())
         env_updates = {
             "TAILRD_LLM_PROVIDER": chosen_provider,
             "TAILRD_LLM_WRITE_MODEL": write_model.strip(),
@@ -181,6 +186,7 @@ async def settings_save(
             "TAILRD_DEFAULT_LAYOUT": chosen_layout,
             "TAILRD_DEFAULT_LETTER_LAYOUT": chosen_letter,
             "TAILRD_LINK_DIR": link_dir.strip(),
+            "TAILRD_JOB_SEARCH_ENABLED": "true" if search_on else "false",
             **key_updates,
         }
         update_env_file(request.app.state.env_path, env_updates)
@@ -196,6 +202,7 @@ async def settings_save(
         s.default_layout = chosen_layout
         s.default_letter_layout = chosen_letter
         s.link_dir = link_dir.strip()
+        s.job_search_enabled = search_on
         if g_key:
             s.gemini_api_key = SecretStr(g_key)
         if o_key:

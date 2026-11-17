@@ -50,17 +50,18 @@ def html_to_text(html: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 
-def _flatten(value: Any) -> str:
+def flatten_ld(value: Any) -> str:
+    """A JSON-LD value (string, list or nested object) as plain text."""
     if isinstance(value, str):
         return value
     if isinstance(value, list):
-        return ", ".join(filter(None, (_flatten(v) for v in value)))
+        return ", ".join(filter(None, (flatten_ld(v) for v in value)))
     if isinstance(value, dict):
         for key in ("name", "value", "addressLocality", "@id"):
             if key in value:
-                return _flatten(value[key])
+                return flatten_ld(value[key])
         if "address" in value:
-            return _flatten(value["address"])
+            return flatten_ld(value["address"])
     return ""
 
 
@@ -77,25 +78,32 @@ def _find_jobposting(node: Any) -> dict[str, Any] | None:
     return None
 
 
-def extract_jobposting(html: str) -> str:
-    """Key fields of a schema.org JobPosting as text, or an empty string."""
+def find_jobposting(html: str) -> dict[str, Any] | None:
+    """The first schema.org JobPosting object on the page, or None."""
     for raw in _LD_JSON.findall(html):
         try:
             posting = _find_jobposting(json.loads(raw))
         except ValueError:
             continue
-        if posting is None:
-            continue
-        fields = {
-            "Job title": posting.get("title"),
-            "Company": posting.get("hiringOrganization"),
-            "Location": posting.get("jobLocation"),
-            "Job ID": posting.get("identifier"),
-            "Employment type": posting.get("employmentType"),
-        }
-        lines = [f"{label}: {_flatten(v)}" for label, v in fields.items() if _flatten(v)]
-        description = posting.get("description")
-        if isinstance(description, str) and description.strip():
-            lines.append(html_to_text(description))
-        return "\n".join(lines)
-    return ""
+        if posting is not None:
+            return posting
+    return None
+
+
+def extract_jobposting(html: str) -> str:
+    """Key fields of a schema.org JobPosting as text, or an empty string."""
+    posting = find_jobposting(html)
+    if posting is None:
+        return ""
+    fields = {
+        "Job title": posting.get("title"),
+        "Company": posting.get("hiringOrganization"),
+        "Location": posting.get("jobLocation"),
+        "Job ID": posting.get("identifier"),
+        "Employment type": posting.get("employmentType"),
+    }
+    lines = [f"{label}: {flatten_ld(v)}" for label, v in fields.items() if flatten_ld(v)]
+    description = posting.get("description")
+    if isinstance(description, str) and description.strip():
+        lines.append(html_to_text(description))
+    return "\n".join(lines)

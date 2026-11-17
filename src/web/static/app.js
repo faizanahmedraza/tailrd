@@ -392,13 +392,48 @@
       formData.set(ev.submitter.name, ev.submitter.value);
     }
     const origButtonText = button ? button.textContent : "";
+    const openInNewTab = form.hasAttribute("data-new-tab");
+    const newTab = openInNewTab ? window.open("", "_blank") : null;
+    const busyText = form.dataset.busy || "Processing... Please wait.";
+    if (newTab && !newTab.closed) {
+      const cs = getComputedStyle(document.documentElement);
+      const bg = cs.getPropertyValue("--bg").trim() || "#F5F3EE";
+      const surface = cs.getPropertyValue("--surface").trim() || "#FFFFFF";
+      const text = cs.getPropertyValue("--text").trim() || "#1A1C20";
+      const muted = cs.getPropertyValue("--text-muted").trim() || "#575D67";
+      const primary = cs.getPropertyValue("--primary").trim() || "#0F6E6E";
+      const border = cs.getPropertyValue("--border").trim() || "#D8D3C8";
+      const d = newTab.document;
+      d.open();
+      d.write(
+        "<!doctype html><html lang='en'><head><meta charset='utf-8'>" +
+          "<title>Opening job - Tailrd</title><style>" +
+          "body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;" +
+          "background:" + bg + ";color:" + text + ";font:400 16px/1.5 'IBM Plex Sans',system-ui,sans-serif}" +
+          ".box{max-width:460px;width:100%;padding:28px 32px;background:" + surface + ";" +
+          "border:1px solid " + border + ";border-left:3px solid " + primary + ";border-radius:2px}" +
+          ".head{display:flex;align-items:center;gap:12px;margin-bottom:8px}" +
+          ".spin{width:18px;height:18px;border:2px solid " + border + ";border-top-color:" + primary + ";" +
+          "border-radius:50%;animation:r .8s linear infinite;flex-shrink:0}" +
+          "@keyframes r{to{transform:rotate(360deg)}}" +
+          "p{margin:0;color:" + muted + ";font-size:14px}" +
+          ".time{margin-left:auto;color:" + muted + ";font-variant-numeric:tabular-nums;font-size:13px}" +
+          "</style></head><body><div class='box' role='status' aria-live='polite'>" +
+          "<div class='head'><span class='spin' aria-hidden='true'></span><strong id='t'></strong>" +
+          "<span class='time' id='e'>0:00</span></div>" +
+          "<p>Reading the job description and preparing your Review &amp; questions page.</p>" +
+          "</div></body></html>"
+      );
+      d.close();
+      const tEl = d.getElementById("t");
+      if (tEl) tEl.textContent = busyText;
+    }
     if (button) {
       button.disabled = true;
       button.setAttribute("aria-busy", "true");
-      button.textContent = "Working...";
+      button.textContent = openInNewTab ? "Opening..." : "Working...";
     }
     let timer = null;
-    const busyText = form.dataset.busy || "Processing... Please wait.";
     const existingBusy = form.querySelector(".busy-banner");
     if (existingBusy) existingBusy.remove();
     const note = document.createElement("div");
@@ -424,7 +459,14 @@
     row.appendChild(elapsed);
     const clock = window.setInterval(() => {
       const secs = Math.floor((Date.now() - started) / 1000);
-      elapsed.textContent = Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0");
+      const formatted = Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0");
+      elapsed.textContent = formatted;
+      if (newTab && !newTab.closed) {
+        try {
+          const eEl = newTab.document.getElementById("e");
+          if (eEl) eEl.textContent = formatted;
+        } catch (_) { /* navigated */ }
+      }
     }, 1000);
     const run = formUrl.match(/\/jobs\/([^/?#]+)\/(?:generate|report\/skill)$/);
     if (run) {
@@ -484,7 +526,7 @@
         }
       });
       note.focus();
-    } else {
+    } else if (!openInNewTab) {
       const bar = button ? button.closest(".sticky-actions") : null;
       if (bar && form.contains(bar)) {
         bar.before(note);
@@ -529,13 +571,34 @@
         }
         throw new Error(message);
       }
+      if (openInNewTab && res.redirected && res.url) {
+        if (button) {
+          button.disabled = false;
+          button.removeAttribute("aria-busy");
+          if (origButtonText) button.textContent = origButtonText;
+        }
+        note.remove();
+        unlock();
+        if (newTab && !newTab.closed) newTab.location.replace(res.url);
+        else window.open(res.url, "_blank");
+        return;
+      }
+      if (newTab && !newTab.closed) newTab.close();
       if (res.redirected && res.url) {
         window.history.pushState({}, "", res.url);
       }
       show(await res.text());
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      const hash = res.url ? new URL(res.url).hash : "";
+      const scrollSel = hash || (button && button.value === "search" ? form.dataset.scrollTarget : "");
+      const scrollTarget = scrollSel ? document.querySelector(scrollSel) : null;
+      if (scrollTarget) {
+        scrollTarget.scrollIntoView({ behavior: "smooth", block: "start" });
+      } else {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
     } catch (err) {
       stopTimers();
+      if (newTab && !newTab.closed) newTab.close();
       if (button) {
         button.disabled = false;
         button.removeAttribute("aria-busy");

@@ -129,6 +129,30 @@
   </fieldset>
 
   <fieldset class="card">
+    <legend><strong>Remote AI job search (optional)</strong></legend>
+    <p class="hint" style="margin-top:0">
+      Search the web for verified job postings matching saved search preferences (roles, locations, remote/on-site, job type, filters) and send any match straight to Review &amp; questions. Activates only when a remote AI provider (Gemini, OpenAI, or Anthropic) is configured and ready.
+    </p>
+    <label class="inline choice">
+      <input type="checkbox" name="job_search_enabled" value="1"{% if job_search_enabled %} checked{% endif %}>
+      <span><strong>Enable remote AI job search</strong></span>
+    </label>
+    {% if job_search is defined %}
+      {% if job_search.active %}
+      <p class="hint"><span class="badge badge-success">Active</span> Available in the top menu under <a href="/search">Job search</a>.</p>
+      {% elif job_search_enabled %}
+      <p class="notice" role="status">{{ job_search.reason }}</p>
+      {% else %}
+      <p class="hint">Off by default. Also requires a remote AI provider with an API key (local Ollama cannot search the web).</p>
+      {% endif %}
+    {% endif %}
+    <details style="margin-top:8px">
+      <summary>What is sent &amp; privacy</summary>
+      <p class="hint" style="margin-top:8px">Only your job search preferences (roles, keywords, locations, job type, filters) are sent to the active remote AI provider and optional keyless job board APIs (Arbeitnow, Remotive, Himalayas, Bundesagentur für Arbeit). Your CV, profile, contact details, photo and signature are never sent, and Tailrd never stores or hosts job listings.</p>
+    </details>
+  </fieldset>
+
+  <fieldset class="card">
     <legend><strong>Copy of your output folder (optional, for WSL)</strong></legend>
     <p class="hint" style="margin-top:0">
       {% if is_wsl %}You are running in WSL.{% else %}Useful when Tailrd runs in WSL.{% endif %}

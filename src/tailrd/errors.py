@@ -34,12 +34,28 @@ class JdFetchError(TailrdError):
     pass
 
 
+class BadLinkError(JdFetchError):
+    """The link is malformed, its host does not exist, or it points at a local or private address."""
+
+
+class PageStatusError(JdFetchError):
+    """The page answered with an HTTP error status."""
+
+    def __init__(self, user_message: str, status: int) -> None:
+        super().__init__(user_message, detail=f"HTTP {status}")
+        self.status = status
+
+
 class JdIncompleteError(TailrdError):
     pass
 
 
 class LlmUnavailableError(TailrdError):
     pass
+
+
+class PlanLimitError(LlmUnavailableError):
+    """The provider plan does not cover the request (no credits, billing off, feature not included)."""
 
 
 class LlmSchemaError(TailrdError):

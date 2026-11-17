@@ -8,6 +8,7 @@ from tailrd import __version__
 from tailrd.cli_apply import apply, demo
 from tailrd.cli_job import job_app
 from tailrd.cli_profile import profile_app
+from tailrd.cli_search import search_app
 from tailrd.cli_tracker import tracker_app
 from tailrd.config import get_settings
 from tailrd.doctor import run_checks
@@ -17,6 +18,7 @@ from tailrd.logging_setup import setup_logging
 app = typer.Typer(help="Tailrd: your application, fitted to every job.", no_args_is_help=True)
 app.add_typer(profile_app, name="profile")
 app.add_typer(job_app, name="job")
+app.add_typer(search_app, name="search")
 app.add_typer(tracker_app, name="tracker")
 app.command("apply")(apply)
 app.command("demo")(demo)

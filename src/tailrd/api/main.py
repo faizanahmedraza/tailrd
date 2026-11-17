@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from tailrd import __version__
-from tailrd.ai_status import ai_status
+from tailrd.ai_status import ai_status, job_search_status
 from tailrd.api.routes_assets import router as assets_router
 from tailrd.api.routes_demo import router as demo_router
 from tailrd.api.routes_generate import router as generate_router
@@ -22,6 +22,7 @@ from tailrd.api.routes_jobs import router as jobs_router
 from tailrd.api.routes_layouts import router as layouts_router
 from tailrd.api.routes_profile import router as profile_router
 from tailrd.api.routes_profiles import router as profiles_router
+from tailrd.api.routes_search import router as search_router
 from tailrd.api.routes_settings import router as settings_router
 from tailrd.api.routes_tracker import router as tracker_router
 from tailrd.config import Settings, get_settings
@@ -91,6 +92,7 @@ def create_app(settings: Settings | None = None, llm: LlmClient | None = None) -
                 "app_env": request.app.state.settings.app_env,
                 "current_path": request.url.path,
                 "ai_status": lambda: ai_status(request.app.state.settings),
+                "job_search_status": lambda: job_search_status(request.app.state.settings),
                 "profile_info": lambda: _profile_info(request.app.state.settings),
             }
         ],
@@ -101,6 +103,7 @@ def create_app(settings: Settings | None = None, llm: LlmClient | None = None) -
     app.include_router(assets_router)
     app.include_router(generate_router)
     app.include_router(jobs_router)
+    app.include_router(search_router)
     app.include_router(tracker_router)
     app.include_router(settings_router)
     app.include_router(demo_router)

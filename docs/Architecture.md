@@ -102,6 +102,14 @@ tailrd/
         fetcher.py           guarded URL fetch + HTML to text
         extractor.py         text -> JobDescription
         slug.py              job ID generation
+      search/
+        models.py            SearchPreferences, JobCandidate, VerifiedJob, SearchRun
+        store.py             saved search preferences (data/job_search.json)
+        cache.py             single-slot SQLite cache for the latest search run (replaced on search, cleared on clear)
+        boards.py            keyless public job board APIs (Arbeitnow, Remotive, Himalayas, Bundesagentur)
+        finder.py            preference-only prompt -> remote AI web search
+        verify.py            plain-code URL fetch, JobPosting JSON-LD / text check, dedupe
+        service.py           remote-AI gating + search orchestration
       gaps/
         detector.py          deterministic requirement vs profile comparison
         questions.py         question batch builder (LLM-assisted wording, deterministic logic)
@@ -134,7 +142,7 @@ tailrd/
         db.py  repo.py
       api/
         main.py              app factory, security middleware
-        routes_profile.py  routes_jobs.py  routes_assets.py  routes_settings.py  routes_tracker.py
+        routes_profile.py  routes_jobs.py  routes_assets.py  routes_search.py  routes_settings.py  routes_tracker.py
     templates/               DOCUMENT templates (layouts), data-driven
       cv/
         lebenslauf_de/       manifest.json, layout.html.j2, style.css
@@ -157,6 +165,7 @@ tailrd/
       source/                raw uploaded CV
       assets/                photo.<ext>, signature.png
     tailrd.db
+    job_search.json          saved job search preference sets (no job listings stored)
   output/                    git-ignored
     <Company>/<JobID>_<YYYYMMDD-HHMMSS>/
     CV_<FullName>.pdf  CoverLetter_<FullName>.pdf
