@@ -72,7 +72,7 @@
         </dl>
         {% set ai = loop.index %}
         {% if a.ats.missing %}
-        <form method="post" action="/jobs/{{ sid }}/report/skill" data-lock-page data-busy="Updating your CV and cover letter..." class="missing-form">
+        <form method="post" action="/jobs/{{ sid }}/report/skill" data-lock-page data-busy="Updating your CV and cover letter..." data-notify-title="Documents updated" data-notify-body="Your CV and cover letter have been regenerated." class="missing-form">
           <ul class="missing-list">
             {% for kw in a.ats.missing %}
             <li>
@@ -181,7 +181,7 @@
       </div>
     </div>
     {% endfor %}
-    <form method="post" action="/jobs/{{ sid }}/report/question" data-lock-page data-busy="Writing your answer... Please wait.">
+    <form method="post" action="/jobs/{{ sid }}/report/question" data-lock-page data-busy="Writing your answer... Please wait." data-notify-title="Answer ready" data-notify-body="Your tailored application answer is ready.">
       <label for="question-text" style="margin-top:0">Question from the application form</label>
       <textarea id="question-text" name="question" rows="3" maxlength="2000" required placeholder="For example: Why do you want to work for us?"></textarea>
       <label for="question-limit">Maximum characters (spaces count)</label>

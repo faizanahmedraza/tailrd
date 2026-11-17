@@ -935,6 +935,7 @@ label.inline.choice { display: flex; margin: var(--s2) 0; }
 .busy-head { display: flex; align-items: center; gap: var(--s3); }
 .busy-head strong { font-weight: 600; }
 .busy-elapsed { margin-left: auto; color: var(--text-muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.busy-notify { margin-top: var(--s3); font-size: var(--fs-sm); color: var(--text-muted); }
 .busy-banner.notice::before { display: none; }
 .busy-banner.notice { padding-left: 14px; }
 .busy-steps { margin: var(--s3) 0 0; padding: 0; list-style: none; }

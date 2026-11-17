@@ -284,8 +284,19 @@
         } else {
           showToast("warning", "The AI found nothing in your profile to answer these questions with. Please write your own answers.");
         }
+        if (window.TailrdNotify) {
+          window.TailrdNotify.notifyIfBackground(
+            "AI suggestions ready",
+            filled ? ("Suggested options for " + filled + " of " + asked + " questions.") : "No matching profile facts found for these questions.",
+            { tag: "tailrd-suggest" }
+          );
+        }
       } catch (err) {
-        showToast("error", err && err.message && err.message !== "Failed to fetch" ? err.message : "Could not reach Tailrd. Is it still running?");
+        const errMsg = err && err.message && err.message !== "Failed to fetch" ? err.message : "Could not reach Tailrd. Is it still running?";
+        showToast("error", errMsg);
+        if (window.TailrdNotify) {
+          window.TailrdNotify.notifyIfBackground("AI suggestions failed", errMsg, { tag: "tailrd-suggest" });
+        }
       } finally {
         target.disabled = false;
         target.removeAttribute("aria-busy");
@@ -395,6 +406,8 @@
     const openInNewTab = form.hasAttribute("data-new-tab");
     const newTab = openInNewTab ? window.open("", "_blank") : null;
     const busyText = form.dataset.busy || "Processing... Please wait.";
+    const notifyTitle = form.getAttribute("data-notify-title") || "";
+    const notifyBody = form.getAttribute("data-notify-body") || "";
     if (newTab && !newTab.closed) {
       const cs = getComputedStyle(document.documentElement);
       const bg = cs.getPropertyValue("--bg").trim() || "#F5F3EE";
@@ -496,6 +509,24 @@
         } catch (_) { /* the next poll tries again */ }
       }, 1000);
     }
+    if ((notifyTitle || form.hasAttribute("data-lock-page")) && window.TailrdNotify && window.TailrdNotify.canPrompt()) {
+      const nRow = document.createElement("div");
+      nRow.className = "busy-notify";
+      const nBtn = document.createElement("button");
+      nBtn.type = "button";
+      nBtn.className = "sm";
+      nBtn.textContent = "Notify me when ready";
+      nBtn.addEventListener("click", async () => {
+        const perm = await window.TailrdNotify.requestPermission();
+        if (perm === "granted") {
+          nRow.textContent = "Desktop notification enabled for when this finishes.";
+        } else if (perm === "denied") {
+          nRow.textContent = "Notifications are blocked in your browser settings.";
+        }
+      });
+      nRow.appendChild(nBtn);
+      note.appendChild(nRow);
+    }
     const stopTimers = () => {
       window.clearInterval(clock);
       if (timer) window.clearInterval(timer);
@@ -581,6 +612,13 @@
         unlock();
         if (newTab && !newTab.closed) newTab.location.replace(res.url);
         else window.open(res.url, "_blank");
+        if (notifyTitle && window.TailrdNotify) {
+          window.TailrdNotify.notifyIfBackground(
+            notifyTitle,
+            notifyBody || "Your page is ready in Tailrd.",
+            { tag: "tailrd-task" }
+          );
+        }
         return;
       }
       if (newTab && !newTab.closed) newTab.close();
@@ -588,6 +626,22 @@
         window.history.pushState({}, "", res.url);
       }
       show(await res.text());
+      if ((notifyTitle || form.hasAttribute("data-lock-page")) && window.TailrdNotify) {
+        const errToast = document.querySelector("#toast-tray .toast-error");
+        if (!res.ok || errToast) {
+          window.TailrdNotify.notifyIfBackground(
+            "Tailrd needs your attention",
+            (errToast && errToast.textContent ? errToast.textContent.trim() : "") || "The task did not finish cleanly.",
+            { tag: "tailrd-task" }
+          );
+        } else {
+          window.TailrdNotify.notifyIfBackground(
+            notifyTitle || "Task finished",
+            notifyBody || document.title,
+            { tag: "tailrd-task" }
+          );
+        }
+      }
       const hash = res.url ? new URL(res.url).hash : "";
       const scrollSel = hash || (button && button.value === "search" ? form.dataset.scrollTarget : "");
       const scrollTarget = scrollSel ? document.querySelector(scrollSel) : null;
@@ -607,14 +661,15 @@
       note.remove();
       unlock();
       const timedOut = err && err.name === "AbortError";
-      showToast(
-        "error",
-        timedOut
-          ? "This is taking too long, so Tailrd stopped waiting. Try again, or turn off the AI model for this step."
-          : err && err.message && err.message !== "Failed to fetch"
-            ? err.message
-            : "Could not reach Tailrd. Is it still running?"
-      );
+      const errText = timedOut
+        ? "This is taking too long, so Tailrd stopped waiting. Try again, or turn off the AI model for this step."
+        : err && err.message && err.message !== "Failed to fetch"
+          ? err.message
+          : "Could not reach Tailrd. Is it still running?";
+      showToast("error", errText);
+      if ((notifyTitle || form.hasAttribute("data-lock-page")) && window.TailrdNotify) {
+        window.TailrdNotify.notifyIfBackground("Task could not finish", errText, { tag: "tailrd-task" });
+      }
     } finally {
       window.clearTimeout(abortTimer);
     }

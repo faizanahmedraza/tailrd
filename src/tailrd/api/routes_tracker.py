@@ -9,7 +9,7 @@ from typing import get_args
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, File, Form, Query, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 
 from tailrd.api.routes_profile import error_page, redirect, render_page, set_flash
 from tailrd.errors import OutputPathError, ProfileValidationError, TailrdError
@@ -196,6 +196,28 @@ async def tracker_file(request: Request, app_id: int, filename: str) -> Response
     return FileResponse(
         target,
         media_type=TRACKER_MEDIA[target.suffix],
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@router.get("/tracker/due.json")
+async def tracker_due_json(request: Request) -> Response:
+    """Return open applications whose follow-up reminder is due today."""
+    today = date.today()
+    due = _repo(request).due(today)
+    return JSONResponse(
+        {
+            "today": today.isoformat(),
+            "due": [
+                {
+                    "id": a.id,
+                    "company": a.company,
+                    "role": a.role,
+                    "follow_up_on": a.follow_up_on.isoformat() if a.follow_up_on else None,
+                }
+                for a in due
+            ],
+        },
         headers={"Cache-Control": "no-store"},
     )
 

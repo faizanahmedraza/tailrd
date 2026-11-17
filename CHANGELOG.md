@@ -1,6 +1,13 @@
 # Changelog
 
 
+## 0.19.0 (2026-11-17)
+
+- Browser desktop notifications (local-only via the Browser `Notification` API, no external push service):
+  - Added a **Desktop notifications** card under Settings (`Off` / `Active` / `Blocked`, `Enable notifications` / `Turn off`, and `Send test notification`), stored per browser in `localStorage`.
+  - Long-running tasks (CV/cover letter generation, document updates, AI answer writing, AI gap suggestions, job search, job analysis, CV import, and demo runs) notify when finished or errored while the Tailrd tab is in the background (`document.hidden`), plus an inline **Notify me when ready** prompt inside the busy banner when permission has not been set yet.
+  - Added `GET /tracker/due.json` and periodic polling while any Tailrd tab is open to surface due follow-up reminders once per day per application, focusing Tailrd and opening `/tracker` when clicked.
+
 ## 0.18.0 (2026-11-17)
 
 - Job search (optional, remote AI only): activates only when a remote AI provider (`gemini`, `openai`, `anthropic`) is ready and `Enable remote AI job search` is switched on in Settings. Save named search preference sets (roles, keywords, locations, separate remote-only locations, remote/hybrid/on-site, employment type, seniority, language, recency, company/site exclusions), auto-save on Search jobs, and delete any saved set from its inline trash icon.

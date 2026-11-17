@@ -18,7 +18,7 @@
 {% endif %}
 
 <section class="card" aria-label="Job intake" style="max-width:var(--wizard-w)" data-tour="job-intake">
-  <form method="post" action="/jobs/analyze" data-busy="Reading the job description and its requirements...">
+  <form method="post" action="/jobs/analyze" data-busy="Reading the job description and its requirements..." data-notify-title="Job analysis ready" data-notify-body="Review the extracted details and questions.">
     <label for="job-text" style="margin-top:0">Job description</label>
     <textarea id="job-text" name="text" rows="12" placeholder="Paste the job posting text here, including the requirements."></textarea>
     <label for="job-url">Or a link to the job posting</label>

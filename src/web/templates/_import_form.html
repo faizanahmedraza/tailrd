@@ -1,7 +1,7 @@
 {% from "_dropzone.html" import dropzone %}
 {% macro import_form(provider, is_local, button="Build my profile") %}
 {% set ai = ai_status() %}
-<form method="post" action="/profile/import" enctype="multipart/form-data" data-busy="Reading your CV and building your profile...">
+<form method="post" action="/profile/import" enctype="multipart/form-data" data-busy="Reading your CV and building your profile..." data-notify-title="Profile import ready" data-notify-body="Review your imported profile fields.">
   <div class="card">
     <h3><span class="muted">1.</span> Give Tailrd your CV</h3>
 

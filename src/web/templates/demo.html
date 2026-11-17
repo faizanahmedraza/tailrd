@@ -52,11 +52,11 @@
   <p>Uses a made-up profile (<em>Lena Schneider</em>) and a sample German or English job. It creates German and English CVs and cover letters plus a full fit report in <code>{{ demo_out }}</code>. This takes up to a minute.</p>
 
   <div class="actions">
-    <form method="post" action="/demo/run" class="inline" data-busy="Running the demo with the German job (DE and EN documents and a fit report)...">
+    <form method="post" action="/demo/run" class="inline" data-busy="Running the demo with the German job (DE and EN documents and a fit report)..." data-notify-title="Demo documents ready" data-notify-body="Your demo CVs, letters, and fit report are ready.">
       <input type="hidden" name="job_lang" value="de">
       <button type="submit" class="primary">Run demo: German job</button>
     </form>
-    <form method="post" action="/demo/run" class="inline" data-busy="Running the demo with the English job (DE and EN documents and a fit report)...">
+    <form method="post" action="/demo/run" class="inline" data-busy="Running the demo with the English job (DE and EN documents and a fit report)..." data-notify-title="Demo documents ready" data-notify-body="Your demo CVs, letters, and fit report are ready.">
       <input type="hidden" name="job_lang" value="en">
       <button type="submit">Run demo: English job</button>
     </form>
