@@ -1,7 +1,7 @@
 {% macro app_actions(a, back) %}
 <div class="row-actions">
   {% if a.status == "draft" %}
-  <form method="post" action="/tracker/{{ a.id }}/resume"><button type="submit" class="sm primary">Continue</button></form>
+  <form method="post" action="/tracker/{{ a.id }}/resume" data-lock-page data-busy="Opening your draft..."><button type="submit" class="sm primary">Continue</button></form>
   {% endif %}
   <form method="post" action="/tracker/{{ a.id }}/delete" data-confirm="Delete the application at {{ a.company }} ({{ a.role }})? Its files in the output folder are kept.">
     <input type="hidden" name="back" value="{{ back }}">

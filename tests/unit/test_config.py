@@ -26,7 +26,7 @@ def test_missing_key_raises_only_when_requested() -> None:
 def test_auto_selects_provider_when_creds_present() -> None:
     s_anth = make(ANTHROPIC_API_KEY="sk-ant-123")
     assert s_anth.llm_provider == "anthropic"
-    assert s_anth.write_model == "claude-sonnet-4-5"
+    assert s_anth.write_model == "claude-sonnet-5-5"
     s_oai = make(OPENAI_API_KEY="sk-proj-123")
     assert s_oai.llm_provider == "openai"
     assert s_oai.write_model == "gpt-4.1"

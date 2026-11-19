@@ -42,8 +42,7 @@ class AnthropicClient(BaseLlmClient):
     def _send(self, req: LlmRequest, model: str, json_mode: bool) -> str:
         body = {
             "model": model,
-            "max_tokens": req.max_output_tokens or 4096,
-            "temperature": req.temperature,
+            "max_tokens": req.max_output_tokens or 20000,
             "system": req.system,
             "messages": [{"role": "user", "content": req.user}],
         }
@@ -57,15 +56,17 @@ class AnthropicClient(BaseLlmClient):
         blocks = data.get("content") or []
         text = "".join(str(b.get("text", "")) for b in blocks if b.get("type") == "text")
         if not text:
-            raise TransientLlmError("Anthropic returned an empty answer")
+            btypes = [b.get("type") for b in blocks if isinstance(b, dict)]
+            raise TransientLlmError(
+                f"Anthropic returned an empty answer (stop_reason={data.get('stop_reason')}, blocks={btypes})"
+            )
         return text
 
     def search_web(self, req: LlmRequest, schema: type[T]) -> WebSearchReply[T]:
         model = self._models[req.task]
         body: dict[str, object] = {
             "model": model,
-            "max_tokens": req.max_output_tokens or 4096,
-            "temperature": req.temperature,
+            "max_tokens": req.max_output_tokens or 20000,
             "system": self._search_system(req, schema),
             "tools": [{"type": "web_search_20250305", "name": "web_search", "max_uses": 5}],
             "messages": [{"role": "user", "content": req.user}],

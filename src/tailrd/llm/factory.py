@@ -26,6 +26,7 @@ def try_create_client(settings: Settings) -> tuple[LlmClient | None, str]:
 def create_client(settings: Settings) -> LlmClient:
     extract, write = settings.extract_model, settings.write_model
     base, attempts = settings.llm_base_url, settings.llm_max_attempts
+    timeout = settings.effective_llm_timeout_s
     match settings.llm_provider:
         case "gemini":
             return GeminiClient(
@@ -33,7 +34,7 @@ def create_client(settings: Settings) -> LlmClient:
                 extract_model=extract,
                 write_model=write,
                 base_url=base,
-                http=build_client(settings.llm_timeout_s, settings.http_proxy),
+                http=build_client(timeout, settings.http_proxy),
                 max_attempts=attempts,
             )
         case "openai":
@@ -42,7 +43,7 @@ def create_client(settings: Settings) -> LlmClient:
                 extract_model=extract,
                 write_model=write,
                 base_url=base,
-                http=build_client(settings.llm_timeout_s, settings.http_proxy),
+                http=build_client(timeout, settings.http_proxy),
                 max_attempts=attempts,
             )
         case "anthropic":
@@ -51,7 +52,7 @@ def create_client(settings: Settings) -> LlmClient:
                 extract_model=extract,
                 write_model=write,
                 base_url=base,
-                http=build_client(settings.llm_timeout_s, settings.http_proxy),
+                http=build_client(timeout, settings.http_proxy),
                 max_attempts=attempts,
             )
         case "ollama":
@@ -59,7 +60,7 @@ def create_client(settings: Settings) -> LlmClient:
                 extract_model=extract,
                 write_model=write,
                 base_url=base,
-                timeout_s=settings.llm_timeout_s,
+                timeout_s=timeout,
                 num_ctx=settings.ollama_num_ctx,
                 max_attempts=attempts,
             )

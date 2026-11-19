@@ -161,6 +161,7 @@ def test_anthropic_shape() -> None:
     def handler(req: httpx.Request) -> httpx.Response:
         assert req.headers["x-api-key"] == "k"
         assert "anthropic-version" in req.headers
+        assert "temperature" not in json.loads(req.content)
         return httpx.Response(200, json={"content": [{"type": "text", "text": '{"name": "a"}'}]})
 
     c, _ = client_with(handler, AnthropicClient)

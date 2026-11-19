@@ -1,6 +1,16 @@
 # Changelog
 
 
+## 0.22.0 (2026-11-19)
+
+- Anthropic Claude 5.5 support:
+  - Updated default Anthropic models in `config.py` and the Settings UI to `claude-sonnet-5-5` (write) and `claude-haiku-5-5` (extract).
+  - Removed the deprecated `temperature` parameter from Anthropic Messages API and web search payloads, raised default `max_tokens` to `20000` so reasoning/thinking tokens do not truncate responses, and included `stop_reason` / block types in empty-answer error messages.
+- Per-provider default timeouts:
+  - Defaulted `TAILRD_LLM_TIMEOUT_S` to `300s` for Ollama and `120s` for remote providers (`gemini`, `openai`, `anthropic`) when unset or left empty in `.env`.
+- Applications UI:
+  - Added page-lock busy overlay (`data-lock-page`) to the **Continue** draft button in `_app_actions.html` so resuming a draft matches the rest of the UI instead of rendering inline inside the table row.
+
 ## 0.21.0 (2026-11-19)
 
 - Ollama reliability & structured outputs:

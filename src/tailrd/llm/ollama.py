@@ -49,7 +49,7 @@ class OllamaClient(BaseLlmClient):
         extract_model: str,
         write_model: str,
         base_url: str = "",
-        timeout_s: float = 120.0,
+        timeout_s: float = 300.0,
         num_ctx: int = 8192,
         http: httpx.Client | None = None,
         max_attempts: int = 4,

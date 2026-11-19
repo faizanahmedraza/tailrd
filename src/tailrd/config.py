@@ -19,19 +19,21 @@ Provider = Literal["gemini", "openai", "anthropic", "ollama", "fake"]
 DEFAULT_WRITE_MODELS: dict[str, str] = {
     "gemini": "gemini-3.5-flash",
     "openai": "gpt-4.1",
-    "anthropic": "claude-sonnet-4-5",
+    "anthropic": "claude-sonnet-5-5",
     "ollama": "qwen3:14b",
     "fake": "fake",
 }
 DEFAULT_EXTRACT_MODELS: dict[str, str] = {
     "gemini": "gemini-3.1-flash-lite",
     "openai": "gpt-4.1-mini",
-    "anthropic": "claude-haiku-4-5",
+    "anthropic": "claude-haiku-5-5",
     "ollama": "qwen3:14b",
     "fake": "fake",
 }
 LOCAL_PROVIDERS: frozenset[str] = frozenset({"ollama", "fake"})
 WEB_SEARCH_PROVIDERS: frozenset[str] = frozenset({"gemini", "openai", "anthropic"})
+DEFAULT_LLM_TIMEOUT_S = 120.0
+DEFAULT_OLLAMA_TIMEOUT_S = 300.0
 
 
 class Settings(BaseSettings):
@@ -54,9 +56,17 @@ class Settings(BaseSettings):
     llm_write_model: str = Field("", validation_alias="TAILRD_LLM_WRITE_MODEL")
     llm_extract_model: str = Field("", validation_alias="TAILRD_LLM_EXTRACT_MODEL")
     llm_base_url: str = Field("", validation_alias="TAILRD_LLM_BASE_URL")
-    llm_timeout_s: float = Field(120.0, validation_alias="TAILRD_LLM_TIMEOUT_S")
+    llm_timeout_s: float | None = Field(None, validation_alias="TAILRD_LLM_TIMEOUT_S")
     ollama_num_ctx: int = Field(8192, validation_alias="TAILRD_OLLAMA_NUM_CTX")
     llm_max_attempts: int = Field(4, validation_alias="TAILRD_LLM_MAX_ATTEMPTS")
+
+    @field_validator("llm_timeout_s", mode="before")
+    @classmethod
+    def _empty_timeout_is_none(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
     http_proxy: str = Field(
         "", validation_alias=AliasChoices("TAILRD_HTTP_PROXY", "HTTPS_PROXY", "https_proxy")
     )
@@ -110,6 +120,12 @@ class Settings(BaseSettings):
     @property
     def extract_model(self) -> str:
         return self.llm_extract_model or DEFAULT_EXTRACT_MODELS[self.llm_provider]
+
+    @property
+    def effective_llm_timeout_s(self) -> float:
+        if self.llm_timeout_s is not None:
+            return self.llm_timeout_s
+        return DEFAULT_OLLAMA_TIMEOUT_S if self.llm_provider == "ollama" else DEFAULT_LLM_TIMEOUT_S
 
     @property
     def is_local_provider(self) -> bool:

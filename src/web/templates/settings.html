@@ -72,7 +72,7 @@
         Anthropic API key
         {% if key_statuses is defined %}<span class="badge {% if key_statuses.anthropic == 'set' %}badge-success{% else %}badge-muted{% endif %}">{{ key_statuses.anthropic }}</span>{% endif %}
       </label>
-      <input id="anthropic_api_key" name="anthropic_api_key" type="password" autocomplete="new-password" data-cred-provider="anthropic" data-write-model="claude-sonnet-4-5" data-extract-model="claude-haiku-4-5" placeholder="Leave empty to keep current ({{ key_statuses.anthropic if key_statuses is defined else 'missing' }})">
+      <input id="anthropic_api_key" name="anthropic_api_key" type="password" autocomplete="new-password" data-cred-provider="anthropic" data-write-model="claude-sonnet-5-5" data-extract-model="claude-haiku-5-5" placeholder="Leave empty to keep current ({{ key_statuses.anthropic if key_statuses is defined else 'missing' }})">
 
       <p class="hint" style="margin-bottom:0">Active provider API key is <strong>{{ key_status }}</strong>. Network proxy: {{ "set" if proxy_set else "not set" }}.</p>
     </fieldset>
