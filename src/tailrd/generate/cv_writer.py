@@ -37,6 +37,7 @@ MAX_RECENT_BULLETS = 4
 MAX_OLD_BULLETS = 2
 MIN_GROUP = 3
 MAX_GROUP = 13
+MAX_SKILL_GROUPS = 6
 MAX_PROJECTS = 3
 MAX_EXTRA_SKILLS = 6
 Order = Literal["chronological", "relevance"]
@@ -270,6 +271,16 @@ def _balanced_groups(
             shown.update(n.casefold() for n in fill)
             names = [*names, *fill]
         out[cat] = names
+    if len(out) > MAX_SKILL_GROUPS:
+        ranked = sorted(
+            enumerate(out.items()),
+            key=lambda item: (
+                -sum(1 for n in item[1][1] if _score(n, terms) > 0),
+                -sum(_score(n, terms) for n in item[1][1]) - _score(item[1][0], terms),
+                item[0],
+            ),
+        )
+        out = dict(entry for _, entry in ranked[:MAX_SKILL_GROUPS])
     return out
 
 

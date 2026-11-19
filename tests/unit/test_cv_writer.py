@@ -304,3 +304,12 @@ def test_further_skills_is_always_the_last_heading() -> None:
         ["Power BI", "Python"],
     )
     assert "Further skills" in groups and list(groups)[-1] == "Further skills"
+
+
+def test_at_most_six_skill_categories_are_kept_prioritising_jd_matches() -> None:
+    by_cat = {f"Other {i}": [f"Misc{i}A", f"Misc{i}B", f"Misc{i}C"] for i in range(1, 8)}
+    by_cat["Analytics"] = ["Power BI", "SQL", "Python"]
+    chosen = [n for ns in by_cat.values() for n in ns]
+    groups = _grouped(by_cat, chosen)
+    assert len(groups) == 6
+    assert next(iter(groups)) == "Analytics"

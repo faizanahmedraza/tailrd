@@ -1,6 +1,15 @@
 # Changelog
 
 
+## 0.21.0 (2026-11-19)
+
+- Ollama reliability & structured outputs:
+  - Passed Pydantic JSON Schemas as Ollama's native `format` parameter (`_send_structured`) so local models follow strict schemas and cannot emit forbidden extra fields.
+  - Wired `TAILRD_LLM_TIMEOUT_S` and added `TAILRD_OLLAMA_NUM_CTX` (default `8192`) into `OllamaClient` to avoid VRAM spillover and read timeouts on local GPUs.
+  - Increased the web UI request abort ceiling to 15 minutes (`900000` ms) so longer local Ollama runs are not interrupted prematurely.
+- CV skills:
+  - Capped tailored CVs to at most 6 skill categories (`MAX_SKILL_GROUPS = 6`, up to 13 skills per category), prioritizing categories with the most job-description matches (strict mode still keeps all categories).
+
 ## 0.20.0 (2026-11-18)
 
 - Job search:
