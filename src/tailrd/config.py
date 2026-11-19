@@ -55,6 +55,7 @@ class Settings(BaseSettings):
     llm_extract_model: str = Field("", validation_alias="TAILRD_LLM_EXTRACT_MODEL")
     llm_base_url: str = Field("", validation_alias="TAILRD_LLM_BASE_URL")
     llm_timeout_s: float = Field(120.0, validation_alias="TAILRD_LLM_TIMEOUT_S")
+    ollama_num_ctx: int = Field(8192, validation_alias="TAILRD_OLLAMA_NUM_CTX")
     llm_max_attempts: int = Field(4, validation_alias="TAILRD_LLM_MAX_ATTEMPTS")
     http_proxy: str = Field(
         "", validation_alias=AliasChoices("TAILRD_HTTP_PROXY", "HTTPS_PROXY", "https_proxy")

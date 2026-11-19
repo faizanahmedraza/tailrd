@@ -169,6 +169,8 @@ def test_anthropic_shape() -> None:
 
 def test_ollama_strips_think_and_is_local() -> None:
     def handler(req: httpx.Request) -> httpx.Response:
+        body = json.loads(req.content)
+        assert body["format"] == Out.model_json_schema()
         return httpx.Response(200, json={"message": {"content": '<think>hmm</think>{"name": "l"}'}})
 
     c, _ = client_with(handler, OllamaClient)

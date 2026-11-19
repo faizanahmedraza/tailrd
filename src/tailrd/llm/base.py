@@ -7,7 +7,7 @@ import re
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Generic, Literal, Protocol, TypeVar, runtime_checkable
+from typing import Any, Generic, Literal, Protocol, TypeVar, runtime_checkable
 
 from pydantic import BaseModel, ValidationError
 
@@ -143,8 +143,20 @@ class BaseLlmClient(ABC):
     def _send(self, req: LlmRequest, model: str, json_mode: bool) -> str:
         """One provider call. Raise TransientLlmError or LlmUnavailableError."""
 
-    def _call(self, req: LlmRequest, json_mode: bool) -> str:
+    def _send_structured(self, req: LlmRequest, model: str, json_schema: dict[str, Any]) -> str:
+        """One provider call constrained to a JSON Schema; defaults to plain json_mode."""
+        return self._send(req, model, json_mode=True)
+
+    def _call(
+        self, req: LlmRequest, json_mode: bool, json_schema: dict[str, Any] | None = None
+    ) -> str:
         model = self._models[req.task]
+        if json_schema is not None:
+            return call_with_retry(
+                lambda: self._send_structured(req, model, json_schema),
+                max_attempts=self._max_attempts,
+                sleep=self._sleep,
+            )
         return call_with_retry(
             lambda: self._send(req, model, json_mode),
             max_attempts=self._max_attempts,
@@ -155,7 +167,8 @@ class BaseLlmClient(ABC):
         return _THINK.sub("", self._call(req, json_mode=False)).strip()
 
     def complete_json(self, req: LlmRequest, schema: type[T]) -> T:
-        schema_text = json.dumps(schema.model_json_schema(), ensure_ascii=False)
+        schema_dict = schema.model_json_schema()
+        schema_text = json.dumps(schema_dict, ensure_ascii=False)
         system = (
             f"{req.system}\n\nReturn only one JSON object, no prose and no code fences, "
             f"that validates against this JSON Schema:\n{schema_text}"
@@ -163,7 +176,7 @@ class BaseLlmClient(ABC):
         current = LlmRequest(system, req.user, req.task, req.temperature, req.max_output_tokens)
         last_error = ""
         for attempt in range(2):
-            raw = self._call(current, json_mode=True)
+            raw = self._call(current, json_mode=True, json_schema=schema_dict)
             try:
                 return parse_reply(raw, schema)
             except (ValueError, ValidationError) as exc:

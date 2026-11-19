@@ -56,7 +56,12 @@ def create_client(settings: Settings) -> LlmClient:
             )
         case "ollama":
             return OllamaClient(
-                extract_model=extract, write_model=write, base_url=base, max_attempts=attempts
+                extract_model=extract,
+                write_model=write,
+                base_url=base,
+                timeout_s=settings.llm_timeout_s,
+                num_ctx=settings.ollama_num_ctx,
+                max_attempts=attempts,
             )
         case _:
             return FakeLlmClient()

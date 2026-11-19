@@ -567,7 +567,7 @@
       }
     }
     const controller = new AbortController();
-    const abortTimer = window.setTimeout(() => controller.abort(), 300000);
+    const abortTimer = window.setTimeout(() => controller.abort(), 900000);
     try {
       const activeToken = document.querySelector('meta[name="tailrd-token"]')?.content || token;
       let res = await fetch(formUrl, {

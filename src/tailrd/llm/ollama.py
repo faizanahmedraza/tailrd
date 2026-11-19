@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import Any
 from urllib.parse import urlparse
 
 import httpx
@@ -48,6 +49,8 @@ class OllamaClient(BaseLlmClient):
         extract_model: str,
         write_model: str,
         base_url: str = "",
+        timeout_s: float = 120.0,
+        num_ctx: int = 8192,
         http: httpx.Client | None = None,
         max_attempts: int = 4,
         sleep: Callable[[float], None] | None = None,
@@ -59,13 +62,23 @@ class OllamaClient(BaseLlmClient):
             sleep=sleep,
         )
         self._base = (base_url or DEFAULT_BASE).rstrip("/")
+        self._num_ctx = num_ctx
         self.is_local = is_loopback(base_url)  # a remote Ollama server is not "local"
         # Fast connect timeout (1.5s) so an unreachable server fails immediately instead of hanging.
         self._http = http or httpx.Client(
-            timeout=httpx.Timeout(120.0, connect=1.5), trust_env=not self.is_local
+            timeout=httpx.Timeout(timeout_s, connect=1.5), trust_env=not self.is_local
         )
 
-    def _send(self, req: LlmRequest, model: str, json_mode: bool) -> str:
+    def _send_structured(self, req: LlmRequest, model: str, json_schema: dict[str, Any]) -> str:
+        return self._send(req, model, json_mode=True, json_schema=json_schema)
+
+    def _send(
+        self,
+        req: LlmRequest,
+        model: str,
+        json_mode: bool,
+        json_schema: dict[str, Any] | None = None,
+    ) -> str:
         body: dict[str, object] = {
             "model": model,
             "stream": False,
@@ -74,11 +87,13 @@ class OllamaClient(BaseLlmClient):
                 {"role": "system", "content": req.system},
                 {"role": "user", "content": req.user},
             ],
-            "options": {"temperature": req.temperature, "num_ctx": 16384},
+            "options": {"temperature": req.temperature, "num_ctx": self._num_ctx},
         }
         if req.max_output_tokens:
             body["options"] = {**body["options"], "num_predict": req.max_output_tokens}  # type: ignore[dict-item]
-        if json_mode:
+        if json_schema is not None:
+            body["format"] = json_schema
+        elif json_mode:
             body["format"] = "json"
         data = post_json(
             self._http, f"{self._base}/api/chat", headers={}, body=body, provider="Ollama"
