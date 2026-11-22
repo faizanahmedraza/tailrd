@@ -537,6 +537,53 @@ def test_verify_candidates_filters_company_size_and_attributes_company_sites() -
     assert "large" in dropped[0].reason.lower()
 
 
+def test_verify_candidates_filters_company_type() -> None:
+    candidates = [
+        JobCandidate(
+            url="https://seedco.io/careers/dev",
+            title="Python Engineer",
+            company="SeedCo",
+            company_type="startup",
+        ),
+        JobCandidate(
+            url="https://agency.example/careers/dev",
+            title="Python Engineer",
+            company="AgencyCo",
+            company_type="agency",
+        ),
+        JobCandidate(
+            url="https://unknownco.io/careers/dev",
+            title="Python Engineer",
+            company="UnknownCo",
+            company_type=None,
+        ),
+    ]
+
+    def fake_dl(url: str) -> DownloadedPage:
+        company = {
+            "https://seedco.io/careers/dev": "SeedCo",
+            "https://agency.example/careers/dev": "AgencyCo",
+            "https://unknownco.io/careers/dev": "UnknownCo",
+        }[url]
+        return DownloadedPage(
+            body=_jsonld_html(title="Python Engineer", company=company),
+            final_url=url,
+            content_type="text/html",
+        )
+
+    prefs = SearchPreferences(
+        name="StartupsOnly",
+        roles=["Python Engineer"],
+        company_types=["startup", "scaleup"],
+    )
+    verified, _, dropped = verify_candidates(candidates, prefs, fake_dl, today=date(2026, 11, 22))
+    assert {v.company for v in verified} == {"SeedCo", "UnknownCo"}
+    assert next(v for v in verified if v.company == "SeedCo").company_type == "startup"
+    assert len(dropped) == 1
+    assert dropped[0].company == "AgencyCo"
+    assert "agency" in dropped[0].reason.lower()
+
+
 def test_verify_candidates_prioritizes_company_sites_over_portals() -> None:
     candidates = [
         # Portal result appears first and has a newer date, plus a duplicate of Acme on a portal.

@@ -135,6 +135,8 @@ def _pre_filter_reason(cand: JobCandidate, prefs: SearchPreferences, today: date
         return f"Posted more than {prefs.posted_within_days} days ago"
     if prefs.company_sizes and cand.company_size and cand.company_size not in prefs.company_sizes:
         return f"Company size ({cand.company_size}) not in your preferences"
+    if prefs.company_types and cand.company_type and cand.company_type not in prefs.company_types:
+        return f"Company type ({cand.company_type}) not in your preferences"
     return None
 
 
@@ -175,6 +177,7 @@ def _unverified_from_block(
         page_text=cand.description_text,
         already_tracked_id=tracked.id if tracked else None,
         company_size=cand.company_size,
+        company_type=cand.company_type,
     )
 
 
@@ -427,6 +430,7 @@ def _verify_one(
                 page_text=text,
                 already_tracked_id=ld_tracked.id if ld_tracked else None,
                 company_size=cand.company_size,
+                company_type=cand.company_type,
             ),
             None,
         )
@@ -455,6 +459,7 @@ def _verify_one(
             page_text=text,
             already_tracked_id=cand_tracked.id if cand_tracked else None,
             company_size=cand.company_size,
+            company_type=cand.company_type,
         ),
         None,
     )

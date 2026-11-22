@@ -16,6 +16,7 @@ from tailrd.search.models import (
     SearchPreferences,
     is_company_career_url,
     normalize_company_size,
+    normalize_company_type,
     normalize_location_and_remote,
 )
 
@@ -29,6 +30,7 @@ class _CandidateItem(BaseModel):
     employment_type: str | None = None
     posted_date: str | None = None
     company_size: str | None = None
+    company_type: str | None = None
 
 
 class _CandidateList(BaseModel):
@@ -68,6 +70,7 @@ def build_search_payload(
         "include_sites": prefs.include_sites,
         "exclude_sites": prefs.exclude_sites,
         "company_sizes": prefs.company_sizes,
+        "company_types": prefs.company_types,
         "max_results": prefs.max_results,
     }
 
@@ -142,6 +145,7 @@ def _search(
                 source="web_search",
                 source_attribution=COMPANY_SITE_ATTRIBUTION if on_company_site else "",
                 company_size=normalize_company_size(item.company_size),
+                company_type=normalize_company_type(item.company_type),
             )
         )
     return candidates, grounding_urls

@@ -160,6 +160,43 @@ def test_company_career_url_and_size_helpers() -> None:
     assert normalize_company_size("unknown") is None
 
 
+def test_normalize_company_type_and_payload() -> None:
+    from tailrd.search.models import normalize_company_type
+
+    assert normalize_company_type("Early-stage Startup") == "startup"
+    assert normalize_company_type("Growth-stage scale-up") == "scaleup"
+    assert normalize_company_type("German Mittelstand") == "sme"
+    assert normalize_company_type("Global Corporation") == "enterprise"
+    assert normalize_company_type("Digital Agency / Consulting") == "agency"
+    assert normalize_company_type("Research institute") == "public-research"
+    assert normalize_company_type("unknown") is None
+
+    prefs = SearchPreferences(
+        name="Startups",
+        roles=["Python Engineer"],
+        company_types=["startup", "scaleup"],
+    )
+    reply_json = json.dumps(
+        {
+            "jobs": [
+                {
+                    "url": "https://seedco.io/careers/python-dev",
+                    "title": "Python Engineer",
+                    "company": "SeedCo",
+                    "company_type": "Early-stage startup",
+                }
+            ]
+        }
+    )
+    fake = FakeLlmClient(
+        lambda _req: reply_json,
+        sources=(WebSearchSource(url="https://seedco.io/careers/python-dev"),),
+    )
+    cands, _ = find_company_site_candidates(prefs, fake, today=date(2026, 11, 22))
+    assert [c.company_type for c in cands] == ["startup"]
+    assert "company_types" in fake.requests[0].user
+
+
 def test_find_company_site_candidates_filters_portals_and_sets_attribution() -> None:
     prefs = SearchPreferences(
         name="Direct",

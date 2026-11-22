@@ -54,6 +54,13 @@ class DraftEntry(TailrdModel):
     bullets: list[DraftBullet] = Field(default_factory=list)
 
 
+class SkillTranslation(TailrdModel):
+    """A ledger skill phrased in the CV language or the job's wording."""
+
+    source: str
+    label: str
+
+
 class CvDraft(TailrdModel):
     """What the model returns. Structural facts (companies, dates, titles) are not part of it."""
 
@@ -63,6 +70,7 @@ class CvDraft(TailrdModel):
     education: list[DraftEntry] = Field(default_factory=list)
     projects: list[DraftEntry] = Field(default_factory=list)
     skills: list[str] = Field(default_factory=list)
+    skill_translations: list[SkillTranslation] = Field(default_factory=list)
     certifications: list[str] = Field(default_factory=list)
 
 
@@ -241,14 +249,37 @@ def _experience_items(
     return [item for _, item in items]
 
 
+def _verified_skill_labels(draft: CvDraft, known: dict[str, str], evidence: str) -> dict[str, str]:
+    """Map known skill (casefolded) -> verified localized/JD phrasing without inventing technologies."""
+    labels_out: dict[str, str] = {}
+    for item in draft.skill_translations:
+        src_key = item.source.strip().casefold()
+        label = item.label.strip()
+        if src_key not in known or not label or len(label) > 45:
+            continue
+        src_canon = canonical_skill(known[src_key])
+        lbl_canon = canonical_skill(label)
+        # Never allow mapping one known technology to a different one the candidate doesn't have.
+        if lbl_canon and lbl_canon != src_canon and not mentions(evidence, lbl_canon):
+            continue
+        labels_out[src_key] = label
+    return labels_out
+
+
 def _balanced_groups(
-    groups: dict[str, list[str]], profile: Profile, jd: JobDescription, more: str, added: set[str]
+    groups: dict[str, list[str]],
+    profile: Profile,
+    jd: JobDescription,
+    more: str,
+    added: set[str],
+    label_for: dict[str, str] | None = None,
 ) -> dict[str, list[str]]:
     """Each heading shows MIN_GROUP to MAX_GROUP skills: a short one is filled with the candidate's
     other skills of the same category (so a Full Stack line is not just the few terms the job names)."""
     terms = _jd_terms(jd)
     evidence = _evidence_text(profile)
     shown = {n.casefold() for names in groups.values() for n in names}
+    labels_map = label_for or {}
     out: dict[str, list[str]] = {}
     for cat, names in groups.items():
         tail = [n for n in names if n.casefold() in added]  # evidenced extras stay
@@ -272,11 +303,16 @@ def _balanced_groups(
             names = [*names, *fill]
         out[cat] = names
     if len(out) > MAX_SKILL_GROUPS:
+
+        def _skill_score(name: str) -> int:
+            lbl = labels_map.get(name.casefold(), name)
+            return max(_score(name, terms), _score(lbl, terms))
+
         ranked = sorted(
             enumerate(out.items()),
             key=lambda item: (
-                -sum(1 for n in item[1][1] if _score(n, terms) > 0),
-                -sum(_score(n, terms) for n in item[1][1]) - _score(item[1][0], terms),
+                -sum(1 for n in item[1][1] if _skill_score(n) > 0),
+                -sum(_skill_score(n) for n in item[1][1]) - _score(item[1][0], terms),
                 item[0],
             ),
         )
@@ -354,7 +390,22 @@ def assemble_cv(
     known = {s.name.casefold(): s.name for s in profile.skills}
     for e in profile.experience:
         known.update({t.casefold(): t for t in e.technologies})
-    chosen = list(dict.fromkeys(known[s.casefold()] for s in draft.skills if s.casefold() in known))
+    label_for = (
+        {}
+        if strict
+        else _verified_skill_labels(
+            draft, known, f"{_evidence_text(profile)} {' '.join(known.values())}"
+        )
+    )
+    by_label = {lbl.casefold(): known[src_key] for src_key, lbl in label_for.items()}
+    chosen_raw: list[str] = []
+    for s in draft.skills:
+        key = s.strip().casefold()
+        if key in known:
+            chosen_raw.append(known[key])
+        elif key in by_label:
+            chosen_raw.append(by_label[key])
+    chosen = list(dict.fromkeys(chosen_raw))
     if not chosen:
         chosen = [s.name for s in profile.skills]
     extra: list[str] = []
@@ -374,7 +425,7 @@ def assemble_cv(
             cat = labels(lang)["skills_more"]
         groups.setdefault(cat, []).append(name)
     if not strict:
-        groups = _balanced_groups(groups, profile, jd, more, added)
+        groups = _balanced_groups(groups, profile, jd, more, added, label_for)
     ordered = [c for c in groups if c.casefold() not in further]
     ordered += [c for c in groups if c.casefold() in further]  # "Further skills" is always last
     groups = {c: groups[c] for c in ordered}
@@ -382,7 +433,11 @@ def assemble_cv(
         CvSection(
             key="skills",
             items=[
-                CvItem(title=cat, text=", ".join(names), relevance=1.0)
+                CvItem(
+                    title=cat,
+                    text=", ".join(label_for.get(n.casefold(), n) for n in names),
+                    relevance=1.0,
+                )
                 for cat, names in groups.items()
             ],
         )

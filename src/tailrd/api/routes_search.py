@@ -14,10 +14,13 @@ from tailrd.llm.base import WebSearchClient
 from tailrd.search.cache import SearchCache
 from tailrd.search.models import (
     COMPANY_SIZE_CHOICES,
+    COMPANY_TYPE_CHOICES,
+    COMPANY_TYPE_LABELS,
     EMPLOYMENT_CHOICES,
     REMOTE_CHOICES,
     SENIORITY_CHOICES,
     CompanySize,
+    CompanyType,
     EmploymentType,
     RemotePreference,
     SearchPreferences,
@@ -37,6 +40,7 @@ _VALID_REMOTE: dict[str, RemotePreference] = {k: k for k, _ in REMOTE_CHOICES}
 _VALID_EMP: dict[str, EmploymentType] = {k: k for k, _ in EMPLOYMENT_CHOICES}
 _VALID_SEN: dict[str, SeniorityLevel] = {k: k for k, _ in SENIORITY_CHOICES}
 _VALID_SIZE: dict[str, CompanySize] = {k: k for k, _ in COMPANY_SIZE_CHOICES}
+_VALID_TYPE: dict[str, CompanyType] = {k: k for k, _ in COMPANY_TYPE_CHOICES}
 _VALID_LANG: dict[str, Literal["en", "de"]] = {"en": "en", "de": "de"}
 
 
@@ -75,6 +79,9 @@ async def _prefs_from_request(request: Request) -> SearchPreferences:
     company_sizes = [
         _VALID_SIZE[str(v)] for v in form.getlist("company_sizes") if str(v) in _VALID_SIZE
     ]
+    company_types = [
+        _VALID_TYPE[str(v)] for v in form.getlist("company_types") if str(v) in _VALID_TYPE
+    ]
     languages = [_VALID_LANG[str(v)] for v in form.getlist("languages") if str(v) in _VALID_LANG]
     days_raw = str(form.get("posted_within_days") or "").strip()
     posted_days: int | None
@@ -85,7 +92,7 @@ async def _prefs_from_request(request: Request) -> SearchPreferences:
             posted_days = max(1, min(365, int(days_raw)))
         except ValueError as exc:
             raise ProfileValidationError("Posted within days must be a whole number.") from exc
-    max_raw = str(form.get("max_results") or "25").strip()
+    max_raw = str(form.get("max_results") or "15").strip()
     try:
         max_results = max(1, min(50, int(max_raw)))
     except ValueError as exc:
@@ -109,6 +116,7 @@ async def _prefs_from_request(request: Request) -> SearchPreferences:
         include_job_boards=bool(form.get("include_job_boards")),
         include_company_sites=bool(form.get("include_company_sites")),
         company_sizes=company_sizes,
+        company_types=company_types,
         include_unverified=bool(form.get("include_unverified")),
         max_results=max_results,
     )
@@ -157,6 +165,8 @@ def _search_ctx(
         "employment_choices": EMPLOYMENT_CHOICES,
         "seniority_choices": SENIORITY_CHOICES,
         "company_size_choices": COMPANY_SIZE_CHOICES,
+        "company_type_choices": COMPANY_TYPE_CHOICES,
+        "company_type_labels": COMPANY_TYPE_LABELS,
         "plan_error": plan_error,
         "search_error": search_error,
     }

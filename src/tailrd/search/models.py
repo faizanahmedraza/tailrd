@@ -17,12 +17,36 @@ SeniorityLevel = Literal["intern", "junior", "mid", "senior", "lead"]
 VerificationStatus = Literal["verified", "checked", "unverified"]
 ResultSource = Literal["web_search", "arbeitnow", "remotive", "arbeitsagentur", "himalayas"]
 CompanySize = Literal["small", "medium", "large"]
+CompanyType = Literal[
+    "startup",
+    "scaleup",
+    "sme",
+    "enterprise",
+    "agency",
+    "public-research",
+]
 
 COMPANY_SIZE_CHOICES: tuple[tuple[CompanySize, str], ...] = (
     ("small", "Small (startups, under 50 employees)"),
     ("medium", "Medium (50 to 999 employees)"),
     ("large", "Large (1,000+ employees, corporations)"),
 )
+COMPANY_TYPE_CHOICES: tuple[tuple[CompanyType, str], ...] = (
+    ("startup", "Startup (early-stage, seed / Series A)"),
+    ("scaleup", "Scale-up (growth-stage tech)"),
+    ("sme", "SME / Mittelstand"),
+    ("enterprise", "Corporation / Enterprise"),
+    ("agency", "Agency / Consultancy"),
+    ("public-research", "Public sector / Research / Non-profit"),
+)
+COMPANY_TYPE_LABELS: dict[CompanyType, str] = {
+    "startup": "Startup",
+    "scaleup": "Scale-up",
+    "sme": "SME / Mittelstand",
+    "enterprise": "Enterprise",
+    "agency": "Agency / Consultancy",
+    "public-research": "Public / Research",
+}
 COMPANY_SITE_ATTRIBUTION = "Company career site"
 
 # Applicant tracking systems that host a company's own career pages.
@@ -118,6 +142,45 @@ def normalize_company_size(raw: str | None) -> CompanySize | None:
     return None
 
 
+def normalize_company_type(raw: str | None) -> CompanyType | None:
+    """Map free-text company type hints from the model to a canonical CompanyType."""
+    if not raw:
+        return None
+    text = raw.strip().casefold()
+    if not text:
+        return None
+    if any(w in text for w in ("scale-up", "scaleup", "scale up", "growth-stage", "growth stage")):
+        return "scaleup"
+    if any(w in text for w in ("startup", "start-up", "early-stage", "early stage", "seed")):
+        return "startup"
+    if any(w in text for w in ("agency", "agentur", "consult", "beratung", "staffing")):
+        return "agency"
+    if any(
+        w in text
+        for w in (
+            "public-research",
+            "public",
+            "government",
+            "behörde",
+            "öffentl",
+            "research",
+            "forschung",
+            "university",
+            "universität",
+            "non-profit",
+            "nonprofit",
+            "ngo",
+            "gemeinnützig",
+        )
+    ):
+        return "public-research"
+    if any(w in text for w in ("sme", "mittelstand", "kmu", "mid-sized", "midsized")):
+        return "sme"
+    if any(w in text for w in ("enterprise", "corporat", "konzern", "multinational")):
+        return "enterprise"
+    return None
+
+
 REMOTE_CHOICES: tuple[tuple[RemotePreference, str], ...] = (
     ("any", "Any (remote, hybrid or on-site)"),
     ("remote", "Remote only"),
@@ -171,8 +234,9 @@ class SearchPreferences(TailrdModel):
     include_job_boards: bool = True
     include_company_sites: bool = True
     company_sizes: list[CompanySize] = Field(default_factory=list)
+    company_types: list[CompanyType] = Field(default_factory=list)
     include_unverified: bool = False
-    max_results: int = Field(default=25, ge=1, le=50)
+    max_results: int = Field(default=15, ge=1, le=50)
 
     @field_validator("name", mode="before")
     @classmethod
@@ -395,6 +459,7 @@ class JobCandidate(TailrdModel):
     description_text: str = ""
     source_attribution: str = ""
     company_size: CompanySize | None = None
+    company_type: CompanyType | None = None
 
 
 class VerifiedJob(TailrdModel):
@@ -413,6 +478,7 @@ class VerifiedJob(TailrdModel):
     page_text: str = ""
     already_tracked_id: int | None = None
     company_size: CompanySize | None = None
+    company_type: CompanyType | None = None
 
     @model_validator(mode="after")
     def _clean_place(self) -> VerifiedJob:

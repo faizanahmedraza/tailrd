@@ -313,3 +313,38 @@ def test_at_most_six_skill_categories_are_kept_prioritising_jd_matches() -> None
     groups = _grouped(by_cat, chosen)
     assert len(groups) == 6
     assert next(iter(groups)) == "Analytics"
+
+
+def test_verified_skill_translations_render_german_wording_and_block_unbacked_swaps() -> None:
+    from tailrd.generate.cv_writer import CvDraft, SkillTranslation, assemble_cv
+    from tailrd.llm.payload import build_ledger
+    from tailrd.models.profile import Skill
+    from tailrd.skills import similar_hit
+
+    skills = [
+        Skill(name="Software Architecture", category="Engineering"),
+        Skill(name="Python", category="Engineering"),
+        Skill(name="Cybersecurity", category="Engineering"),
+    ]
+    profile = EN_PROFILE.model_copy(update={"skills": skills})
+    draft = CvDraft(
+        skills=["Software Architecture", "Python", "Cybersecurity"],
+        skill_translations=[
+            SkillTranslation(source="Software Architecture", label="Softwarearchitektur"),
+            SkillTranslation(source="Cybersecurity", label="IT-Sicherheit"),
+            # Unbacked swap to a different canonical technology must be rejected
+            SkillTranslation(source="Python", label="Java"),
+            # Source not in profile must be ignored
+            SkillTranslation(source="Kubernetes", label="Container-Orchestrierung"),
+        ],
+    )
+    cv = assemble_cv(profile, draft, "de", EN_JD, build_ledger(profile), today=TODAY)
+    section = next(s for s in cv.sections if s.key == "skills")
+    text = ", ".join(item.text for item in section.items)
+    assert "Softwarearchitektur" in text
+    assert "IT-Sicherheit" in text
+    assert "Python" in text and "Java" not in text
+    assert "Container-Orchestrierung" not in text
+    # Deterministic EN<->DE matching in skills.py also recognizes equivalents
+    assert similar_hit("Softwarearchitektur", "Experience in Software Architecture") is not None
+    assert similar_hit("IT-Sicherheit", "Strong Cybersecurity background") is not None

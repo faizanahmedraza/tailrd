@@ -1,6 +1,16 @@
 # Changelog
 
 
+## 0.23.0 (2026-11-22)
+
+- Bilingual EN↔DE skill matching & verified skill translations:
+  - Expanded EN↔DE skill equivalents in `skills.py` (`RELATED_GROUPS`) so ATS scoring and gap detection recognize common German/English engineering, data, IT, and business terms instead of flagging them as missing.
+  - Added `SkillTranslation` (`skill_translations` on `CvDraft`, `cv_write` v3) with strict verification (`_verified_skill_labels`) so English profile skills can render in German/JD wording on German CVs without ever inventing or swapping unbacked technologies.
+- Job search — Company type & cleaner preferences UI:
+  - Added **Company type** filtering (`startup`, `scaleup`, `sme`, `enterprise`, `agency`, `public-research`) across models, search prompts (`job_search` v3, `job_search_company_sites` v2), verification, Web UI (`/search`), and CLI (`tailrd search save --company-type ...`).
+  - Replaced the Company size UI filter with Company type in a flexible auto-wrapping `.filter-grid`.
+  - Collapsed Search preferences by default (`Edit search preferences · <name>`), moved advanced filters/options into a nested **Advanced settings** collapsible block, and set default `max_results` to `15`.
+
 ## 0.22.0 (2026-11-19)
 
 - Anthropic Claude 5.5 support:

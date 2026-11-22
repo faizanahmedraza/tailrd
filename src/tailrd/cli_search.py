@@ -9,7 +9,7 @@ import typer
 from tailrd.cli_common import handle_errors
 from tailrd.config import get_settings
 from tailrd.errors import ProfileValidationError
-from tailrd.search.models import CompanySize, RemotePreference, SearchPreferences
+from tailrd.search.models import CompanySize, CompanyType, RemotePreference, SearchPreferences
 from tailrd.search.service import ensure_job_search_ready, run_job_search
 from tailrd.search.store import SearchPreferencesStore
 from tailrd.tracker.repo import TrackerRepo
@@ -57,13 +57,18 @@ def save_prefs(
     days: int | None = typer.Option(30, "--days", help="Posted within N days."),
     exclude_company: list[str] = typer.Option([], "--exclude-company"),
     exclude_keyword: list[str] = typer.Option([], "--exclude-keyword"),
-    max_results: int = typer.Option(25, "--max", help="Maximum verified results (1-50)."),
+    max_results: int = typer.Option(15, "--max", help="Maximum verified results (1-50)."),
     no_boards: bool = typer.Option(False, "--no-boards", help="Skip keyless public job boards."),
     no_company_sites: bool = typer.Option(
         False, "--no-company-sites", help="Skip the direct search of company career websites."
     ),
     company_size: list[str] = typer.Option(
         [], "--company-size", help="small | medium | large (repeatable; none means any size)."
+    ),
+    company_type: list[str] = typer.Option(
+        [],
+        "--company-type",
+        help="startup | scaleup | sme | enterprise | agency | public-research (repeatable).",
     ),
 ) -> None:
     """Save a job search preference set."""
@@ -77,6 +82,14 @@ def save_prefs(
             raise ProfileValidationError(f"Company size must be one of: {', '.join(valid_sizes)}.")
         if val not in sizes:
             sizes.append(val)  # type: ignore[arg-type]
+    valid_types: tuple[str, ...] = get_args(CompanyType)
+    types: list[CompanyType] = []
+    for raw in company_type:
+        val = raw.strip().lower()
+        if val not in valid_types:
+            raise ProfileValidationError(f"Company type must be one of: {', '.join(valid_types)}.")
+        if val not in types:
+            types.append(val)  # type: ignore[arg-type]
     prefs = SearchPreferences(
         name=name,
         roles=role,
@@ -91,6 +104,7 @@ def save_prefs(
         include_job_boards=not no_boards,
         include_company_sites=not no_company_sites,
         company_sizes=sizes,
+        company_types=types,
     )
     _store().save(prefs)
     typer.echo(f"Saved job search preferences '{prefs.name}'.")

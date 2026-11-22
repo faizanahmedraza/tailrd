@@ -512,6 +512,9 @@ def test_search_web_ui_saves_company_sizes_and_direct_site_toggle(
                         "title": "Python Engineer",
                         "company": "SmallCo" if "own career websites" in req.user else "PortalCo",
                         "company_size": "small" if "own career websites" in req.user else "large",
+                        "company_type": "startup"
+                        if "own career websites" in req.user
+                        else "enterprise",
                     }
                 ]
             }
@@ -542,6 +545,7 @@ def test_search_web_ui_saves_company_sizes_and_direct_site_toggle(
                 "roles": "Python Engineer",
                 "include_company_sites": "1",
                 "company_sizes": ["small", "medium"],
+                "company_types": ["startup", "scaleup"],
             },
         )
         assert res.status_code == 200
@@ -549,7 +553,7 @@ def test_search_web_ui_saves_company_sizes_and_direct_site_toggle(
         assert "Results (1)" in res.text
         assert "SmallCo" in res.text
         assert "Company career site" in res.text
-        assert "Small company" in res.text
+        assert "Startup" in res.text
         assert "PortalCo" in res.text  # in Filtered out / dropped section, not Results table
         results_table = res.text.split('aria-label="Verified job results"')[1].split("</table>")[0]
         assert "PortalCo" not in results_table
@@ -581,12 +585,17 @@ def test_cli_search_save_supports_company_size_and_validation(
                 "small",
                 "--company-size",
                 "large",
+                "--company-type",
+                "startup",
+                "--company-type",
+                "scaleup",
                 "--no-company-sites",
             ],
         )
         assert ok.exit_code == 0
         saved = json.loads((tmp_path / "job_search.json").read_text(encoding="utf-8"))
         assert saved["profiles"][0]["company_sizes"] == ["small", "large"]
+        assert saved["profiles"][0]["company_types"] == ["startup", "scaleup"]
         assert saved["profiles"][0]["include_company_sites"] is False
 
         bad = runner.invoke(
@@ -595,5 +604,12 @@ def test_cli_search_save_supports_company_size_and_validation(
         )
         assert bad.exit_code == 1
         assert "small, medium, large" in bad.output
+
+        bad_type = runner.invoke(
+            cli_app,
+            ["search", "save", "--role", "Python Engineer", "--company-type", "mega"],
+        )
+        assert bad_type.exit_code == 1
+        assert "startup" in bad_type.output
     finally:
         get_settings.cache_clear()

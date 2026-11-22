@@ -260,6 +260,12 @@ fieldset.card > legend strong { font-weight: 600; }
   gap: var(--s5) var(--s6);
   align-items: start;
 }
+.filter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: var(--s4) var(--s5);
+  align-items: start;
+}
 .full-width-stack { display: grid; gap: 0; }
 .full-width-stack > .card { margin: 0 0 var(--s6); }
 
