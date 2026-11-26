@@ -20,9 +20,10 @@
 {% if flash %}<p class="notice" role="status" data-toast="info">{{ flash }}</p>{% endif %}
 
 {% if due %}
-<div class="notice" role="status"><strong>Time to follow up.</strong>
+<details class="notice" role="status">
+  <summary><strong>Time to follow up</strong> ({{ due | length }} {{ "application" if due | length == 1 else "applications" }})</summary>
   <ul>{% for a in due %}<li>{{ a.company }}, {{ a.role }} (since {{ a.follow_up_on.isoformat() }})</li>{% endfor %}</ul>
-</div>
+</details>
 {% endif %}
 
 {% set query = {"status": chosen, "q": q, "per_page": per_page, "sort": sort, "dir": direction} %}

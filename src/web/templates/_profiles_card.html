@@ -1,19 +1,9 @@
-{% macro profiles_card(info) %}
+{% macro profiles_card(info, can_wipe=false) %}
 {% set active = info.active %}
 <section class="card profiles-card" aria-labelledby="profiles-title">
   <div class="card-head">
     <h2 id="profiles-title" style="margin:0">Profile</h2>
-    {% if info.all | length > 1 %}
-    <form method="post" action="/profiles/switch" class="switch-form">
-      <label for="profile-select" class="sr-only">Active profile</label>
-      <select id="profile-select" name="id" onchange="this.form.requestSubmit()">
-        {% for p in info.all %}<option value="{{ p.id }}"{% if p.id == active.id %} selected{% endif %}>{{ p.name }}</option>{% endfor %}
-      </select>
-      <noscript><button type="submit" class="sm">Switch</button></noscript>
-    </form>
-    {% else %}
     <span class="badge badge-primary">{{ active.name }}</span>
-    {% endif %}
   </div>
   <p class="hint" style="margin-top:0">Each profile has its own CV data, answers, photo and signature. Applications always use the selected profile.</p>
   <details>
@@ -35,7 +25,12 @@
     {% if info.all | length > 1 %}
     <form method="post" action="/profiles/delete" data-confirm="Delete the profile &quot;{{ active.name }}&quot; and all its files? This cannot be undone.">
       <input type="hidden" name="id" value="{{ active.id }}">
-      <div class="actions"><button type="submit" class="danger sm">Delete "{{ active.name }}"</button></div>
+      <div class="actions"><button type="submit" class="danger sm" aria-label="Delete {{ active.name }}" data-confirm-label="Delete profile">Delete "{{ active.name }}"</button></div>
+    </form>
+    {% elif can_wipe %}
+    <form method="post" action="/profile/wipe" data-confirm="Delete all details, saved answers, photo and signature from &quot;{{ active.name }}&quot;? This cannot be undone.">
+      <input type="hidden" name="confirm" value="DELETE">
+      <div class="actions"><button type="submit" class="danger sm" aria-label="Delete {{ active.name }} details" data-confirm-label="Delete">Delete "{{ active.name }}" details</button></div>
     </form>
     {% endif %}
   </details>

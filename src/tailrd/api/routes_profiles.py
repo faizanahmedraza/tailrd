@@ -19,13 +19,14 @@ def _registry(request: Request) -> ProfileRegistry:
 
 
 @router.post("/profiles/switch")
-def switch_profile(request: Request, id: str = Form(...)) -> Response:
+def switch_profile(request: Request, id: str = Form(...), back: str = Form("/profile")) -> Response:
     try:
         info = _registry(request).switch(id)
     except TailrdError as exc:
         return error_page(request, exc)
     set_flash(request, f'Now using the profile "{info.name}".')
-    return redirect("/profile")
+    target = back if back.startswith("/") and not back.startswith("//") else "/profile"
+    return redirect(target)
 
 
 @router.post("/profiles/new")

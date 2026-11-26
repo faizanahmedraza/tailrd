@@ -170,7 +170,7 @@
       });
     });
 
-    // Profile quick filter
+    // Profile quick filter & section expand/collapse controls
     const profileFilter = document.getElementById("profile-filter");
     if (profileFilter) {
       profileFilter.addEventListener("input", () => {
@@ -183,9 +183,29 @@
             if (match) visibleCards += 1;
           });
           sec.hidden = Boolean(q && visibleCards === 0);
+          if (q && visibleCards > 0 && sec instanceof HTMLDetailsElement) sec.open = true;
         });
       });
     }
+    document.querySelectorAll("[data-profile-toggle]").forEach((btn) => {
+      if (btn.dataset.wired) return;
+      btn.dataset.wired = "1";
+      btn.addEventListener("click", () => {
+        const open = btn.dataset.profileToggle === "open";
+        document.querySelectorAll("details[data-profile-section]").forEach((sec) => {
+          sec.open = open;
+        });
+      });
+    });
+    document.querySelectorAll(".profile-jump .pill-nav a[href^='#s-']").forEach((link) => {
+      if (link.dataset.wired) return;
+      link.dataset.wired = "1";
+      link.addEventListener("click", () => {
+        const target = document.querySelector(link.getAttribute("href") || "");
+        const details = target ? target.closest("details[data-profile-section]") : null;
+        if (details instanceof HTMLDetailsElement) details.open = true;
+      });
+    });
 
     // Settings page: auto-select AI provider and default models when API credentials are entered
     const providerSelect = document.getElementById("provider");

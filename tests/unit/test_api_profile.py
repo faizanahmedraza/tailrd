@@ -37,7 +37,7 @@ def test_empty_state_offers_import(client: TestClient) -> None:
 def test_import_review_confirm_flow(client: TestClient, tmp_path: Path) -> None:
     import_en(client)
     page = client.get("/profile").text
-    assert "Alex Morgan" in page and "BrightMart Ltd" in page and "Danger zone" in page
+    assert "Alex Morgan" in page and "BrightMart Ltd" in page and "Manage profiles" in page
     assert (tmp_path / "profile" / "profile.json").is_file()
 
 

@@ -72,14 +72,22 @@
       {% endfor %}
     </ul>
   </nav>
+  <div class="profile-jump-controls">
+    <button type="button" class="icon-btn" data-profile-toggle="open" title="Expand all sections" aria-label="Expand all sections">
+      <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M5 6.5l5 4 5-4M5 11.5l5 4 5-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <button type="button" class="icon-btn" data-profile-toggle="close" title="Collapse all sections" aria-label="Collapse all sections">
+      <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M5 13.5l5-4 5 4M5 8.5l5-4 5 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+  </div>
 </div>
 
 {% for section in sections %}
-<section aria-labelledby="s-{{ section.key }}" data-profile-section="{{ section.key }}">
-  <div class="card-head">
+<details class="profile-section" open data-profile-section="{{ section.key }}">
+  <summary class="card-head profile-section-head">
     <h2 id="s-{{ section.key }}">{{ section.title }}</h2>
-    {% if section.add_path %}<a class="button sm" href="/profile/add/{{ section.add_path }}">Add to {{ section.title | lower }}</a>{% endif %}
-  </div>
+    {% if section.add_path %}<a class="button sm" href="/profile/add/{{ section.add_path }}" onclick="event.stopPropagation()">Add to {{ section.title | lower }}</a>{% endif %}
+  </summary>
   {% if section.item_label and section.cards %}
   {% set first = section.cards[0] %}
   {% set cols = first.rows | rejectattr("value", "equalto", first.title) | map(attribute="label") | list %}
@@ -118,12 +126,11 @@
   <p class="muted">Nothing here yet.{% if section.add_path %} <a href="/profile/add/{{ section.add_path }}">Add the first entry</a>.{% endif %}</p>
   {% endfor %}
   {% endif %}
-</section>
+</details>
 {% endfor %}
 
 <h2 class="kicker" style="margin:var(--s8) 0 var(--s3)">Tools</h2>
-{{ profiles_card(profile_info()) }}
-{{ media_card(has_photo, has_signature) }}
+{{ profiles_card(profile_info(), can_wipe) }}
 
 <details class="card">
   <summary>Import a new CV, paste text, or update from a description</summary>
@@ -132,17 +139,5 @@
 </details>
 
 {{ json_card(true) }}
-
-{% if can_wipe %}
-<section class="card danger-zone" aria-labelledby="danger-title">
-  <h2 id="danger-title">Danger zone</h2>
-  <p>Wiping deletes your profile, saved answers, the uploaded CV, photo and signature from this computer. It cannot be undone.</p>
-  <form method="post" action="/profile/wipe">
-    <label for="wipe-confirm">Type DELETE to confirm</label>
-    <input id="wipe-confirm" name="confirm" type="text" autocomplete="off" style="max-width:260px">
-    <div class="actions"><button type="submit" class="danger">Wipe my profile</button></div>
-  </form>
-</section>
-{% endif %}
 {% endif %}
 {% endblock %}

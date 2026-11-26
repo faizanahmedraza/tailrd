@@ -1,10 +1,15 @@
 {% extends "base.html" %}
 {% block title %}Job search - Tailrd{% endblock %}
 {% block content %}
-<div class="page-head">
-  <span class="kicker">Optional &middot; Remote AI ({{ provider }})</span>
-  <h1>Job search</h1>
-  <p class="lede">Save your search filters, search the web and free public job boards, and open any verified posting directly in Review &amp; questions. Tailrd checks each link itself and only caches your latest search until you search again or clear it.</p>
+<div class="card-head page-head" style="max-width:none">
+  <div>
+    <span class="kicker">Optional &middot; Remote AI ({{ provider }})</span>
+    <h1>Job search</h1>
+    <p class="lede">Save your search filters, search the web and free public job boards, and open any verified posting directly in Review &amp; questions. Tailrd checks each link itself and only caches your latest search until you search again or clear it.</p>
+  </div>
+  <div class="actions">
+    <a class="button sm primary" href="/jobs/new">Apply for a job</a>
+  </div>
 </div>
 
 {% if flash %}<p class="notice" role="status" data-toast="info">{{ flash }}</p>{% endif %}

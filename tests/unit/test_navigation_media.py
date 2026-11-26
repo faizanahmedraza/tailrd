@@ -89,8 +89,8 @@ def test_uploading_jpeg_photo_and_png_or_jpeg_signature_works(client: TestClient
             "/profile/assets/signature", files={"file": (name, image(fmt, (450, 150)), mime)}
         )
         assert done.status_code == 200 and "Signature saved" in done.text
-    page = client.get("/profile").text
-    assert "Replace photo" in page and "Replace signature" in page
+    page = client.get("/profile/assets").text
+    assert "Delete photo" in page and "Delete signature" in page
     assert client.get("/profile/assets/photo").status_code == 200
 
 

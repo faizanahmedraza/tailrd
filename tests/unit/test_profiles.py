@@ -109,14 +109,16 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClie
 def test_single_profile_by_default_then_add_switch_rename_delete(client: TestClient) -> None:
     page = client.get("/profile").text
     assert "Manage profiles" in page and "My profile" in page
-    assert "Profile: " not in page.split("</header>")[0]  # no header badge with one profile
-    assert 'id="profile-select"' not in page
+    assert (
+        'id="header-profile-select"' not in page.split("</header>")[0]
+    )  # no header switcher with one profile
 
     added = client.post("/profiles/new", data={"name": "Data roles"})
     assert "Created" in added.text and "switched" in added.text
     page = client.get("/profile").text
-    assert 'id="profile-select"' in page and 'value="data-roles" selected' in page
-    assert "Profile: Data roles" in page.split("</header>")[0]
+    header = page.split("</header>")[0]
+    assert 'id="header-profile-select"' in header and 'value="data-roles" selected' in header
+    assert ">Data roles</option>" in header
 
     switched = client.post("/profiles/switch", data={"id": "default"})
     assert "Now using the profile" in switched.text and 'value="default" selected' in switched.text
@@ -126,7 +128,7 @@ def test_single_profile_by_default_then_add_switch_rename_delete(client: TestCli
 
     client.post("/profiles/switch", data={"id": "data-roles"})
     gone = client.post("/profiles/delete", data={"id": "data-roles"})
-    assert "Deleted the profile" in gone.text and 'id="profile-select"' not in gone.text
+    assert "Deleted the profile" in gone.text and 'id="header-profile-select"' not in gone.text
 
     last = client.post("/profiles/delete", data={"id": "default"})
     assert last.status_code == 400 and "at least one" in last.text

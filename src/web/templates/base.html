@@ -8,10 +8,10 @@
   <link rel="icon" href="data:,">
   <link rel="preload" href="/fonts/IBMPlexSans-Regular.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/IBMPlexSerif-Medium.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/static/app.css?v=17">
+  <link rel="stylesheet" href="/static/app.css?v=18">
   <script src="/static/theme.js?v=6"></script>
   <script src="/static/notify.js?v=1" defer></script>
-  <script src="/static/app.js?v=17" defer></script>
+  <script src="/static/app.js?v=18" defer></script>
   <script src="/static/tour.js?v=1" defer></script>
   {% block head %}{% endblock %}
 </head>
@@ -25,7 +25,6 @@
       </a>
       <nav aria-label="Main" data-tour="nav">
         <a href="/"{% if current_path == "/" %} aria-current="page"{% endif %}>Home</a>
-        <a href="/jobs/new"{% if current_path and current_path.startswith("/jobs") %} aria-current="page"{% endif %}>New job</a>
         {% if job_search_status is defined and job_search_status().active %}
         <a href="/search"{% if current_path and current_path.startswith("/search") %} aria-current="page"{% endif %}>Job search</a>
         {% endif %}
@@ -37,10 +36,18 @@
     <div class="header-right">
       {% set pinfo = profile_info() %}
       {% if pinfo.all | length > 1 %}
-      <a class="badge badge-muted" href="/profile" title="Active profile. Open profiles.">Profile: {{ pinfo.active.name }}</a>
+      <form method="post" action="/profiles/switch" class="header-profile-switch" aria-label="Switch active profile">
+        <input type="hidden" name="back" value="{{ current_path or '/profile' }}">
+        <label for="header-profile-select" class="header-profile-label">Profile</label>
+        <select id="header-profile-select" name="id" class="header-profile-select" title="Active profile: {{ pinfo.active.name }}. Switch profile." onchange="this.form.requestSubmit()">
+          {% for p in pinfo.all %}
+          <option value="{{ p.id }}"{% if p.id == pinfo.active.id %} selected{% endif %}>{{ p.name }}</option>
+          {% endfor %}
+        </select>
+      </form>
       {% endif %}
-      <a class="badge {% if not is_local %}badge-primary{% endif %}" href="/settings" title="AI model: {{ provider }}, {% if is_local %}runs on this computer{% else %}remote, text is sent over the internet{% endif %}. Open settings.">
-        {{ provider }} &middot; {% if is_local %}local{% else %}remote{% endif %}
+      <a class="badge {% if not is_local %}badge-primary{% endif %}" href="/settings" title="AI model: {{ provider }} ({% if is_local %}local, runs on this computer{% else %}cloud API{% endif %}). Open settings.">
+        {{ provider }}{% if is_local %} &middot; local{% endif %}
       </a>
     </div>
   </header>

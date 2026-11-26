@@ -1,6 +1,18 @@
 # Changelog
 
 
+## 0.24.0 (2026-11-26)
+
+- Header & navigation:
+  - Replaced the static header profile badge with an inline **Profile** switcher dropdown (`#header-profile-select`) that switches profiles in place and stays on the current page.
+  - Removed the `· remote` label from the header AI provider badge for cloud providers (keeping `· local` for local providers).
+  - Removed `New job` from the main header navigation and added an **Apply for a job** primary button in `/search`.
+- Profile page UX:
+  - Made every profile section collapsible with tighter vertical spacing and added **Expand all** / **Collapse all** icon buttons in the sticky `.profile-jump` bar (filtering or jumping to a section auto-expands it).
+  - Removed the duplicate profile switcher dropdown, duplicate **Photo and signature** card, and **Danger zone** from `/profile` Tools, consolidating deletion with confirmation dialogs under **Tools → Profile → Manage profiles**.
+- Applications tracker:
+  - Made the **Time to follow up** alert collapsible by default (`Time to follow up (N applications)`).
+
 ## 0.23.0 (2026-11-22)
 
 - Bilingual EN↔DE skill matching & verified skill translations:
