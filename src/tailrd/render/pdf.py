@@ -9,9 +9,54 @@ from typing import Protocol
 import pdfplumber
 import pypdf
 from pdfminer.pdfparser import PDFSyntaxError
+from pypdf.generic import DictionaryObject, NameObject
 
 from tailrd.errors import RenderError
 from tailrd.render.manifest import Manifest
+
+
+def _rename_aa_font(obj: DictionaryObject) -> None:
+    """Rename subset font prefixes starting with /AA (e.g. /AAAAAA+...) so strict PDF rules
+    never misread them as the PDF /AA (Additional Actions) script trigger."""
+    for key in ("/BaseFont", "/FontName"):
+        val = obj.get(key)
+        if isinstance(val, NameObject) and str(val).startswith("/AA") and "+" in str(val):
+            obj[NameObject(key)] = NameObject("/B" + str(val)[2:])
+
+
+def sanitize_pdf(data: bytes) -> bytes:
+    """Rewrite a Chromium PDF without structure trees, Chromium metadata, or /AA font prefixes."""
+    reader = pypdf.PdfReader(io.BytesIO(data))
+    writer = pypdf.PdfWriter()
+    for page in reader.pages:
+        writer.add_page(page)
+    for page in writer.pages:
+        resources = page.get("/Resources")
+        fonts = resources.get_object().get("/Font") if resources else None
+        if fonts is None:
+            continue
+        for ref in fonts.get_object().values():
+            font = ref.get_object()
+            if isinstance(font, DictionaryObject):
+                _rename_aa_font(font)
+                descendants = font.get("/DescendantFonts")
+                if descendants is not None:
+                    for dref in descendants.get_object():
+                        desc = dref.get_object()
+                        if isinstance(desc, DictionaryObject):
+                            _rename_aa_font(desc)
+                            fdesc = desc.get("/FontDescriptor")
+                            if fdesc is not None and isinstance(
+                                fdesc.get_object(), DictionaryObject
+                            ):
+                                _rename_aa_font(fdesc.get_object())
+                fdesc = font.get("/FontDescriptor")
+                if fdesc is not None and isinstance(fdesc.get_object(), DictionaryObject):
+                    _rename_aa_font(fdesc.get_object())
+    writer.add_metadata({"/Producer": "", "/Creator": ""})
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
 
 
 class PdfRenderer(Protocol):

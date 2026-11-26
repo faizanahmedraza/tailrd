@@ -8,6 +8,7 @@ from playwright.sync_api import Browser, Playwright, sync_playwright
 from playwright.sync_api import Error as PlaywrightError
 
 from tailrd.errors import RenderError
+from tailrd.render.pdf import sanitize_pdf
 
 
 class ChromiumRenderer:
@@ -48,9 +49,10 @@ class ChromiumRenderer:
         page = self._browser.new_page()
         try:
             page.set_content(html, wait_until="load")
-            return page.pdf(
-                prefer_css_page_size=True, print_background=True, tagged=True, outline=False
+            raw = page.pdf(
+                prefer_css_page_size=True, print_background=True, tagged=False, outline=False
             )
+            return sanitize_pdf(raw)
         except PlaywrightError as exc:
             raise RenderError("The PDF could not be created.", detail=str(exc)[:300]) from exc
         finally:

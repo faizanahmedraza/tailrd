@@ -163,3 +163,19 @@ def test_check_pdf_rejects_images_in_an_image_free_layout(renderer, tmp_path: Pa
     strict = layout.manifest.model_copy(update={"images_allowed": []})
     with pytest.raises(RenderError, match="must not contain any image"):
         check_pdf(report, strict, expected_images=0)
+
+
+def test_sanitized_pdf_has_no_aa_tokens_or_chromium_metadata(renderer) -> None:  # type: ignore[no-untyped-def]
+    import io
+
+    import pypdf
+
+    layout = TemplateRegistry(TEMPLATES).get("cv", "mini")
+    html = render_html(layout, cv_context(layout, cv(), PROFILE, options(), Assets()))
+    pdf_bytes = renderer.render(html)
+    assert b"/AA" not in pdf_bytes
+    assert b"/StructTreeRoot" not in pdf_bytes
+    reader = pypdf.PdfReader(io.BytesIO(pdf_bytes))
+    meta = reader.metadata or {}
+    assert "Chromium" not in str(meta.get("/Creator", ""))
+    assert "Skia" not in str(meta.get("/Producer", ""))

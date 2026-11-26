@@ -1,6 +1,11 @@
 # Changelog
 
 
+## 0.24.1 (2026-11-26)
+
+- PDF upload compatibility:
+  - Added `sanitize_pdf()` in `render/pdf.py` (called from `ChromiumRenderer.render()` with `tagged=False`) to strip `/StructTreeRoot`, `/MarkInfo`, `/ViewerPreferences`, and `Chromium` / `Skia/PDF` metadata, and rename `/AA…+` subset font prefixes so strict enterprise upload scanners (e.g. SAP SuccessFactors / WAF rules) do not block generated PDFs.
+
 ## 0.24.0 (2026-11-26)
 
 - Header & navigation:
