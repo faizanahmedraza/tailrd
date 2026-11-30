@@ -28,8 +28,15 @@ from tailrd.logging_setup import get_logger
 from tailrd.models.base import TailrdModel
 from tailrd.models.documents import CvContent, CvItem, CvSection, Lang
 from tailrd.models.jd import JobDescription
-from tailrd.models.profile import Experience, PartialDate, Profile
-from tailrd.skills import canonical_skill, find_skills, mentions, similar_hit
+from tailrd.models.profile import Experience, PartialDate, Profile, Skill
+from tailrd.skills import (
+    canonical_skill,
+    find_skills,
+    looks_german,
+    mentions,
+    similar_hit,
+    translate_skill_to_en,
+)
 
 log = get_logger("generate.cv")
 MAX_JD_CHARS = 8000
@@ -112,7 +119,9 @@ def _evidence_text(profile: Profile) -> str:
     return "\n".join(parts)
 
 
-def evidenced_skills(profile: Profile, jd: JobDescription, have: list[str]) -> list[str]:
+def evidenced_skills(
+    profile: Profile, jd: JobDescription, have: list[str], lang: Lang = "en"
+) -> list[str]:
     """Skills and keywords the job asks for that the candidate's own experience, education or
     projects already mention, but that are missing from the skills list."""
     evidence = _evidence_text(profile)
@@ -121,6 +130,10 @@ def evidenced_skills(profile: Profile, jd: JobDescription, have: list[str]) -> l
         if len(term) > 30 or len(term.split()) > 3 or not mentions(evidence, term):
             continue
         name = canonical_skill(term) or term.strip()
+        if lang == "en":
+            name = translate_skill_to_en(name)
+            if looks_german(name):
+                continue
         if any(mentions(h, name) or mentions(name, h) for h in (*have, *found)):
             continue
         found.append(name)
@@ -249,7 +262,9 @@ def _experience_items(
     return [item for _, item in items]
 
 
-def _verified_skill_labels(draft: CvDraft, known: dict[str, str], evidence: str) -> dict[str, str]:
+def _verified_skill_labels(
+    draft: CvDraft, known: dict[str, str], evidence: str, lang: Lang = "en"
+) -> dict[str, str]:
     """Map known skill (casefolded) -> verified localized/JD phrasing without inventing technologies."""
     labels_out: dict[str, str] = {}
     for item in draft.skill_translations:
@@ -257,6 +272,10 @@ def _verified_skill_labels(draft: CvDraft, known: dict[str, str], evidence: str)
         label = item.label.strip()
         if src_key not in known or not label or len(label) > 45:
             continue
+        if lang == "en":
+            label = translate_skill_to_en(label)
+            if looks_german(label):
+                continue
         src_canon = canonical_skill(known[src_key])
         lbl_canon = canonical_skill(label)
         # Never allow mapping one known technology to a different one the candidate doesn't have.
@@ -264,6 +283,76 @@ def _verified_skill_labels(draft: CvDraft, known: dict[str, str], evidence: str)
             continue
         labels_out[src_key] = label
     return labels_out
+
+
+_TECH_ROLE = re.compile(
+    r"\b(?:software|engineer|ingenieur|developer|entwickler|architect|architekt|"
+    r"full[- ]?stack|backend|back[- ]?end|frontend|front[- ]?end|data|ml|ai|ki|"
+    r"machine\s+learning|deep\s+learning|devops|mlops|cloud|platform|embedded|"
+    r"systems?|robotics?|analytics?|scientist|research|automation|tech|it)\b",
+    re.IGNORECASE,
+)
+_AI_CATEGORY = re.compile(
+    r"\b(?:ai|ml|ki|llm|llms|agentic|agents?|machine\s+learning|deep\s+learning|"
+    r"generative\s+ai|gen\s*ai|artificial\s+intelligence|künstliche\s+intelligenz)\b",
+    re.IGNORECASE,
+)
+_AI_SKILL = re.compile(
+    r"\b(?:langgraph|langchain|llm|llms|rag|ai\s+agents?|agentic|pytorch|tensorflow|"
+    r"scikit-learn|transformers|openai|anthropic|huggingface|machine\s+learning|"
+    r"deep\s+learning|computer\s+vision|nlp|mlops|prompt\s+engineering|vector\s+databases?)\b",
+    re.IGNORECASE,
+)
+
+
+def _is_tech_role(jd: JobDescription) -> bool:
+    return bool(_TECH_ROLE.search(f"{jd.role_title} {' '.join(jd.keywords[:10])}"))
+
+
+def _is_ai_category(category: str | None) -> bool:
+    return bool(category and _AI_CATEGORY.search(category))
+
+
+def _ensure_ai_skills(
+    groups: dict[str, list[str]],
+    profile: Profile,
+    jd: JobDescription,
+    lang: Lang,
+    *,
+    strict: bool,
+) -> dict[str, list[str]]:
+    """For tech/engineering roles, always include AI/ML & Agentic skills if the profile has them."""
+    if strict or not _is_tech_role(jd):
+        return groups
+    terms = _jd_terms(jd)
+    evidence = _evidence_text(profile)
+    shown = {n.casefold() for names in groups.values() for n in names}
+
+    ai_cats: dict[str, list[tuple[int, Skill]]] = {}
+    for idx, s in enumerate(profile.skills):
+        if _is_ai_category(s.category) or (not s.category and _AI_SKILL.search(s.name)):
+            cat = s.category or ("AI / ML" if lang == "en" else "KI / ML")
+            if lang == "en" and cat:
+                cat = translate_skill_to_en(cat)
+            ai_cats.setdefault(cat, []).append((idx, s))
+
+    for cat, entries in ai_cats.items():
+        if groups.get(cat):
+            continue
+        ranked = sorted(
+            entries,
+            key=lambda t: (
+                -_score(t[1].name, terms),
+                not mentions(evidence, t[1].name),
+                -(t[1].years or 0),
+                t[0],
+            ),
+        )
+        picks = [s.name for _, s in ranked if s.name.casefold() not in shown][:6]
+        if picks:
+            shown.update(n.casefold() for n in picks)
+            groups[cat] = picks
+    return groups
 
 
 def _balanced_groups(
@@ -303,6 +392,7 @@ def _balanced_groups(
             names = [*names, *fill]
         out[cat] = names
     if len(out) > MAX_SKILL_GROUPS:
+        tech_role = _is_tech_role(jd)
 
         def _skill_score(name: str) -> int:
             lbl = labels_map.get(name.casefold(), name)
@@ -311,7 +401,10 @@ def _balanced_groups(
         ranked = sorted(
             enumerate(out.items()),
             key=lambda item: (
-                -sum(1 for n in item[1][1] if _skill_score(n) > 0),
+                -(
+                    sum(1 for n in item[1][1] if _skill_score(n) > 0)
+                    + (2 if tech_role and _is_ai_category(item[1][0]) else 0)
+                ),
                 -sum(_skill_score(n) for n in item[1][1]) - _score(item[1][0], terms),
                 item[0],
             ),
@@ -394,7 +487,7 @@ def assemble_cv(
         {}
         if strict
         else _verified_skill_labels(
-            draft, known, f"{_evidence_text(profile)} {' '.join(known.values())}"
+            draft, known, f"{_evidence_text(profile)} {' '.join(known.values())}", lang=lang
         )
     )
     by_label = {lbl.casefold(): known[src_key] for src_key, lbl in label_for.items()}
@@ -410,7 +503,7 @@ def assemble_cv(
         chosen = [s.name for s in profile.skills]
     extra: list[str] = []
     if not strict:  # the draft's order stays; what the work backs up is added after it
-        extra = evidenced_skills(profile, jd, chosen)
+        extra = evidenced_skills(profile, jd, chosen, lang=lang)
         chosen = [*chosen, *extra]
     category_of = {s.name.casefold(): s.category for s in profile.skills}
     more = labels(lang)["skills_more"] if any(category_of.get(n.casefold()) for n in chosen) else ""
@@ -423,25 +516,28 @@ def assemble_cv(
             cat.casefold() in further
         ):  # the profile's own "further skills" heading joins the last one
             cat = labels(lang)["skills_more"]
+        elif lang == "en" and not strict and cat:
+            cat = translate_skill_to_en(cat)
         groups.setdefault(cat, []).append(name)
     if not strict:
+        groups = _ensure_ai_skills(groups, profile, jd, lang, strict=strict)
         groups = _balanced_groups(groups, profile, jd, more, added, label_for)
     ordered = [c for c in groups if c.casefold() not in further]
     ordered += [c for c in groups if c.casefold() in further]  # "Further skills" is always last
     groups = {c: groups[c] for c in ordered}
-    sections.append(
-        CvSection(
-            key="skills",
-            items=[
-                CvItem(
-                    title=cat,
-                    text=", ".join(label_for.get(n.casefold(), n) for n in names),
-                    relevance=1.0,
-                )
-                for cat, names in groups.items()
-            ],
-        )
-    )
+
+    def _display_skill(name: str) -> str:
+        shown = label_for.get(name.casefold(), name)
+        return translate_skill_to_en(shown) if (lang == "en" and not strict) else shown
+
+    skill_items: list[CvItem] = []
+    for cat, names in groups.items():
+        rendered = list(dict.fromkeys(_display_skill(n) for n in names))
+        if lang == "en" and not strict:
+            rendered = [r for r in rendered if not looks_german(r)]
+        if rendered:
+            skill_items.append(CvItem(title=cat, text=", ".join(rendered), relevance=1.0))
+    sections.append(CvSection(key="skills", items=skill_items))
 
     cert_ids = (
         (set(draft.certifications) or {c.id for c in profile.certifications})
@@ -487,7 +583,14 @@ def cv_request(
     prompt = load_prompt("cv_write")
     language = "German" if lang == "de" else "English"
     parts = [
-        f"Write all CV text in {language}.",
+        f"Write all CV text in {language}."
+        + (
+            " Never include any German words, German phrases, or German skill names anywhere in the CV—"
+            "translate every matching German skill or concept into natural English first "
+            "(using `skill_translations` if the ledger skill is in German)."
+            if lang == "en"
+            else ""
+        ),
         f"<job_posting>\n{jd.raw_text[:MAX_JD_CHARS]}\n</job_posting>",
         f"Candidate facts:\n{ledger.render()}",
     ]

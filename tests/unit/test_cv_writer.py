@@ -348,3 +348,92 @@ def test_verified_skill_translations_render_german_wording_and_block_unbacked_sw
     # Deterministic EN<->DE matching in skills.py also recognizes equivalents
     assert similar_hit("Softwarearchitektur", "Experience in Software Architecture") is not None
     assert similar_hit("IT-Sicherheit", "Strong Cybersecurity background") is not None
+
+
+def test_english_cv_translates_german_skills_categories_and_blocks_german_leaks() -> None:
+    from tailrd.generate.cv_writer import CvDraft, SkillTranslation, assemble_cv, evidenced_skills
+    from tailrd.llm.payload import build_ledger
+    from tailrd.models.jd import JobDescription
+    from tailrd.models.profile import Skill
+
+    skills = [
+        Skill(name="Datenanalyse", category="Datenbanken"),
+        Skill(name="Softwarearchitektur", category="Programmiersprachen"),
+        Skill(name="Python", category="Programmiersprachen"),
+        Skill(name="Künstliche Intelligenz", category="Programmiersprachen"),
+    ]
+    profile = EN_PROFILE.model_copy(update={"skills": skills})
+    de_jd = JobDescription(
+        company="Isarwerk GmbH",
+        role_title="KI-Ingenieur (m/w/d)",
+        job_id="IW-9",
+        language="de",
+        keywords=["Datenanalyse", "Softwarearchitektur", "Sonderprüfung"],
+        raw_text="Wir suchen Datenanalyse, Softwarearchitektur und Python.",
+    )
+    draft = CvDraft(
+        skills=["Datenanalyse", "Softwarearchitektur", "Python", "Künstliche Intelligenz"],
+        skill_translations=[
+            # Even if an LLM accidentally returns a German label for an English CV, it must be translated/blocked
+            SkillTranslation(source="Datenanalyse", label="Datenanalyse"),
+        ],
+    )
+    cv = assemble_cv(profile, draft, "en", de_jd, build_ledger(profile), today=TODAY)
+    section = next(s for s in cv.sections if s.key == "skills")
+    titles = [item.title for item in section.items]
+    text = ", ".join(item.text for item in section.items)
+    assert "Databases" in titles and "Datenbanken" not in titles
+    assert "Programming Languages" in titles and "Programmiersprachen" not in titles
+    assert "Data Analysis" in text and "Datenanalyse" not in text
+    assert "Software Architecture" in text and "Softwarearchitektur" not in text
+    assert "Artificial Intelligence" in text and "Künstliche Intelligenz" not in text
+    # Evidenced skills from a German JD must never inject raw German words into an English CV
+    extras = evidenced_skills(profile, de_jd, [], lang="en")
+    assert all(w not in extras for w in ("Datenanalyse", "Softwarearchitektur", "Sonderprüfung"))
+
+
+def test_all_cv_layout_manifests_use_chronological_order() -> None:
+    from tailrd.render.engine import TemplateRegistry
+
+    registry = TemplateRegistry()
+    cv_layouts = registry.list("cv")
+    assert cv_layouts
+    for manifest in cv_layouts:
+        assert manifest.experience_order == "chronological", manifest.id
+
+
+def test_tech_roles_automatically_include_profile_ai_and_agentic_skills() -> None:
+    from tailrd.generate.cv_writer import CvDraft, assemble_cv
+    from tailrd.llm.payload import build_ledger
+    from tailrd.models.jd import JobDescription
+    from tailrd.models.profile import Skill
+
+    skills = [
+        Skill(name="React", category="Full-Stack"),
+        Skill(name="TypeScript", category="Full-Stack"),
+        Skill(name="Node.js", category="Full-Stack"),
+        Skill(name="LangGraph", category="Agentic AI & LLM Systems"),
+        Skill(name="AI Agents", category="Agentic AI & LLM Systems"),
+        Skill(name="RAG & Vector Databases", category="Agentic AI & LLM Systems"),
+        Skill(name="PyTorch", category="AI / ML"),
+        Skill(name="TensorFlow", category="AI / ML"),
+        Skill(name="scikit-learn", category="AI / ML"),
+    ]
+    profile = EN_PROFILE.model_copy(update={"skills": skills})
+    fs_jd = JobDescription(
+        company="WebCo",
+        role_title="Full-Stack Software Engineer",
+        job_id="FS-1",
+        language="en",
+        keywords=["React", "TypeScript", "Node.js"],
+        raw_text="Build web apps with React, TypeScript, and Node.js.",
+    )
+    # Even if the draft only picked Full-Stack skills, AI/ML & Agentic categories must be included
+    draft = CvDraft(skills=["React", "TypeScript", "Node.js"])
+    cv = assemble_cv(profile, draft, "en", fs_jd, build_ledger(profile), today=TODAY)
+    section = next(s for s in cv.sections if s.key == "skills")
+    titles = [item.title for item in section.items]
+    text = ", ".join(item.text for item in section.items)
+    assert "Full-Stack" in titles
+    assert "Agentic AI & LLM Systems" in titles and "LangGraph" in text
+    assert "AI / ML" in titles and "PyTorch" in text

@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+{% block title %}Best-fit roles &amp; Master CV - Tailrd{% endblock %}
+{% block content %}
+<div class="card-head page-head" style="max-width:none">
+  <div>
+    <span class="kicker">Career advisor &middot; Active profile</span>
+    <h1>Best-fit roles &amp; Master CV</h1>
+    <p class="lede">Analyse your active profile to see which roles fit you best, then generate a tailored Master CV in German and English for any suggested role.</p>
+  </div>
+  {% if profile %}
+  <div class="actions">
+    <form method="post" action="/roles/suggest" class="inline" data-lock-page data-busy="Analysing your profile to suggest best-fit roles...">
+      <input type="hidden" name="use_ai" value="1">
+      <button type="submit" class="primary sm">{{ "Refresh role suggestions" if suggestions else "Suggest best-fit roles" }}</button>
+    </form>
+  </div>
+  {% endif %}
+</div>
+
+{% if flash %}<p class="notice" role="status" data-toast="info">{{ flash }}</p>{% endif %}
+
+{% if not profile %}
+<section class="card" aria-labelledby="no-profile-title">
+  <h2 id="no-profile-title" style="margin-top:0">No profile yet</h2>
+  <p>Import or create your profile first so Tailrd can analyse your experience and suggest the best-fit roles.</p>
+  <div class="actions">
+    <a class="button primary" href="/profile">Open Profile</a>
+  </div>
+</section>
+{% else %}
+
+{% if suggestions %}
+  {% for w in suggestions.warnings %}
+  <p class="notice" role="status" data-toast="warning">{{ w }}</p>
+  {% endfor %}
+
+  <section aria-labelledby="suggested-roles-title">
+    <div class="card-head">
+      <h2 id="suggested-roles-title" style="margin:0">Suggested roles ({{ suggestions.roles | length }})</h2>
+      <span class="hint">Generated via {{ suggestions.provider if suggestions.source == "llm" else "built-in rules" }}</span>
+    </div>
+
+    {% for role in suggestions.roles %}
+    {% set generated = role_files[loop.index0] if role_files is defined and loop.index0 < (role_files | length) else [] %}
+    <div class="card" id="role-{{ loop.index0 }}">
+      <div class="card-head">
+        <div>
+          <h3 style="margin:0">
+            {{ role.title_en }}{% if role.title_de and role.title_de != role.title_en %} <span class="muted">/ {{ role.title_de }}</span>{% endif %}
+          </h3>
+        </div>
+        <div class="actions" style="margin:0">
+          {% if generated %}<span class="badge badge-primary">Master CV ready</span>{% endif %}
+          <span class="badge {% if role.fit_level == 'strong' %}badge-success{% else %}badge-muted{% endif %}">{{ "Strong fit" if role.fit_level == "strong" else "Good fit" }}</span>
+          <span class="badge badge-muted">{{ role.seniority | capitalize }}</span>
+        </div>
+      </div>
+
+      <p style="margin:var(--s2) 0">{{ role.why_fit }}</p>
+
+      {% if role.matching_skills %}
+      <p class="small-meta" style="margin:var(--s2) 0"><strong>Matching skills:</strong> {{ role.matching_skills | join(", ") }}</p>
+      {% endif %}
+      {% if role.focus_areas %}
+      <p class="small-meta" style="margin:var(--s1) 0"><strong>CV focus:</strong> {{ role.focus_areas | join(" · ") }}</p>
+      {% endif %}
+      {% if role.gaps_to_watch %}
+      <p class="hint" style="margin:var(--s1) 0"><strong>Gaps to watch:</strong> {{ role.gaps_to_watch | join(" · ") }}</p>
+      {% endif %}
+
+      {% if generated %}
+      <div style="margin-top:var(--s3); padding-top:var(--s2); border-top:var(--rule)">
+        <p class="small-meta" style="margin:0 0 var(--s2)"><strong>Generated Master CVs (PDF &amp; editable Word):</strong></p>
+        <div class="actions" style="margin:0">
+          {% for f in generated %}
+          <a class="button sm" href="/roles/files/{{ f.rel }}"{% if f.ext == 'PDF' %} target="_blank" rel="noopener noreferrer"{% endif %}>{{ f.name }}</a>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+
+      <details style="margin-top:var(--s3)">
+        <summary>{{ "Regenerate Master CV for this role (DE & EN)" if generated else "Generate Master CV for this role (DE & EN)" }}</summary>
+        <form method="post" action="/roles/master-cv" data-lock-page data-busy="Generating Master CV for {{ role.title_en }}..." style="margin-top:var(--s3)">
+          <input type="hidden" name="role_index" value="{{ loop.index0 }}">
+          <input type="hidden" name="use_ai" value="1">
+          <div class="two-col">
+            <div>
+              <label for="lang-{{ loop.index0 }}" style="margin-top:0">Language</label>
+              <select id="lang-{{ loop.index0 }}" name="language">
+                <option value="both" selected>German &amp; English (both)</option>
+                <option value="de">German only</option>
+                <option value="en">English only</option>
+              </select>
+            </div>
+            <div>
+              <label for="layout-{{ loop.index0 }}" style="margin-top:0">CV layout</label>
+              <select id="layout-{{ loop.index0 }}" name="layout">
+                <option value="">Auto (Lebenslauf DE / International EN)</option>
+                {% for lid, lname in cv_layouts %}
+                <option value="{{ lid }}">{{ lname }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+          <div style="margin-top:var(--s2)">
+            <label class="inline choice"><input type="checkbox" name="include_docx" value="1" checked> <span>Also create editable Word (.docx)</span></label>
+            <label class="inline choice"><input type="checkbox" name="one_page" value="1"> <span>Keep CV on one page</span></label>
+            {% if has_certifications %}<label class="inline choice"><input type="checkbox" name="include_certifications" value="1" checked> <span>Include certifications</span></label>{% endif %}
+            {% if has_photo %}<label class="inline choice"><input type="checkbox" name="include_photo" value="1"> <span>Include photo</span></label>{% endif %}
+            {% if has_signature %}<label class="inline choice"><input type="checkbox" name="include_signature" value="1"> <span>Include signature</span></label>{% endif %}
+          </div>
+          <div class="actions" style="margin-top:var(--s3)">
+            <button type="submit" class="primary sm">{{ "Regenerate Master CV" if generated else "Generate Master CV" }}</button>
+          </div>
+        </form>
+      </details>
+    </div>
+    {% endfor %}
+  </section>
+{% else %}
+  <section class="card" aria-labelledby="get-started-roles">
+    <h2 id="get-started-roles" style="margin-top:0">Discover your best-fit roles</h2>
+    <p>Click <strong>Suggest best-fit roles</strong> above. Tailrd will review your active profile's work history, education, projects, and skills (never your personal details) and recommend the strongest target roles you can apply for, with one-click German &amp; English Master CV generation.</p>
+  </section>
+{% endif %}
+
+{% if master_cvs %}
+<section id="master-cvs" class="card" aria-labelledby="master-cvs-title">
+  <h2 id="master-cvs-title" style="margin-top:0">Other generated Master CVs</h2>
+  <p class="hint" style="margin-top:0">Saved in <code>{{ master_dir }}</code>.</p>
+  {% for group in master_cvs %}
+  <div style="padding:var(--s2) 0; border-top:var(--rule)">
+    <strong>{{ group.title }}</strong>
+    <div class="actions" style="margin-top:var(--s2)">
+      {% for f in group.files %}
+      <a class="button sm" href="/roles/files/{{ f.rel }}"{% if f.ext == 'PDF' %} target="_blank" rel="noopener noreferrer"{% endif %}>{{ f.name }}</a>
+      {% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+{% endif %}
+{% endblock %}

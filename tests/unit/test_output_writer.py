@@ -27,12 +27,19 @@ def names(paths: list[Path]) -> list[str]:
 
 def test_the_folder_is_role_and_job_id_under_the_company(tmp_path: Path) -> None:
     res = run(tmp_path)
-    tag = "Isarwerk-Software-GmbH_Data-Engineer_IW-2026-118"
     assert res.archive_dir == tmp_path / "Isarwerk-Software-GmbH" / "Data-Engineer_IW-2026-118"
     assert names(res.archive) == sorted(
-        [f"CV_{tag}.pdf", f"CoverLetter_{tag}.pdf", "analysis.md", "jd.txt"]
+        [
+            "Lena_Schneider_CV_Data-Engineer.pdf",
+            "Lena_Schneider_CoverLetter_Data-Engineer.pdf",
+            "analysis.md",
+            "jd.txt",
+        ]
     )
-    assert names(res.upload_ready) == ["CV_Lena_Schneider.pdf", "CoverLetter_Lena_Schneider.pdf"]
+    assert names(res.upload_ready) == [
+        "CV_Lena_Schneider.pdf",
+        "CoverLetter_Lena_Schneider.pdf",
+    ]
     assert all(p.parent == tmp_path / "Isarwerk-Software-GmbH" for p in res.upload_ready)
     assert not [p for p in tmp_path.iterdir() if p.is_file()]  # nothing in the output folder itself
     assert (res.archive_dir / "jd.txt").read_text(encoding="utf-8") == "job text"
@@ -41,16 +48,29 @@ def test_the_folder_is_role_and_job_id_under_the_company(tmp_path: Path) -> None
 def test_without_a_job_id_the_folder_is_just_the_role(tmp_path: Path) -> None:
     res = run(tmp_path, job_id="")
     assert res.archive_dir.name == "Data-Engineer"
-    assert "CV_Isarwerk-Software-GmbH_Data-Engineer.pdf" in names(res.archive)
+    assert "Lena_Schneider_CV_Data-Engineer.pdf" in names(res.archive)
     assert archive_dir(tmp_path, "Acme", "", "").name == "job"
+
+
+def test_long_role_name_is_not_truncated_mid_word_in_history(tmp_path: Path) -> None:
+    res = run(tmp_path, role="Principal Engineer AI-Enabled Embedded Systems (m/w/d)")
+    assert "Lena_Schneider_CV_Principal-Engineer-AI-Enabled-Embedded-Systems.pdf" in names(
+        res.archive
+    )
+    assert "Lena_Schneider_CoverLetter_Principal-Engineer-AI-Enabled-Embedded-Systems.pdf" in names(
+        res.archive
+    )
+    assert names(res.upload_ready) == ["CV_Lena_Schneider.pdf", "CoverLetter_Lena_Schneider.pdf"]
 
 
 def test_both_languages_suffix_every_document_in_both_places(tmp_path: Path) -> None:
     res = run(tmp_path, ("de", "en"))
     assert names(res.upload_ready) == [
-        "CV_Lena_Schneider_DE.pdf", "CV_Lena_Schneider_EN.pdf",
-        "CoverLetter_Lena_Schneider_DE.pdf", "CoverLetter_Lena_Schneider_EN.pdf",
-    ]  # fmt: skip
+        "CV_Lena_Schneider_DE.pdf",
+        "CV_Lena_Schneider_EN.pdf",
+        "CoverLetter_Lena_Schneider_DE.pdf",
+        "CoverLetter_Lena_Schneider_EN.pdf",
+    ]
     archived = names(res.archive)
     assert (
         sum(n.endswith("_DE.pdf") for n in archived) == 2
@@ -76,7 +96,10 @@ def test_another_role_gets_its_own_folder(tmp_path: Path) -> None:
     one = run(tmp_path, role="Data Engineer")
     two = run(tmp_path, role="Backend Developer")
     assert one.archive_dir != two.archive_dir
-    assert len([p for p in (tmp_path / "Isarwerk-Software-GmbH").iterdir() if p.is_dir()]) == 2
+    company_dir = tmp_path / "Isarwerk-Software-GmbH"
+    assert len([p for p in company_dir.iterdir() if p.is_dir()]) == 2
+    assert "Lena_Schneider_CV_Data-Engineer.pdf" in names(one.archive)
+    assert "Lena_Schneider_CV_Backend-Developer.pdf" in names(two.archive)
 
 
 def test_hostile_names_stay_inside_output(tmp_path: Path) -> None:

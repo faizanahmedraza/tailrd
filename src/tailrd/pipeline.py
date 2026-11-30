@@ -184,7 +184,7 @@ def run_application(
             progress(f"Writing CV{tag}")
             cv = write_cv(
                 profile, jd, guarded, lang,
-                answers=answers, order=cv_layout.manifest.experience_order,
+                answers=answers, order="chronological",
                 include_interests=options.include_interests, today=moment.date(),
                 strict=options.cv_mode == "strict",
                 include_certifications=options.include_certifications,

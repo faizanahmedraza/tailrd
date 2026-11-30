@@ -166,7 +166,16 @@ def test_trim_mode_falls_back_to_the_template_when_nothing_is_left() -> None:
 def test_company_and_role_must_be_named() -> None:
     assert check_constraints(GOOD, EN_JD) == []
     problems = check_constraints(["Some text about analytics."], EN_JD)
-    assert len(problems) == 2 and "Northwind Analytics Ltd" in problems[0]
+    assert len(problems) == 2
+    # English letter for a German posting must NOT be forced to paste the German role title verbatim
+    de_jd = EN_JD.model_copy(
+        update={"language": "de", "role_title": "Experte für KI-Entwicklung (m/w/d)"}
+    )
+    assert (
+        check_constraints(["I am applying to Northwind Analytics for the AI role."], de_jd, "en")
+        == []
+        and "Northwind Analytics Ltd" in problems[0]
+    )
     r = write_letter(
         EN_PROFILE,
         EN_JD,

@@ -45,6 +45,15 @@ def _role_part(role: str) -> str:
     return sanitize_component(re.sub(r"\([^)]*\)", " ", role), max_len=40, fallback="")
 
 
+def _full_role_part(role: str, max_len: int = 120) -> str:
+    """Full hyphenated role name for history filenames, trimmed only at word boundaries."""
+    cleaned = sanitize_component(re.sub(r"\([^)]*\)", " ", role), max_len=max_len + 40, fallback="")
+    if len(cleaned) <= max_len:
+        return cleaned
+    cut = cleaned[: max_len + 1].rsplit("-", 1)[0]
+    return cut if cut else cleaned[:max_len].rstrip("-")
+
+
 def archive_dir(base: Path, company: str, role: str, job_id: str = "") -> Path:
     """The folder of one application: <company>/<role>_<job id>. Pass no job id when the posting
     has none, then the folder is just the role."""
@@ -74,9 +83,8 @@ def write_outputs(
     company_dir = arch_dir.parent
 
     person = person_part(full_name)
-    comp = sanitize_component(company, fallback="company")
-    parts = (comp, _role_part(role), sanitize_component(job_id, fallback=""))
-    tag = "_".join(p for p in parts if p)
+    role_slug = _full_role_part(role)
+    role_suffix = f"_{role_slug}" if role_slug else ""
 
     all_langs = {d.lang for d in docs} | set(analyses.keys())
     is_multi_lang = len(all_langs) > 1
@@ -87,7 +95,7 @@ def write_outputs(
     for doc in docs:
         kind_name = "CV" if doc.kind == "cv" else "CoverLetter"
         suffix = f"_{doc.lang.upper()}" if is_multi_lang else ""
-        arch_name = f"{kind_name}_{tag}{suffix}.{doc.ext}"
+        arch_name = f"{person}_{kind_name}{role_suffix}{suffix}.{doc.ext}"
         upload_name = f"{kind_name}_{person}{suffix}.{doc.ext}"
 
         if doc.ext == "pdf":  # Word files go to the company folder only

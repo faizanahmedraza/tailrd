@@ -28,6 +28,7 @@
         {% if job_search_status is defined and job_search_status().active %}
         <a href="/search"{% if current_path and current_path.startswith("/search") %} aria-current="page"{% endif %}>Job search</a>
         {% endif %}
+        <a href="/roles"{% if current_path and current_path.startswith("/roles") %} aria-current="page"{% endif %}>Roles</a>
         <a href="/profile"{% if current_path and current_path.startswith("/profile") %} aria-current="page"{% endif %}>Profile</a>
         <a href="/tracker"{% if current_path and current_path.startswith("/tracker") %} aria-current="page"{% endif %}>Applications</a>
         <a href="/settings"{% if current_path and current_path.startswith("/settings") %} aria-current="page"{% endif %}>Settings</a>

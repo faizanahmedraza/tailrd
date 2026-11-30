@@ -34,7 +34,13 @@ from tailrd.models.base import TailrdModel
 from tailrd.models.documents import Lang, LetterContent
 from tailrd.models.jd import JobDescription
 from tailrd.models.profile import Profile
-from tailrd.skills import mentions
+from tailrd.skills import (
+    canonical_skill,
+    looks_german,
+    mentions,
+    similar_hit,
+    translate_skill_to_en,
+)
 from tailrd.textutil import norm
 
 log = get_logger("generate.letter")
@@ -49,6 +55,7 @@ class LetterParagraph(TailrdModel):
 
 class LetterDraft(TailrdModel):
     paragraphs: list[LetterParagraph] = Field(default_factory=list)
+    subject_role: str | None = None
 
 
 @dataclass
@@ -72,12 +79,17 @@ def _names(text: str, phrase: str, share: float = 0.6) -> bool:
     return bool(parts) and sum(p in haystack for p in parts) / len(parts) >= share
 
 
-def check_constraints(paragraphs: list[str], jd: JobDescription) -> list[str]:
+def check_constraints(
+    paragraphs: list[str], jd: JobDescription, lang: Lang | None = None
+) -> list[str]:
     text = " ".join(paragraphs)
     problems = []
     if norm(_short_company(jd.company)) not in norm(text):
         problems.append(f"name the company ({jd.company}) in the letter")
-    if not _names(text, re.sub(r"\(.*?\)", "", jd.role_title)):
+    target_lang = lang or jd.language
+    # When writing in English for a German posting (or vice versa), the role title should be
+    # translated into the letter language rather than forcing a verbatim foreign-language title.
+    if target_lang == jd.language and not _names(text, re.sub(r"\(.*?\)", "", jd.role_title)):
         problems.append(f"name the role ({jd.role_title}) in the letter")
     return problems
 
@@ -90,8 +102,15 @@ def letter_request(
     previous_paragraphs: list[str] | None = None,
 ) -> LlmRequest:
     language = "German" if lang == "de" else "English"
+    lang_rule = (
+        " Never include a single German word, German skill name, or German job title anywhere in "
+        "the letter—translate every matching German skill and the role title into natural English "
+        "first, and set `subject_role` to the natural English role title."
+        if lang == "en"
+        else ""
+    )
     parts = [
-        f"Write the letter body in {language}.",
+        f"Write the letter body in {language}.{lang_rule}",
         f"Company: {jd.company}\nRole: {jd.role_title}",
         f"<job_posting>\n{jd.raw_text[:MAX_JD_CHARS]}\n</job_posting>",
         f"Candidate facts:\n{ledger.render()}",
@@ -132,7 +151,12 @@ def _issues(
         i
         for i in out
         if not (
-            i.kind == "term" and (mentions(everything, i.text) or norm(i.text) in norm(everything))
+            i.kind == "term"
+            and (
+                mentions(everything, i.text)
+                or norm(i.text) in norm(everything)
+                or bool(similar_hit(i.text, everything))
+            )
         )
     ]
 
@@ -165,7 +189,17 @@ def _trim_unsupported(
 
 def template_letter(profile: Profile, jd: JobDescription, lang: Lang, ledger: Ledger) -> list[str]:
     """Plain letter from the candidate's own facts, used when no AI model is available."""
-    asked = [k for k in jd.keywords if mentions(ledger.text(), k)][:3]
+    asked_raw = [k for k in jd.keywords if mentions(ledger.text(), k)]
+    if lang == "en":
+        asked = [
+            t
+            for t in dict.fromkeys(
+                canonical_skill(k) or translate_skill_to_en(k) for k in asked_raw
+            )
+            if not looks_german(t)
+        ][:3]
+    else:
+        asked = asked_raw[:3]
     jobs = sorted(profile.experience, key=lambda e: e.start.sort_key(), reverse=True)
     facts = [(e.title, e.company, b.text) for e in jobs for b in e.bullets[:1]][:2]
     role = re.sub(r"\(.*?\)", "", jd.role_title).strip()
@@ -218,12 +252,21 @@ def write_letter(
     changes: list[tuple[str, str]] = []
 
     def wrap(
-        paragraphs: list[str], source: Literal["llm", "template"], flags: list[Flag], repaired: int
+        paragraphs: list[str],
+        source: Literal["llm", "template"],
+        flags: list[Flag],
+        repaired: int,
+        subject_role: str | None = None,
     ) -> LetterResult:
+        role_for_subject = jd.role_title
+        if subject_role and subject_role.strip():
+            cand_role = subject_role.strip()
+            if lang != "en" or not looks_german(cand_role):
+                role_for_subject = cand_role
         letter = LetterContent(
             language=lang,
             subject=subject_line(
-                jd.role_title,
+                role_for_subject,
                 jd.job_id,
                 lang,
                 job_id_generated=jd.job_id_generated,
@@ -255,7 +298,11 @@ def write_letter(
     repaired = 0
 
     def problems_for(d: LetterDraft, paras: list[str]) -> tuple[list[Issue], list[str], list[Flag]]:
-        return _issues(d, paras, jd, ledger, lang), check_constraints(paras, jd), scan(paras, lang)
+        return (
+            _issues(d, paras, jd, ledger, lang),
+            check_constraints(paras, jd, lang),
+            scan(paras, lang),
+        )
 
     issues, constraints, flags = problems_for(draft, paragraphs)
     while (issues or constraints or flags) and repaired < max_repairs:
@@ -307,4 +354,4 @@ def write_letter(
         warnings.append(
             f"{len(flags)} style points could not be fixed automatically; see the report."
         )
-    return wrap(paragraphs, "llm", flags, repaired)
+    return wrap(paragraphs, "llm", flags, repaired, subject_role=draft.subject_role)

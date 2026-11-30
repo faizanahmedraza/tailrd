@@ -12,6 +12,6 @@
   "ats_safe": false,
   "sections": ["summary", "experience", "education", "projects", "skills", "languages", "certifications", "interests"],
   "personal_fields_allowed": [],
-  "experience_order": "relevance",
+  "experience_order": "chronological",
   "max_pages": 2
 }

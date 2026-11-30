@@ -149,7 +149,7 @@
       {% if pdf_files | length > 1 %}
       <div class="tabs" role="tablist" aria-label="Document preview tabs">
         {% for index, name in pdf_files %}
-        <button type="button" role="tab" class="tab-btn" aria-selected="{{ 'true' if loop.first else 'false' }}" data-pdf-url="/jobs/{{ sid }}/files/{{ index }}" data-pdf-name="{{ name }}">{{ "CV" if name.startswith("CV_") else "Cover letter" }}{% if "_DE." in name %} (DE){% elif "_EN." in name %} (EN){% endif %}</button>
+        <button type="button" role="tab" class="tab-btn" aria-selected="{{ 'true' if loop.first else 'false' }}" data-pdf-url="/jobs/{{ sid }}/files/{{ index }}" data-pdf-name="{{ name }}">{{ "CV" if (name.startswith("CV_") or "_CV_" in name or "_CV." in name) else "Cover letter" }}{% if "_DE." in name %} (DE){% elif "_EN." in name %} (EN){% endif %}</button>
         {% endfor %}
       </div>
       {% endif %}

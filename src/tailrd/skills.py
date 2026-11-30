@@ -213,3 +213,118 @@ def similar_hit(term: str, text: str) -> str | None:
             if len(token) >= 7 and SequenceMatcher(None, words[0], token).ratio() >= 0.88:
                 return str(token)
     return None
+
+
+# Deterministic German -> English skill and category translations (keys are lower-cased).
+DE_TO_EN_SKILLS: dict[str, str] = {
+    "maschinelles lernen": "Machine Learning",
+    "künstliche intelligenz": "Artificial Intelligence",
+    "ki": "AI",
+    "ki-entwicklung": "AI Development",
+    "datenanalyse": "Data Analysis",
+    "datenmodellierung": "Data Modeling",
+    "datenvisualisierung": "Data Visualization",
+    "datenintegration": "Data Integration",
+    "datenpipelines": "Data Pipelines",
+    "datenpipeline": "Data Pipeline",
+    "datentechnik": "Data Engineering",
+    "datenbank": "Databases",
+    "datenbanken": "Databases",
+    "datenbankdesign": "Database Design",
+    "datenbankentwicklung": "Database Development",
+    "datenbankadministration": "Database Administration",
+    "relationale datenbanken": "Relational Databases",
+    "berichtswesen": "Reporting",
+    "prognose": "Forecasting",
+    "prognosen": "Forecasting",
+    "softwarearchitektur": "Software Architecture",
+    "systemarchitektur": "System Architecture",
+    "architektur": "Architecture",
+    "softwareentwicklung": "Software Development",
+    "anwendungsentwicklung": "Application Development",
+    "webentwicklung": "Web Development",
+    "backend-entwicklung": "Backend Development",
+    "frontend-entwicklung": "Frontend Development",
+    "full-stack-entwicklung": "Full-Stack Development",
+    "fullstack-entwicklung": "Full-Stack Development",
+    "api-entwicklung": "API Development",
+    "rest-schnittstelle": "REST API",
+    "rest-schnittstellen": "REST APIs",
+    "schnittstelle": "APIs",
+    "schnittstellen": "APIs",
+    "automatisierte tests": "Automated Testing",
+    "testautomatisierung": "Test Automation",
+    "qualitätssicherung": "Quality Assurance",
+    "softwaretests": "Software Testing",
+    "agil": "Agile",
+    "agile methoden": "Agile Methodologies",
+    "agile entwicklung": "Agile Development",
+    "cloud-infrastruktur": "Cloud Infrastructure",
+    "versionskontrolle": "Version Control",
+    "versionsverwaltung": "Version Control",
+    "containerisierung": "Containerization",
+    "microservice-architektur": "Microservices Architecture",
+    "verteilte systeme": "Distributed Systems",
+    "anforderungsanalyse": "Requirements Analysis",
+    "anforderungsmanagement": "Requirements Engineering",
+    "projektmanagement": "Project Management",
+    "projektleitung": "Project Leadership",
+    "produktmanagement": "Product Management",
+    "it-sicherheit": "IT Security",
+    "informationssicherheit": "Information Security",
+    "datensicherheit": "Data Security",
+    "performance-optimierung": "Performance Optimization",
+    "leistungsoptimierung": "Performance Optimization",
+    "technische dokumentation": "Technical Documentation",
+    "dokumentation": "Documentation",
+    "prozessautomatisierung": "Process Automation",
+    "automatisierung": "Automation",
+    "objektorientierte programmierung": "Object-Oriented Programming",
+    "kundenbetreuung": "Customer Support",
+    "kundenberatung": "Client Consulting",
+    "kundenkommunikation": "Client Communication",
+    "programmiersprachen": "Programming Languages",
+    "werkzeuge": "Tools",
+    "methoden": "Methodologies",
+    "sprachen": "Languages",
+    "weitere kenntnisse": "Further skills",
+    "fachbereiche": "Business Stakeholders",
+    "fachbereich": "Business Stakeholders",
+    "serverseitig": "Server-side",
+}
+
+_DE_CHARS = re.compile(r"[äöüßÄÖÜ]")
+_DE_WORDS = re.compile(
+    r"\b(?:und|für|mit|von|der|die|das|den|dem|des|im|am|bei|als|oder|zur|zum|über|nach|durch)\b",
+    re.IGNORECASE,
+)
+_DE_SUFFIXES = re.compile(
+    r"(?:entwicklung|architektur|sicherheit|modellierung|automatisierung|visualisierung|"
+    r"integration|verwaltung|dokumentation|optimierung|betreuung|beratung|steuerung|"
+    r"kenntnisse|fähigkeiten|erfahrung|schnittstelle[n]?|datenbank(?:en)?|programmierung|"
+    r"forschung|datenanalyse|datentechnik|berichtswesen|projektmanagement|produktmanagement|"
+    r"qualitätssicherung|anforderungs\w+|softwaretests?|versionskontrolle|containerisierung)",
+    re.IGNORECASE,
+)
+
+
+def looks_german(text: str) -> bool:
+    """True when a skill or phrase is clearly German rather than English/international tech."""
+    s = text.strip()
+    if not s:
+        return False
+    return bool(_DE_CHARS.search(s) or _DE_WORDS.search(s) or _DE_SUFFIXES.search(s))
+
+
+def translate_skill_to_en(term: str) -> str:
+    """Translate a known German skill/category into English; otherwise return cleaned term."""
+    cleaned = term.strip()
+    if not cleaned:
+        return cleaned
+    hit = DE_TO_EN_SKILLS.get(cleaned.casefold())
+    if hit:
+        return hit
+    canon = canonical_skill(cleaned)
+    if canon:
+        return canon
+    return cleaned

@@ -25,7 +25,11 @@ def cv_lines(output_dir: Path, run_dir: str, lang: str | None = None) -> list[st
     folder = ensure_inside(output_dir, Path(run_dir)) if run_dir else None
     if folder is None or not folder.is_dir():
         raise ProfileValidationError("The files of this application are no longer on disk.")
-    pdfs = sorted(folder.glob("CV_*.pdf"))
+    pdfs = sorted(
+        p
+        for p in folder.glob("*.pdf")
+        if p.name.startswith("CV_") or "_CV_" in p.name or p.stem.endswith("_CV")
+    )
     if lang:
         pdfs = [p for p in pdfs if p.stem.endswith(f"_{lang.upper()}")]
     if not pdfs:

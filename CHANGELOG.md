@@ -1,6 +1,19 @@
 # Changelog
 
 
+## 0.25.0 (2026-11-30)
+
+- Best-fit Roles advisor & Master CV generation (`/roles`):
+  - Added `role_advisor.py` (`role_suggest` v1) and `/roles` Web UI to analyse the active profile ledger (no personal data sent) and suggest 5–8 best-fit roles with English/German titles, fit level, seniority, reasoning, matching skills, CV focus areas, and gaps to watch.
+  - Added per-role **Master CV generation** in German & English (or single language), with layout, one-page, photo, signature, **Include certifications**, and editable Word (`.docx`) options, showing generated PDFs and `.docx` links inline inside each role card (`Master CV ready`).
+- Strict English output purity & DE→EN skill translation:
+  - Added `DE_TO_EN_SKILLS`, `translate_skill_to_en()`, and `looks_german()` in `skills.py` and updated `cv_writer.py`, `letter_writer.py`, `cv_write.md` (`v5`), and `letter_write.md` (`v2`) so German skills, category headings, and German posting terms are translated into English first and never leak into English CVs or cover letters (including optional `LetterDraft.subject_role`).
+- Chronological CV ordering & automatic AI/ML + Agentic skills:
+  - Enforced reverse-chronological ordering for Experience and Education across all CV layouts (`international_en`, `dark_sidebar`, `modern_two_column`, `executive_banner`, `pipeline.py`, `role_advisor.py`).
+  - Automatically included and prioritized the candidate's own AI/ML and Agentic AI/LLM skill categories on tech/engineering roles (`_ensure_ai_skills()`).
+- Application history filenames:
+  - Updated archived/history filenames inside `output/<Company>/<Role>[_<JobID>]/` to `<FirstName>_<LastName>_<CV|CoverLetter>_<FullRole>[_DE|_EN].pdf` with word-boundary trimming (no mid-word cuts), while keeping upload-ready filenames in `output/<Company>/` unchanged.
+
 ## 0.24.1 (2026-11-26)
 
 - PDF upload compatibility:
