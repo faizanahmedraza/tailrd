@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.26.1 (2026-12-04)
+
+- Configuration:
+  - Documented all missing environment variables in `.env.example` (`TAILRD_LLM_MAX_ATTEMPTS`, `TAILRD_OLLAMA_NUM_CTX`, `TAILRD_ENGINE`, `TAILRD_REVIEW_PANEL`, `TAILRD_REVIEW_ENGINE`, `TAILRD_RAG_EMBEDDER`, `TAILRD_RAG_EMBED_MODEL`, and `TAILRD_RAG_BUDGET_CHARS`).
+
 ## 0.26.0 (2026-12-03)
 
 - Optional AI integrations, each a pip extra; without them Tailrd works as before (design in `docs/Architecture.md`, section 15):
