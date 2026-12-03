@@ -511,7 +511,7 @@ def assemble_cv(
     further = {labels(code)["skills_more"].casefold() for code in ("de", "en")}
     groups: dict[str, list[str]] = {}
     for name in chosen:
-        cat = category_of.get(name.casefold()) or (more if name.casefold() in added else "")
+        cat = category_of.get(name.casefold()) or more
         if (
             cat.casefold() in further
         ):  # the profile's own "further skills" heading joins the last one

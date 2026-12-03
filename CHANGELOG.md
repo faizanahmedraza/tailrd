@@ -1,6 +1,11 @@
 # Changelog
 
 
+## 0.25.1 (2026-12-03)
+
+- CV skills grouping:
+  - Fixed `assemble_cv()` in `generate/cv_writer.py` so uncategorized profile skills join the trailing `Further skills` / `Weitere Kenntnisse` group whenever other chosen skills have categories, avoiding untitled skill rows.
+
 ## 0.25.0 (2026-11-30)
 
 - Best-fit Roles advisor & Master CV generation (`/roles`):

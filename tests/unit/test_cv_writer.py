@@ -437,3 +437,24 @@ def test_tech_roles_automatically_include_profile_ai_and_agentic_skills() -> Non
     assert "Full-Stack" in titles
     assert "Agentic AI & LLM Systems" in titles and "LangGraph" in text
     assert "AI / ML" in titles and "PyTorch" in text
+
+
+def test_uncategorized_skills_join_further_skills_when_other_skills_have_categories() -> None:
+    from tailrd.generate.cv_writer import CvDraft, assemble_cv
+    from tailrd.llm.payload import build_ledger
+    from tailrd.models.profile import Skill
+
+    skills = [
+        Skill(name="Python", category="AI / ML"),
+        Skill(name="PyTorch", category="AI / ML"),
+        Skill(name="scikit-learn", category="AI / ML"),
+        Skill(name="DuckDB", category=""),
+        Skill(name="Apache Parquet", category=""),
+    ]
+    profile = EN_PROFILE.model_copy(update={"skills": skills})
+    draft = CvDraft(skills=["Python", "DuckDB", "Apache Parquet", "PyTorch"])
+    cv = assemble_cv(profile, draft, "en", EN_JD, build_ledger(profile), today=TODAY)
+    section = next(s for s in cv.sections if s.key == "skills")
+    assert all(item.title for item in section.items)
+    assert section.items[-1].title == "Further skills"
+    assert "DuckDB" in section.items[-1].text and "Apache Parquet" in section.items[-1].text
