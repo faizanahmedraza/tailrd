@@ -127,6 +127,7 @@
     <p class="notice"><strong>{{ ai.headline }}</strong> {{ ai.detail }} Until then, leave this unticked: the CV uses your own wording and the letter is a short template to edit.</p>
     {% endif %}
     <label class="inline choice"><input type="checkbox" name="use_ai" value="1"{% if ai.ready %} checked{% endif %}> Use the AI model to write the documents</label>
+    <label class="inline choice"><input type="checkbox" name="review" value="1"{% if options.review_panel %} checked{% endif %}> <span>Also ask three AI reviewers (recruiter, hiring manager, ATS) for second opinions on the finished documents. About 3 extra AI calls per language. Their notes never change a score or your documents; proposed wording is fact-checked first.</span></label>
     <details>
       <summary>Show exactly what is sent</summary>
       <div class="actions" style="margin:var(--s2) 0">

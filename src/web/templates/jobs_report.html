@@ -19,6 +19,33 @@
 </div>
 {% endif %}
 
+{% if similar_apps %}
+<p class="notice" role="status" data-similar-apps>For comparison, similar earlier applications:
+  {% for a in similar_apps %}<a href="/tracker/{{ a.application_id }}">{{ a.label }}</a>{% if not loop.last %}, {% endif %}{% endfor %}. They do not change the scores.</p>
+{% endif %}
+
+{% if run.reviews %}
+<section class="card" aria-labelledby="second-opinions" data-second-opinions>
+  <h2 id="second-opinions">Second opinions (AI, not scored)</h2>
+  <p class="muted" style="margin-top:0">Three AI reviewers read the finished documents. Their notes are opinions: they do not change any score, and nothing was changed in your documents. Proposed wording is shown only when it passed the same fact check as the documents.</p>
+  {% for lang, notes in run.reviews.items() %}
+  {% if run.reviews | length > 1 %}<h3>{{ lang | upper }}</h3>{% endif %}
+  {% if notes %}
+  <ul>
+    {% for n in notes %}
+    <li><strong>{{ n.critic }}</strong> <span class="badge {% if n.severity == 'high' %}badge-danger{% elif n.severity == 'medium' %}badge-warning{% else %}badge-primary{% endif %}">{{ n.severity }}</span> {{ n.where }}: {{ n.issue }} {{ n.suggestion }}
+      {% if n.rewrite %}<br><span class="muted">Proposed wording (fact-checked):</span> {{ n.rewrite }}{% endif %}
+      {% if n.withheld %}<br><span class="muted">{{ n.withheld }}</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p>The reviewers had no notes.</p>
+  {% endif %}
+  {% endfor %}
+</section>
+{% endif %}
+
 {% set pdf_files = [] %}
 {% for index, name in files %}
   {% if name.endswith(".pdf") %}

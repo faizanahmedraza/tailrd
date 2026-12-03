@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "data-analyst-en",
+      "budget_ratio": 0.7,
+      "job": "Senior Data Analyst (m/f/d) at Elbufer Retail GmbH, Hamburg.\n\nYour tasks:\n- Build dashboards in Power BI for store and regional managers\n- Model data in our dbt / Snowflake data warehouse\n\nRequirements:\n- At least 3 years of experience in data analytics\n- Strong SQL and Python (pandas)\n- Experience with Power BI or a similar BI tool\n- Fluent English\n",
+      "relevant": [
+        "exp-1.b1",
+        "exp-1.b2",
+        "exp-1.b3",
+        "exp-1.b5",
+        "exp-3.b3"
+      ]
+    },
+    {
+      "name": "backend-de",
+      "budget_ratio": 0.7,
+      "job": "Backend-Entwickler (m/w/d) bei Kranhaus Logistik GmbH, Bremen.\n\nIhre Aufgaben:\n- Entwicklung von REST-APIs für unsere Sendungsverfolgung\n- Betrieb unserer Dienste in Docker und Kubernetes\n\nIhr Profil:\n- Mindestens 3 Jahre Berufserfahrung in der Backend-Entwicklung\n- Sehr gute Kenntnisse in Python und PostgreSQL\n- Erfahrung mit FastAPI oder Django\n- Erfahrung mit automatisierten Tests (pytest)\n",
+      "relevant": [
+        "exp-2.b1",
+        "exp-2.b2",
+        "exp-2.b3",
+        "exp-2.b4"
+      ]
+    },
+    {
+      "name": "platform-en",
+      "budget_ratio": 0.7,
+      "job": "Platform Engineer at Deichtor Cloud GmbH, Hamburg.\n\nWhat you will do:\n- Run containerised services with Docker and Kubernetes on AWS\n- Own our CI pipelines (GitLab CI) and automated tests\n\nRequirements:\n- 3+ years of experience operating Kubernetes\n- Experience with AWS and GitLab CI\n",
+      "relevant": [
+        "exp-2.b2",
+        "exp-2.b3"
+      ]
+    }
+  ]
+}

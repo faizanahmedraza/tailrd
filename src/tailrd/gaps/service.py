@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+from tailrd.jd.drafts import DraftRecord, DraftStore
 from tailrd.models.gaps import Gap
 from tailrd.models.profile import AnswerRecord
 from tailrd.profile.answers import AnswersLog, merge_into_profile
@@ -60,4 +61,22 @@ def record_answers(
             profile = store.load()
             if profile is not None:
                 store.save(merge_into_profile(profile, rec))
+    return records
+
+
+def record_for_draft(
+    drafts: DraftStore,
+    store: ProfileStore,
+    record: DraftRecord,
+    gaps: list[Gap],
+    choices: Iterable[AnswerChoice],
+) -> list[AnswerRecord]:
+    """Record answers for a drafted job and move the draft on to the options step."""
+    jd = record.jd
+    records = record_answers(
+        AnswersLog(store.answers_path), store, gaps, choices, job_ref=jd.job_id if jd else None
+    )
+    record.answers = [*record.answers, *records]
+    record.step = "options"
+    drafts.save(record)
     return records

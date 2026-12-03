@@ -23,6 +23,7 @@ from tailrd.pipeline import (
 )
 from tailrd.profile.answers import AnswersLog
 from tailrd.profile.views import ALL_PERSONAL
+from tailrd.rag.evidence import EvidenceSelector
 from tailrd.render.context import Assets
 from tailrd.render.engine import TemplateRegistry
 
@@ -88,6 +89,7 @@ def make_options(
     font_size: float | None = None,
     cv_mode: Literal["tailored", "strict"] = "tailored",
     letter: bool = True,
+    review: bool = False,
 ) -> ApplicationOptions:
     """Proposed defaults with the user's choices on top. Personal fields are always opt-in."""
     base = default_options(profile, jd, registry, assets, today)
@@ -134,6 +136,7 @@ def make_options(
         include_certifications=certifications,
         export_docx=docx,
         cv_one_page=cv_one_page,
+        review_panel=review,
         attachments=[a.strip() for a in (attachments or []) if a.strip()],
         start_date=(start_date or "").strip() or None,
         include_generated_ref=include_generated_ref,
@@ -150,16 +153,21 @@ def build_preview(
     jd: JobDescription,
     options: ApplicationOptions,
     answers: list[tuple[str, str]],
+    evidence: EvidenceSelector | None = None,
 ) -> tuple[str, list[LlmRequest]]:
-    """Exactly what the first request for each document contains."""
+    """Exactly what the first request for each document contains (same fact selection too)."""
     ledger = build_ledger(profile, answers)
+    letter_ledger = build_ledger(profile, answers)
     if options.start_date:
-        ledger.add("extra.start_date", f"Available from: {options.start_date}")
+        letter_ledger.add("extra.start_date", f"Available from: {options.start_date}")
+    if evidence is not None:
+        ledger = evidence(ledger, jd).ledger
+        letter_ledger = evidence(letter_ledger, jd).ledger
     requests: list[LlmRequest] = []
     for lang in languages_of(options.language):
         requests.append(cv_request(jd, ledger, lang, None))
         if options.include_letter:
-            requests.append(letter_request(jd, ledger, lang, None))
+            requests.append(letter_request(jd, letter_ledger, lang, None))
     if not requests:
         raise RenderError("Nothing to preview.")
     return preview(requests), requests

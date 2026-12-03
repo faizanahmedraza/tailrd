@@ -11,3 +11,13 @@ def clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
     for name in list(os.environ):
         if name.startswith(_PREFIXES):
             monkeypatch.delenv(name)
+
+
+@pytest.fixture
+def no_network(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Fail the test on any connection or DNS lookup that is not loopback.
+
+    The value is the list of blocked attempts (also those a library swallowed)."""
+    from privacy_guard import block_network
+
+    return block_network(monkeypatch)

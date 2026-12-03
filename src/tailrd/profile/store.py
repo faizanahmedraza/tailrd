@@ -27,6 +27,7 @@ class ProfileStore:
         self.dir = profile_dir
         self.profile_path = profile_dir / "profile.json"
         self.answers_path = profile_dir / "answers.json"
+        self.index_path = profile_dir / "index.db"  # local search index (RAG), rebuilt on demand
         self.source_dir = profile_dir / "source"
         self.assets_dir = profile_dir / "assets"
 
@@ -63,7 +64,7 @@ class ProfileStore:
         """Delete the profile, answers, source upload and assets."""
         if not confirm:
             raise ProfileValidationError("Wiping the profile needs explicit confirmation.")
-        for path in (self.profile_path, self.answers_path):
+        for path in (self.profile_path, self.answers_path, self.index_path):
             path.unlink(missing_ok=True)
         for folder in (self.source_dir, self.assets_dir):
             shutil.rmtree(folder, ignore_errors=True)

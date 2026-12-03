@@ -1,0 +1,234 @@
+{
+  "schema_version": 1,
+  "contact": {
+    "full_name": "Max Beispiel",
+    "email": "max.beispiel@example.org",
+    "phone": "+49 170 0000000",
+    "address": {
+      "street": "Musterweg 1",
+      "postal_code": "20095",
+      "city": "Hamburg"
+    },
+    "links": []
+  },
+  "summary": "Data and backend engineer with nine years in logistics, insurance and retail analytics.",
+  "experience": [
+    {
+      "id": "exp-1",
+      "company": "Nordlicht Analytics",
+      "title": "Senior Data Engineer",
+      "location": "Hamburg",
+      "start": {
+        "year": 2022,
+        "month": 1
+      },
+      "bullets": [
+        {
+          "text": "Built dbt models and a Snowflake data warehouse for retail sales reporting.",
+          "metrics": []
+        },
+        {
+          "text": "Designed Power BI dashboards used by 40 regional managers.",
+          "metrics": []
+        },
+        {
+          "text": "Wrote Python (pandas) jobs that clean 2 million transactions per day.",
+          "metrics": []
+        },
+        {
+          "text": "Organised the team's quarterly offsite and the onboarding buddy programme.",
+          "metrics": []
+        },
+        {
+          "text": "Mentored two junior engineers in SQL query tuning.",
+          "metrics": []
+        }
+      ],
+      "technologies": []
+    },
+    {
+      "id": "exp-2",
+      "company": "Hafenblick Logistik",
+      "title": "Backend-Entwickler",
+      "location": "Bremen",
+      "start": {
+        "year": 2019,
+        "month": 3
+      },
+      "end": {
+        "year": 2021,
+        "month": 12
+      },
+      "bullets": [
+        {
+          "text": "Entwicklung von REST-APIs mit Python und FastAPI für die Sendungsverfolgung.",
+          "metrics": []
+        },
+        {
+          "text": "Betrieb der Dienste mit Docker und Kubernetes auf AWS.",
+          "metrics": []
+        },
+        {
+          "text": "Einführung automatisierter Tests mit pytest und GitLab CI.",
+          "metrics": []
+        },
+        {
+          "text": "Optimierung von PostgreSQL-Abfragen durch Indexierung.",
+          "metrics": []
+        },
+        {
+          "text": "Pflege der internen Wiki-Seiten und Moderation des Teamchats.",
+          "metrics": []
+        }
+      ],
+      "technologies": []
+    },
+    {
+      "id": "exp-3",
+      "company": "Bergsee Versicherung",
+      "title": "IT Support Specialist",
+      "location": "Kiel",
+      "start": {
+        "year": 2016,
+        "month": 8
+      },
+      "end": {
+        "year": 2019,
+        "month": 2
+      },
+      "bullets": [
+        {
+          "text": "Answered first-level support tickets for 600 employees.",
+          "metrics": []
+        },
+        {
+          "text": "Set up laptops and phones for new staff.",
+          "metrics": []
+        },
+        {
+          "text": "Wrote small SQL reports on ticket volumes in Excel.",
+          "metrics": []
+        },
+        {
+          "text": "Trained colleagues on the new phone system.",
+          "metrics": []
+        }
+      ],
+      "technologies": []
+    },
+    {
+      "id": "exp-4",
+      "company": "Café Morgenrot",
+      "title": "Barista",
+      "location": "Hamburg",
+      "start": {
+        "year": 2014,
+        "month": 5
+      },
+      "end": {
+        "year": 2016,
+        "month": 7
+      },
+      "bullets": [
+        {
+          "text": "Prepared coffee drinks and handled the cash register.",
+          "metrics": []
+        },
+        {
+          "text": "Planned weekly shifts for a team of six.",
+          "metrics": []
+        }
+      ],
+      "technologies": []
+    }
+  ],
+  "education": [
+    {
+      "id": "edu-1",
+      "institution": "Universität Augsburg",
+      "degree": "B.Sc.",
+      "field": "Informatik",
+      "start": {
+        "year": 2015,
+        "month": 10
+      },
+      "end": {
+        "year": 2018,
+        "month": 9
+      },
+      "grade": "1,9",
+      "notes": []
+    }
+  ],
+  "projects": [
+    {
+      "id": "proj-1",
+      "name": "dbt package for German public holidays",
+      "description": "Open-source dbt macros for holiday-aware reporting.",
+      "technologies": [
+        "dbt",
+        "SQL"
+      ],
+      "bullets": []
+    },
+    {
+      "id": "proj-2",
+      "name": "Weather station",
+      "description": "Hobby weather station on a Raspberry Pi.",
+      "technologies": [
+        "Python"
+      ],
+      "bullets": []
+    }
+  ],
+  "skills": [
+    {
+      "name": "Python"
+    },
+    {
+      "name": "SQL"
+    },
+    {
+      "name": "dbt"
+    },
+    {
+      "name": "Power BI"
+    },
+    {
+      "name": "FastAPI"
+    },
+    {
+      "name": "PostgreSQL"
+    },
+    {
+      "name": "Docker"
+    },
+    {
+      "name": "Kubernetes"
+    },
+    {
+      "name": "AWS"
+    }
+  ],
+  "certifications": [],
+  "languages": [
+    {
+      "language": "Deutsch",
+      "level": "native"
+    },
+    {
+      "language": "Englisch",
+      "level": "C1"
+    }
+  ],
+  "interests": [
+    "Sailing",
+    "Board games"
+  ],
+  "extras": {},
+  "personal": {},
+  "preferences": {
+    "preferred_language": "en"
+  },
+  "updated_at": "2026-11-10T14:00:57.241564Z"
+}

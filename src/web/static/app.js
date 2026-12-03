@@ -25,6 +25,19 @@
     });
   });
 
+  // "Use this answer": copy an earlier answer to a similar question into the field. Only on click.
+  document.addEventListener("click", (ev) => {
+    const btn = ev.target instanceof Element ? ev.target.closest("[data-use-answer]") : null;
+    if (!btn) return;
+    const q = btn.closest(".question");
+    const field = q && q.querySelector("[data-answer]");
+    if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) {
+      field.value = btn.getAttribute("data-use-answer") || "";
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+      field.focus();
+    }
+  });
+
   const TOAST_MS = { success: 7000, info: 7000, warning: 10000, error: 12000 };
   const TOAST_ORDER = ["error", "warning", "info"];
 

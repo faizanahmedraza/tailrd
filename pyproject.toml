@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tailrd"
-version = "0.25.1"
+version = "0.26.0"
 description = "Tailrd: your application, fitted to every job."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -29,6 +29,12 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# Optional AI integrations (docs/Architecture.md, section 15). Upper bounds because these move fast.
+# `crew` cannot be installed together with `mcp` (crewai needs mcp<2 and pydantic<2.13).
+mcp = ["mcp>=2.3,<3"]
+rag = ["sqlite-vec>=0.1.9,<0.2"]
+graph = ["langgraph>=1.2,<2", "langgraph-checkpoint-sqlite>=3.1,<4"]
+crew = ["crewai>=1.15,<2"]
 dev = [
     "pytest>=8.0",
     "pytest-cov>=5.0",
@@ -56,11 +62,28 @@ target-version = "py311"
 src = ["src", "tests"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP", "SIM", "N", "S", "PTH", "RUF"]
+select = ["E", "F", "I", "B", "UP", "SIM", "N", "S", "PTH", "RUF", "TID"]
 ignore = ["E501", "RUF001", "RUF002", "RUF003"]  # long strings are fine; CV text uses en dashes
 
 [tool.ruff.lint.flake8-bugbear]
 extend-immutable-calls = ["fastapi.File", "fastapi.Form", "typer.Argument", "typer.Option"]
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+# One privacy boundary: model calls go through tailrd.llm (GuardedLlmClient), never a framework's own client.
+"langchain_core.language_models".msg = "Model calls must go through tailrd.llm (GuardedLlmClient)."
+"langchain_core.chat_models".msg = "Model calls must go through tailrd.llm (GuardedLlmClient)."
+"langchain_openai".msg = "Model calls must go through tailrd.llm (GuardedLlmClient)."
+"langchain_anthropic".msg = "Model calls must go through tailrd.llm (GuardedLlmClient)."
+"langchain_google_genai".msg = "Model calls must go through tailrd.llm (GuardedLlmClient)."
+"langchain_ollama".msg = "Model calls must go through tailrd.llm (GuardedLlmClient)."
+"langchain_community.llms".msg = "Model calls must go through tailrd.llm (GuardedLlmClient)."
+"langchain_community.chat_models".msg = "Model calls must go through tailrd.llm (GuardedLlmClient)."
+"litellm".msg = "Model calls must go through tailrd.llm (GuardedLlmClient)."
+"openai".msg = "Model calls must go through tailrd.llm (GuardedLlmClient)."
+"anthropic".msg = "Model calls must go through tailrd.llm (GuardedLlmClient)."
+"google.genai".msg = "Model calls must go through tailrd.llm (GuardedLlmClient)."
+"google.generativeai".msg = "Model calls must go through tailrd.llm (GuardedLlmClient)."
+"crewai.LLM".msg = "Use the Tailrd crew adapter, which calls GuardedLlmClient."
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S105", "S106"]
@@ -72,7 +95,7 @@ plugins = ["pydantic.mypy"]
 mypy_path = "src"
 
 [[tool.mypy.overrides]]
-module = ["pdfplumber.*", "pypdfium2.*", "langdetect.*", "docx.*", "fontTools.*"]
+module = ["pdfplumber.*", "pypdfium2.*", "langdetect.*", "docx.*", "fontTools.*", "crewai", "crewai.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

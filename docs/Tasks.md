@@ -107,3 +107,50 @@ Format: **ID** Title. Description. *Accept:* acceptance criteria.
 - [x] **B-05** Tracker extras: reminders, export CSV. *Accept:* CSV export validated.
 - [x] **B-06** Optional OCR for scanned CVs. *Accept:* clear opt-in and local only.
 - [x] **B-07** Optional remote-AI job search. Activates only when a remote AI provider (Gemini, OpenAI, Anthropic) is configured, ready, and enabled in Settings. Saves named search preferences only (no listings stored), combines provider web search with keyless public job boards (Arbeitnow, Remotive, Himalayas, Bundesagentur Jobsuche), verifies every link in plain code, reports plan/credit limits cleanly, and opens matches in Step 2 (Review & questions). *Accept:* gating, preference persistence, provider web search adapters, plain-code verification, plan-limit handling, and UI/CLI routes covered by tests.
+
+## Phases 9 to 13: AI integrations (MCP, RAG, LangGraph, CrewAI)
+
+Design: `Architecture.md` section 15. Decisions: `Memory.md`. Each integration is an optional pip extra; without it Tailrd behaves as before. Invariants kept in every phase: one privacy boundary (`GuardedLlmClient`), nothing invented (verifier), deterministic scores, local-first, visible payload.
+
+**Phase 9: Shared groundwork**
+- [x] **P9-01** Optional extras `mcp`, `rag`, `graph`, `crew` in `pyproject.toml`; `tailrd.extras.require()`; `doctor` lists them. *Accept:* base install imports no extra (checked in a fresh interpreter); a missing extra is reported with its install command and never fails `doctor`.
+- [x] **P9-02** Privacy test tools: `no_network` fixture (loopback only, DNS blocked, also records attempts a library swallowed), `LeakRecorder`, `assert_no_personal_data` in `tests/privacy_guard.py`. *Accept:* deliberate leaks in `test_privacy_harness.py` fail.
+- [x] **P9-03** Banned-API lint (ruff `TID251`) for framework model clients and provider SDKs. *Accept:* `ruff check` fails on an import of a banned module (tested).
+- [x] **P9-04** Docs: Architecture, Rules, Memory updated. *Accept:* docs agree with each other.
+
+**Phase 10: MCP server (stdio only)**
+- [x] **P10-01** Server (`tailrd.mcp_server`, MCP SDK 2.x `MCPServer`) and `tailrd mcp`. *Accept:* tools listed over a real stdio connection; stdout carries only protocol messages.
+- [x] **P10-02** Tools over the existing services: `profile_summary`, `list_profiles`, `use_profile`, `analyse_job`, `complete_job`, `answer_gaps`, `preview_payload`, `generate_application`, `fit_report`, `tracker_list`, `tracker_due`, `tracker_set_status`, `list_layouts`, `search_jobs`; resources `tailrd://layouts`, `tailrd://applications/{id}/report`; prompt `tailor_for_job`. *Accept:* each tool tested through the SDK's in-memory client with `FakeLlmClient`.
+- [x] **P10-03** `guard_output()` on every tool result. *Accept:* privacy scan of every tool result finds nothing.
+- [x] **P10-04** Elicitation consent for saving answers to the profile. *Accept:* without elicitation support or with a decline, nothing is saved to the profile.
+- [x] **P10-05** README section "Use Tailrd from an MCP client" (Claude Desktop, Claude Code, Windows with WSL). *Accept:* a fresh setup works by following it.
+
+**Phase 11: Local RAG (keyword always, plus Ollama embeddings when available)**
+- [x] **P11-01** Corpus (facts, answers, past jobs) and BM25 index per profile in `index.db`. *Accept:* incremental by content hash; profile wipe removes the index.
+- [x] **P11-02** Ollama embedder (`bge-m3`), used automatically when available; loopback only. *Accept:* with Ollama stopped or the model missing, results equal keyword-only results and no error is shown; `doctor` gives the pull command; `sqlite-vec` has a Windows wheel.
+- [x] **P11-03** Retrieval evaluation set and `tailrd rag eval`. *Accept:* recall at least 0.9 for must-have entries.
+- [x] **P11-04** `select_evidence` in the CV and letter writers. *Accept:* preview equals what is sent; ATS score unchanged; the verifier checks against the full profile; omitted facts listed in the report.
+- [x] **P11-05** Answer reuse in gap questions (web, CLI, MCP). *Accept:* offered, never applied without a click.
+- [x] **P11-06** Similar past applications on the review and report pages. *Accept:* scores identical with and without RAG.
+
+**Phase 12: LangGraph orchestration**
+- [x] **P12-01** State and runtime context. *Accept:* the job-flow state round-trips through the checkpointer; no bytes or clients in a checkpoint (the run graph is never checkpointed).
+- [x] **P12-02** Run graph over the same step functions as the classic loop. *Accept:* same documents and scores under both engines.
+- [x] **P12-03** Job flow with `interrupt()` for gap questions and options, checkpointed in `data/graph.db`. *Accept:* resumes from a new process. Used by MCP; web and CLI keep their question pages.
+- [x] **P12-04** CV repair loop as graph edges. *Accept:* repair limit 2 and `VerificationError` unchanged. The fit loop stays inside a node (it needs the PDF bytes).
+- [x] **P12-05** Default engine `auto` (LangGraph when installed). *Accept:* existing drafts resume without migration (the flow starts from the draft record).
+
+**Phase 13: Review panel (CrewAI, optional)**
+- [x] **P13-00** Install conflict settled: CrewAI needs `mcp<2` and `pydantic<2.13`, so `[crew]` is installed in a separate environment; the panel is engine-agnostic and has a built-in engine with the same prompts, so it works without CrewAI. *Accept:* decision in `Memory.md`; `doctor` and the README say so.
+- [x] **P13-01** `TailrdCrewLLM` adapter over `GuardedLlmClient`; telemetry, tracing and tracking off; CrewAI's task-output store cleared after every run. *Accept:* crew run passes with sockets blocked and no swallowed network attempt.
+- [x] **P13-02** Three critics (recruiter, hiring manager, ATS reviewer) and `ReviewNote`. *Accept:* scores identical with and without the panel, on both run engines and with CrewAI.
+- [x] **P13-03** Report, web, CLI and MCP output "Second opinions (AI, not scored)"; proposed wording goes through the verifier. *Accept:* wording with unsupported facts is withheld with the verifier's reason.
+- [x] **P13-04** `doctor` check. *Accept:* clear message when CrewAI cannot be installed on the user's Python (supports 3.10 to 3.13).
+
+**Follow-ups (backlog)**
+- [ ] **P-F1** Web and CLI question pages on the LangGraph job flow (today only MCP uses its interrupts). *Accept:* a job stopped at the questions resumes in any front-end.
+- [ ] **P-F2** Install `[crew]` and `[mcp]` together once CrewAI supports `mcp` 2 and current pydantic. *Accept:* `pip install -e ".[mcp,crew]"` resolves; the CI job runs the CrewAI tests.
+- [ ] **P-F3** Apply a reviewer's proposed wording with one click (through the verifier and, for letters, the humanizer). *Accept:* an applied line with an unsupported fact is refused.
+- [ ] **P-F4** Index the final CV and letter content of each run (`content.json`) for RAG. *Accept:* similar applications can show what was sent.
+- [ ] **P-F5** MCP over local HTTP (127.0.0.1 with the session token) when a client needs it.
+

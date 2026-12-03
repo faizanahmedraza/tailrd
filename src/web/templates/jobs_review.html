@@ -14,6 +14,10 @@
 {% if session.duplicate %}
 <p class="notice" role="status" data-toast="info"><strong>You have seen this job before.</strong> Earlier application #{{ session.duplicate.id }} ({{ session.duplicate.status }}). You can continue, or reuse the earlier one.</p>
 {% endif %}
+{% if similar_apps %}
+<p class="notice" role="status" data-similar-apps>Similar to {% if similar_apps | length == 1 %}an earlier application{% else %}earlier applications{% endif %}:
+  {% for a in similar_apps %}<a href="/tracker/{{ a.application_id }}">{{ a.label }}</a>{% if not loop.last %}, {% endif %}{% endfor %}.</p>
+{% endif %}
 
 {% if missing %}
 <section class="card" aria-labelledby="missing-title">
@@ -91,6 +95,11 @@
         <label class="option"><input type="radio" name="opt_{{ i }}" value="{{ o }}" data-option> <span>{{ o }}</span></label>
         {% endfor %}
       </fieldset>
+      {% set prev = similar.get(g.question.key) if similar is defined else none %}
+      {% if prev %}
+      <p class="hint" data-similar-answer>You answered a similar question before: &ldquo;{{ prev.question }}&rdquo; &rarr; &ldquo;{{ prev.answer }}&rdquo;
+        <button type="button" class="sm" data-use-answer="{{ prev.answer }}">Use this answer</button></p>
+      {% endif %}
       <p class="hint" data-no-options{% if not (suggested is defined and suggested and not opts) %} hidden{% endif %}>No options: your profile does not say anything about this. Write your own answer.</p>
       <label for="a-{{ i }}">Your answer</label>
       {% if g.question.kind == 'number' %}

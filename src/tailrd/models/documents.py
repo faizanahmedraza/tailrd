@@ -8,6 +8,7 @@ from typing import Literal
 from pydantic import Field
 
 from tailrd.models.base import TailrdModel
+from tailrd.models.review import ReviewNote
 
 Lang = Literal["de", "en"]
 PersonalField = Literal["birth_date", "birth_place", "nationality", "marital_status"]
@@ -32,6 +33,7 @@ class ApplicationOptions(TailrdModel):
     include_letter: bool = True  # False: the CV only
     cv_one_page: bool = False  # False: the CV may run to as many pages as it needs
     cv_mode: Literal["tailored", "strict"] = "tailored"  # strict: plain copy of the profile
+    review_panel: bool = False  # ask three AI critics for second opinions (never scored)
     font_family: str = "Source Sans 3"
     line_spacing: float = 1.3
     font_size_pt: float | None = None  # None: the layout's own size
@@ -77,3 +79,27 @@ class LetterContent(TailrdModel):
     @property
     def word_count(self) -> int:
         return sum(len(p.split()) for p in self.paragraphs)
+
+
+class DocumentRef(TailrdModel):
+    """A generated file, named by kind only: file names carry the candidate's name."""
+
+    kind: Literal["cv", "letter"]
+    language: str
+    format: str
+
+
+class RunSummary(TailrdModel):
+    """What a finished run produced, safe to show to an MCP client or keep in a checkpoint."""
+
+    application_id: int | None
+    output_folder: str = Field(description="Folder under the Tailrd output directory")
+    documents: list[DocumentRef]
+    ats_score: dict[str, int]
+    recommendation: dict[str, str]
+    interview_chance: dict[str, str]
+    warnings: list[str]
+    updated_existing: bool
+    second_opinions: dict[str, list[ReviewNote]] = Field(
+        default_factory=dict, description="Review panel notes per language (AI, not scored)"
+    )

@@ -29,6 +29,8 @@ from tailrd.profile import choices as ch
 from tailrd.profile.answers import AnswersLog
 from tailrd.profile.service import ProfileService
 from tailrd.profile.store import ProfileStore
+from tailrd.rag.evidence import make_selector
+from tailrd.rag.similar import hints_for
 from tailrd.render.engine import TemplateRegistry
 from tailrd.render.fonts import DOC_FONT_CHOICES, FONT_SIZE_CHOICES, LINE_SPACING_CHOICES
 
@@ -90,9 +92,12 @@ def _options_context(
         line_spacing=settings.doc_line_spacing,
         font_size=settings.doc_font_size or None,
         cv_mode=settings.cv_mode,
+        review=settings.review_panel,
     )
     inputs = collect_answers(AnswersLog(store.answers_path), session.answers)
-    shown, _ = build_preview(profile, session.jd, options, inputs.answers)
+    shown, _ = build_preview(
+        profile, session.jd, options, inputs.answers, make_selector(settings, profile, store)
+    )
     layouts = registry.list("cv")
     return {
         "sid": sid,
@@ -155,6 +160,7 @@ def generate(
     attachments: str = Form(""),
     start_date: str = Form(""),
     use_ai: str = Form(""),
+    review: str = Form(""),
     personal: list[str] = Form([]),
     documents: str = Form("both"),
 ) -> Response:
@@ -202,7 +208,7 @@ def generate(
             attachments=attachments.split(","), start_date=start_date,
             font_family=chosen_font, line_spacing=chosen_spacing, font_size=chosen_size or None,
             cv_mode=cv_mode if cv_mode in ("tailored", "strict") else settings.cv_mode,  # type: ignore[arg-type]
-            letter=documents != "cv",
+            letter=documents != "cv", review=bool(review) and bool(use_ai),
         )  # fmt: skip
         inputs = collect_answers(AnswersLog(store.answers_path), session.answers)
         session.progress = []
@@ -373,8 +379,16 @@ async def report(request: Request, sid: str) -> Response:
     files = [(i, p.name) for i, p in enumerate(run.files.archive) if p.suffix in MEDIA_TYPES]
     profile = ProfileStore(request.app.state.settings.profile_dir).load()
     categories = sorted({s.category for s in profile.skills if s.category}) if profile else []
+    similar_apps = (
+        hints_for(
+            request.app.state.settings, profile, session.jd, [], run.application.id
+        ).applications
+        if profile is not None
+        else []
+    )
     ctx = {
         "sid": sid,
+        "similar_apps": similar_apps,
         "skill_categories": categories,
         "questions": session.questions,
         "ai_ready": llm_for(request) is not None,

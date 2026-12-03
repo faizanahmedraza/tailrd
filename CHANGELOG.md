@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.26.0 (2026-12-03)
+
+- Optional AI integrations, each a pip extra; without them Tailrd works as before (design in `docs/Architecture.md`, section 15):
+  - **MCP server** (`tailrd[mcp]`, `tailrd mcp`, stdio): 14 tools (analyse a job, answer questions, preview the payload, generate, fit report, tracker, layouts, job search, profiles), two resources and the `tailor_for_job` prompt. Every result passes the privacy filter; saving answers to the profile needs the user's confirmation; no delete tools. README explains the setup for Claude Code and Claude Desktop (including Windows with WSL).
+  - **Search over your own facts** (`tailrd[rag]`): BM25 keyword search always, plus Ollama embeddings (`bge-m3`) when available. With a small model context the CV and letter get the most relevant facts (the report says how many lines were not sent; the preview shows the same subset). Earlier answers to similar questions are offered with a "Use this answer" button; similar earlier applications are listed for comparison. `tailrd rag status|rebuild|eval`; settings `TAILRD_RAG_EMBEDDER`, `TAILRD_RAG_EMBED_MODEL`, `TAILRD_RAG_BUDGET_CHARS`.
+  - **LangGraph engine** (`tailrd[graph]`, `TAILRD_ENGINE=auto|classic|graph`): the run as a graph over the same steps (same documents and scores), and a job flow with pauses for questions and options, saved in `data/graph.db` so it resumes from another process (used by MCP). `tailrd graph` prints the diagrams.
+  - **Review panel** ("Second opinions (AI, not scored)"): a recruiter, a hiring manager and an ATS reviewer comment on the finished documents when asked (options checkbox, `tailrd apply --review`, MCP `review`, default `TAILRD_REVIEW_PANEL`). Notes never change scores or documents; proposed wording is shown only if it passes the fact check. Runs as a CrewAI crew with `tailrd[crew]` (separate environment: it cannot be installed with `[mcp]`), otherwise with a built-in engine (`TAILRD_REVIEW_ENGINE`). CrewAI telemetry is off and its stored task outputs are cleared after every run.
+  - `tailrd doctor` lists the optional parts, the search mode, the run engine and the review panel engine.
+- Groundwork: ruff `TID251` bans framework model clients (LangChain chat models, LiteLLM, `crewai.LLM`) and provider SDKs, so nothing can bypass `GuardedLlmClient`; test tools in `tests/privacy_guard.py` (`no_network` fixture that also records swallowed attempts, `LeakRecorder`, `assert_no_personal_data`).
 
 ## 0.25.1 (2026-12-03)
 

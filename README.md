@@ -126,6 +126,65 @@ Install [Ollama](https://ollama.com), run `ollama pull qwen3:14b`, then set `TAI
 
 Scanned CVs: install [Tesseract](https://github.com/tesseract-ocr/tesseract) with German and English data and tick "My PDF is a scan" (or use `--ocr`). The page images stay on this computer.
 
+## Optional AI integrations
+
+Four optional parts, each a separate install. Without them Tailrd works as before; `tailrd doctor` shows which are installed and what each one uses. In every one of them, model calls still go through Tailrd's privacy guard (your name, contact details, birth data, photo and signature are never sent), generated text is still fact-checked, and the scores stay the same.
+
+| Extra | Install | What you get |
+|---|---|---|
+| `mcp` | `pip install -e ".[mcp]"` | Use Tailrd from Claude Desktop, Claude Code or another MCP client (below) |
+| `rag` | `pip install -e ".[rag]"` | Search over your own facts: a small local model gets the facts that matter for the job; earlier answers and similar applications are offered |
+| `graph` | `pip install -e ".[graph]"` | The run as a LangGraph graph; the job flow can be resumed from another process (`tailrd graph` shows it) |
+| `crew` | `pip install -e ".[crew]"` in a **separate** environment | The review panel runs as a CrewAI crew |
+
+Several at once: `pip install -e ".[mcp,rag,graph]"`. `crew` cannot be installed together with `mcp` yet (CrewAI needs an older MCP library and an older pydantic), and CrewAI supports Python 3.10 to 3.13. The review panel does not need it: without CrewAI it uses a built-in engine with the same reviewers.
+
+**Search over your facts (`rag`).** Keyword search always works. With [Ollama](https://ollama.com) running, also run `ollama pull bge-m3` for meaning-based search (German and English). `tailrd rag status` shows the mode, `tailrd rag rebuild` rebuilds the index. When the model's context is small, the CV and letter get the most relevant facts; the report says how many detail lines were not sent, and "Show exactly what is sent" shows the same subset. Set `TAILRD_RAG_BUDGET_CHARS` to choose the size yourself.
+
+**Second opinions (review panel).** Tick "Also ask three AI reviewers" on the options page, or use `tailrd apply --review`. A recruiter, a hiring manager and an ATS reviewer comment on the finished documents (about 3 extra AI calls per language). Their notes appear under "Second opinions (AI, not scored)". They never change a score or your documents, and proposed wording is shown only if it passes the fact check. `TAILRD_REVIEW_PANEL=true` makes it the default.
+
+### Use Tailrd from an MCP client
+
+Install the `mcp` extra, set up Tailrd as usual (profile imported, AI model in `.env`), then add Tailrd to your client. Tailrd reads `.env` and `data/` from its own folder, so the command changes into that folder first. Replace `/home/you/tailrd` with your Tailrd folder.
+
+The client's AI model only orchestrates: Tailrd's own configured model writes the documents. Tool results pass the same privacy filter as AI requests, so the client never sees your name, contact details, birth data, photo or signature. Saving an answer to your profile asks you to confirm first; clients that cannot ask keep the answer for that job only. There are no delete tools.
+
+**Claude Code** (macOS and Linux):
+
+```bash
+claude mcp add tailrd -- bash -c "cd /home/you/tailrd && exec .venv/bin/tailrd mcp"
+```
+
+**Claude Desktop** on macOS or Linux: add this to `claude_desktop_config.json` (macOS: `~/Library/Application Support/Claude/`), then restart Claude Desktop:
+
+```json
+{
+  "mcpServers": {
+    "tailrd": {
+      "command": "bash",
+      "args": ["-c", "cd /home/you/tailrd && exec .venv/bin/tailrd mcp"]
+    }
+  }
+}
+```
+
+**Claude Desktop on Windows with Tailrd in WSL**: in `%APPDATA%\Claude\claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "tailrd": {
+      "command": "wsl.exe",
+      "args": ["--cd", "/home/you/tailrd", "-e", "/home/you/tailrd/.venv/bin/tailrd", "mcp"]
+    }
+  }
+}
+```
+
+Add `"-d", "Ubuntu"` at the start of `args` if Tailrd is not in your default WSL distribution. With Tailrd installed on Windows itself, use `"command": "cmd.exe"` and `"args": ["/c", "cd /d C:\\path\\to\\tailrd && .venv\\Scripts\\tailrd.exe mcp"]`.
+
+Then ask, for example: "Use Tailrd to tailor my CV for this job: <link or text>". The `tailor_for_job` prompt walks through the steps: analyse the job, answer the questions, preview what is sent, generate. Other tools: fit report, tracker (list, due follow-ups, set status), layouts, and job search when it is enabled in Settings.
+
 ## Develop
 
 ```powershell

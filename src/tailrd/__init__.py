@@ -1,3 +1,3 @@
 """Tailrd: your application, fitted to every job."""
 
-__version__ = "0.25.1"
+__version__ = "0.26.0"

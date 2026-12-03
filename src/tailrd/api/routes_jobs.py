@@ -36,6 +36,7 @@ from tailrd.models.profile import AnswerRecord, Skill
 from tailrd.pipeline import RunResult
 from tailrd.profile.answers import AnswersLog
 from tailrd.profile.store import ProfileStore
+from tailrd.rag.similar import Hints, hints_for
 from tailrd.tracker.repo import TrackerRepo
 
 router = APIRouter()
@@ -220,7 +221,18 @@ async def job_page(request: Request, sid: str, resumed: str = "") -> Response:
     if session is None:
         return RedirectResponse("/jobs/new", status_code=303)
     has_profile = _ensure_gaps(request, session)
+    hints = Hints({}, [])
+    jd_now = session.jd
+    profile = ProfileStore(request.app.state.settings.profile_dir).load() if has_profile else None
+    if profile is not None and jd_now is not None:
+        hints = hints_for(
+            request.app.state.settings, profile, jd_now,
+            [(g.question.key, g.question.text) for g in session.gaps or []],
+            session.duplicate.id if session.duplicate else None,
+        )  # fmt: skip
     ctx = {
+        "similar": hints.answers,
+        "similar_apps": hints.applications,
         "sid": sid,
         "session": session,
         "jd": session.jd or session.result.jd,

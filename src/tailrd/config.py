@@ -58,6 +58,20 @@ class Settings(BaseSettings):
     llm_base_url: str = Field("", validation_alias="TAILRD_LLM_BASE_URL")
     llm_timeout_s: float | None = Field(None, validation_alias="TAILRD_LLM_TIMEOUT_S")
     ollama_num_ctx: int = Field(8192, validation_alias="TAILRD_OLLAMA_NUM_CTX")
+    # Run engine: "auto" uses LangGraph when tailrd[graph] is installed, else the classic loop.
+    engine: Literal["auto", "classic", "graph"] = Field("auto", validation_alias="TAILRD_ENGINE")
+    # Review panel (second opinions, never scored): the default for the per-run choice.
+    review_panel: bool = Field(False, validation_alias="TAILRD_REVIEW_PANEL")
+    # "auto" uses CrewAI when tailrd[crew] is installed, else one direct model call per critic.
+    review_engine: Literal["auto", "direct", "crew"] = Field(
+        "auto", validation_alias="TAILRD_REVIEW_ENGINE"
+    )
+    # RAG: keyword search always; Ollama embeddings added when available ("off" = keywords only).
+    rag_embedder: Literal["auto", "off"] = Field("auto", validation_alias="TAILRD_RAG_EMBEDDER")
+    rag_embed_model: str = Field("bge-m3", validation_alias="TAILRD_RAG_EMBED_MODEL")
+    # Facts sent per request, in characters. 0 = automatic: sized to the Ollama context window,
+    # no limit for remote providers. A positive value always applies.
+    rag_budget_chars: int = Field(0, ge=0, validation_alias="TAILRD_RAG_BUDGET_CHARS")
     llm_max_attempts: int = Field(4, validation_alias="TAILRD_LLM_MAX_ATTEMPTS")
 
     @field_validator("llm_timeout_s", mode="before")

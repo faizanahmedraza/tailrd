@@ -8,6 +8,7 @@ from tailrd import __version__
 from tailrd.cli_apply import apply, demo
 from tailrd.cli_job import job_app
 from tailrd.cli_profile import profile_app
+from tailrd.cli_rag import rag_app
 from tailrd.cli_search import search_app
 from tailrd.cli_tracker import tracker_app
 from tailrd.config import get_settings
@@ -20,6 +21,7 @@ app.add_typer(profile_app, name="profile")
 app.add_typer(job_app, name="job")
 app.add_typer(search_app, name="search")
 app.add_typer(tracker_app, name="tracker")
+app.add_typer(rag_app, name="rag")
 app.command("apply")(apply)
 app.command("demo")(demo)
 
@@ -58,6 +60,37 @@ def serve(
         if get_settings().is_dev:
             typer.secho(format_error_detail_terminal(exc), fg=typer.colors.YELLOW, err=True)
         raise typer.Exit(1) from exc
+
+
+@app.command("mcp")
+def mcp_command() -> None:
+    """Run Tailrd as an MCP server over stdio (for Claude Desktop, Claude Code, Cursor...)."""
+    from tailrd.extras import require
+
+    try:
+        require("mcp")
+    except TailrdError as exc:
+        typer.secho(exc.user_message, fg=typer.colors.RED, err=True)
+        raise typer.Exit(1) from exc
+    from tailrd.mcp_server.server import run_stdio
+    from tailrd.mcp_server.service import McpContext
+
+    run_stdio(McpContext(get_settings()))
+
+
+@app.command("graph")
+def graph_command() -> None:
+    """Print the LangGraph flow and application run as Mermaid diagrams."""
+    from tailrd.extras import require
+
+    try:
+        require("graph")
+    except TailrdError as exc:
+        typer.secho(exc.user_message, fg=typer.colors.RED, err=True)
+        raise typer.Exit(1) from exc
+    from tailrd.graph.flow import mermaid
+
+    typer.echo(mermaid())
 
 
 @app.command()

@@ -20,6 +20,7 @@ from tailrd.models.jd import JobDescription
 from tailrd.models.profile import AnswerRecord, Profile
 from tailrd.profile.answers import AnswersLog
 from tailrd.profile.store import ProfileStore
+from tailrd.rag.similar import hints_for
 from tailrd.tracker.repo import TrackerRepo
 
 job_app = typer.Typer(
@@ -104,9 +105,15 @@ def ask_gap_questions(
         return []
 
     typer.echo(f"\n{len(gaps)} questions. Press Enter to skip one (it is remembered as a gap).")
+    hints = hints_for(
+        get_settings(), profile, jd, [(g.question.key, g.question.text) for g in gaps]
+    )
     choices: list[AnswerChoice] = []
     for i, gap in enumerate(gaps, start=1):
         tag = "" if gap.required else " (nice to have)"
+        prev = hints.answers.get(gap.question.key)
+        if prev is not None:
+            typer.echo(f'  Earlier, for a similar question you answered: "{prev.answer}"')
         answer = typer.prompt(
             f"[{i}/{len(gaps)}]{tag} {gap.question.text}", default="", show_default=False
         )

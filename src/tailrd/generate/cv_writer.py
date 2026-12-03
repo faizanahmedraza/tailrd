@@ -29,6 +29,7 @@ from tailrd.models.base import TailrdModel
 from tailrd.models.documents import CvContent, CvItem, CvSection, Lang
 from tailrd.models.jd import JobDescription
 from tailrd.models.profile import Experience, PartialDate, Profile, Skill
+from tailrd.rag.evidence import EvidenceSelector
 from tailrd.skills import (
     canonical_skill,
     find_skills,
@@ -643,6 +644,157 @@ def _sanitize(cv: CvContent, issues: list[Issue], profile: Profile, ledger: Ledg
     return changed
 
 
+@dataclass
+class CvRun:
+    """One CV being written. The steps below are shared by `write_cv` and the LangGraph engine."""
+
+    profile: Profile
+    jd: JobDescription
+    llm: LlmClient | None
+    lang: Lang
+    ledger: Ledger  # everything the CV may say; the output is verified against this
+    sent: Ledger  # what the model sees (a relevant subset when facts must be trimmed)
+    order: Order
+    include_interests: bool
+    max_repairs: int
+    on_unresolved: Literal["raise", "fallback"]
+    today: date | None
+    on_progress: Callable[[str], None] | None
+    strict: bool
+    include_certifications: bool
+    warnings: list[str] = field(default_factory=list)
+    source: Literal["llm", "rules"] = "rules"
+    draft: CvDraft | None = None
+    cv: CvContent | None = None
+    issues: list[Issue] = field(default_factory=list)
+    repaired: int = 0
+
+    def attempt(self, problems: list[Issue] | None) -> CvDraft | None:
+        if self.llm is None:
+            return None
+        try:
+            return self.llm.complete_json(
+                cv_request(self.jd, self.sent, self.lang, problems), CvDraft
+            )
+        except (LlmUnavailableError, LlmSchemaError, ConfigError) as exc:
+            log.warning("CV draft failed: %s", exc.detail or exc.user_message)
+            self.warnings.append(
+                f"{exc.user_message} The CV was built from your own wording instead."
+            )
+            return None
+
+    def build(self, draft: CvDraft) -> None:
+        self.draft = draft
+        self.cv = assemble_cv(
+            self.profile,
+            draft,
+            self.lang,
+            self.jd,
+            self.ledger,
+            order=self.order,
+            include_interests=self.include_interests,
+            today=self.today,
+            strict=self.strict,
+            include_certifications=self.include_certifications,
+        )
+        self.issues = verify_cv(self.cv, self.ledger)
+
+
+def cv_start(
+    profile: Profile,
+    jd: JobDescription,
+    llm: LlmClient | None,
+    lang: Lang,
+    *,
+    answers: list[tuple[str, str]] | None = None,
+    order: Order = "chronological",
+    include_interests: bool = False,
+    max_repairs: int = 2,
+    on_unresolved: Literal["raise", "fallback"] = "fallback",
+    today: date | None = None,
+    on_progress: Callable[[str], None] | None = None,
+    strict: bool = False,
+    include_certifications: bool = True,
+    evidence: EvidenceSelector | None = None,
+) -> CvRun:
+    """First draft (model, or the candidate's own wording), assembled and verified."""
+    if strict:
+        llm = None
+    ledger = build_ledger(profile, answers)
+    run = CvRun(
+        profile, jd, llm, lang, ledger, ledger, order, include_interests, max_repairs,
+        on_unresolved, today, on_progress, strict, include_certifications,
+    )  # fmt: skip
+    if evidence is not None and llm is not None:
+        selection = evidence(ledger, jd)
+        run.sent = selection.ledger
+        if note := selection.warning():
+            run.warnings.append(note)
+    if llm is not None:
+        if on_progress:
+            on_progress("Writing CV")
+        run.draft = run.attempt(None)
+        run.source = "llm" if run.draft else "rules"
+    elif strict:
+        run.warnings.append("The CV is a copy of your profile (CV content setting).")
+    else:
+        run.warnings.append("No AI model used: the CV uses your own wording, ordered by relevance.")
+    run.build(run.draft or heuristic_draft(profile, jd, lang, strict=strict))
+    return run
+
+
+def cv_needs_repair(run: CvRun) -> bool:
+    return bool(run.issues) and run.source == "llm" and run.repaired < run.max_repairs
+
+
+def cv_repair(run: CvRun) -> bool:
+    """Ask the model once more with the unsupported claims. False when it gave no answer."""
+    run.repaired += 1
+    if run.on_progress:
+        run.on_progress("Checking facts")
+    retry = run.attempt(run.issues)
+    if retry is None:
+        return False
+    run.build(retry)
+    return True
+
+
+def cv_finish(run: CvRun) -> CvResult:
+    """Replace what is still unsupported by the candidate's own wording, or stop."""
+    if run.cv is None:  # cv_start always builds one; this guards misuse of the steps
+        raise VerificationError("The CV was not drafted.", detail="cv_finish before cv_start")
+    cv, issues = run.cv, run.issues
+    replaced: list[str] = []
+    if issues:
+        if run.on_unresolved == "raise":
+            raise VerificationError(
+                "Some lines could not be backed by your facts: "
+                + "; ".join(i.describe() for i in issues[:6]),
+                detail="\n".join(i.describe() for i in issues),
+            )
+        replaced = _sanitize(cv, issues, run.profile, run.ledger)
+        leftover = verify_cv(cv, run.ledger)
+        if leftover:
+            raise VerificationError(
+                "Some lines could not be backed by your facts: "
+                + "; ".join(i.describe() for i in leftover[:6]),
+                detail="\n".join(i.describe() for i in leftover),
+            )
+        run.warnings.append(
+            f"{len(replaced)} generated lines were not supported by your facts and were replaced."
+        )
+
+    if (
+        run.source == "rules"
+        and run.lang == "en"
+        and any(re.search(r"[äöüß]", b) for s in cv.sections for i in s.items for b in i.bullets)
+    ):
+        run.warnings.append(
+            "Your own wording is in German; without an AI model it is not translated."
+        )
+    return CvResult(cv, run.ledger, run.source, run.warnings, run.repaired, replaced)
+
+
 def write_cv(
     profile: Profile,
     jd: JobDescription,
@@ -658,91 +810,19 @@ def write_cv(
     on_progress: Callable[[str], None] | None = None,
     strict: bool = False,
     include_certifications: bool = True,
+    evidence: EvidenceSelector | None = None,
 ) -> CvResult:
     """Draft, assemble, verify, repair. Unsupported lines never reach the finished CV.
 
     With `strict` the CV is a plain copy of the profile and no model is asked.
     """
-    if strict:
-        llm = None
-    ledger = build_ledger(profile, answers)
-    warnings: list[str] = []
-    source: Literal["llm", "rules"] = "rules"
-    draft: CvDraft | None = None
-
-    def attempt(problems: list[Issue] | None) -> CvDraft | None:
-        if llm is None:
-            return None
-        try:
-            return llm.complete_json(cv_request(jd, ledger, lang, problems), CvDraft)
-        except (LlmUnavailableError, LlmSchemaError, ConfigError) as exc:
-            log.warning("CV draft failed: %s", exc.detail or exc.user_message)
-            warnings.append(f"{exc.user_message} The CV was built from your own wording instead.")
-            return None
-
-    if llm is not None:
-        if on_progress:
-            on_progress("Writing CV")
-        draft = attempt(None)
-        source = "llm" if draft else "rules"
-    elif strict:
-        warnings.append("The CV is a copy of your profile (CV content setting).")
-    else:
-        warnings.append("No AI model used: the CV uses your own wording, ordered by relevance.")
-    if draft is None:
-        draft = heuristic_draft(profile, jd, lang, strict=strict)
-
-    def build(d: CvDraft) -> tuple[CvContent, list[Issue]]:
-        cv = assemble_cv(
-            profile,
-            d,
-            lang,
-            jd,
-            ledger,
-            order=order,
-            include_interests=include_interests,
-            today=today,
-            strict=strict,
-            include_certifications=include_certifications,
-        )
-        return cv, verify_cv(cv, ledger)
-
-    cv, issues = build(draft)
-    repaired = 0
-    while issues and source == "llm" and repaired < max_repairs:
-        repaired += 1
-        if on_progress:
-            on_progress("Checking facts")
-        retry = attempt(issues)
-        if retry is None:
+    run = cv_start(
+        profile, jd, llm, lang, answers=answers, order=order,
+        include_interests=include_interests, max_repairs=max_repairs,
+        on_unresolved=on_unresolved, today=today, on_progress=on_progress, strict=strict,
+        include_certifications=include_certifications, evidence=evidence,
+    )  # fmt: skip
+    while cv_needs_repair(run):
+        if not cv_repair(run):
             break
-        draft = retry
-        cv, issues = build(draft)
-
-    replaced: list[str] = []
-    if issues:
-        if on_unresolved == "raise":
-            raise VerificationError(
-                "Some lines could not be backed by your facts: "
-                + "; ".join(i.describe() for i in issues[:6]),
-                detail="\n".join(i.describe() for i in issues),
-            )
-        replaced = _sanitize(cv, issues, profile, ledger)
-        leftover = verify_cv(cv, ledger)
-        if leftover:
-            raise VerificationError(
-                "Some lines could not be backed by your facts: "
-                + "; ".join(i.describe() for i in leftover[:6]),
-                detail="\n".join(i.describe() for i in leftover),
-            )
-        warnings.append(
-            f"{len(replaced)} generated lines were not supported by your facts and were replaced."
-        )
-
-    if (
-        source == "rules"
-        and lang == "en"
-        and any(re.search(r"[äöüß]", b) for s in cv.sections for i in s.items for b in i.bullets)
-    ):
-        warnings.append("Your own wording is in German; without an AI model it is not translated.")
-    return CvResult(cv, ledger, source, warnings, repaired, replaced)
+    return cv_finish(run)

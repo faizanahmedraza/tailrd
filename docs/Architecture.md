@@ -86,6 +86,7 @@ tailrd/
       __init__.py
       config.py              settings from env and defaults (pydantic-settings)
       errors.py              error taxonomy
+      extras.py              optional AI integrations (pip extras) and their install hints
       logging_setup.py       redacting logger
       cli.py                 Typer CLI
       pipeline.py            orchestration: intake -> gaps -> generate -> render -> score -> write
@@ -135,6 +136,17 @@ tailrd/
         fonts.py             font registry and embedding check
       scoring/
         ats.py  recommendation.py  interview.py  nextsteps.py  prep.py  report.py
+      mcp_server/            MCP server (extra [mcp]), see section 15
+        service.py           tools as plain functions, guard_output on every result
+        server.py            MCPServer wiring, annotations, consent, resources, prompt
+      rag/                   retrieval over the user's own facts (section 15)
+        corpus.py  index.py  embed.py  retriever.py  evidence.py  similar.py  eval.py
+      graph/                 LangGraph engine (extra [graph], section 15)
+        generation.py        one application run as a graph (in memory)
+        flow.py              job flow with interrupts, checkpointed in data/graph.db
+      review/                review panel, second opinions (section 15)
+        panel.py             critics, built-in engine, fact check of proposed wording
+        crew.py              the same critics as a CrewAI crew (extra [crew])
       output/
         naming.py            sanitising, file and folder names
         writer.py            atomic writes, archive and upload-ready copies
@@ -592,6 +604,80 @@ Recommendation from score plus must-have coverage and hard blockers (work permit
 
 Server binds to 127.0.0.1; Origin check plus per-session token on mutating routes; uploads validated by magic bytes and size; URL fetch SSRF-guarded; JD treated as untrusted data; `.env` for keys, git-ignored; logs redact profile content. Details in `Rules.md`.
 
-## 15. Open decisions
+## 15. Optional AI integrations
+
+MCP server, local RAG, LangGraph orchestration and a review panel (CrewAI) are pip extras: `tailrd[mcp]`, `[rag]`, `[graph]`, `[crew]`. `tailrd.extras` reports them (`doctor`) and `require()` raises a `ConfigError` with the install command. Without an extra, or with `--no-ai`, Tailrd behaves as before; the base app imports none of them.
+
+They keep the invariants of section 1:
+
+1. **One privacy boundary.** Every model call goes through `GuardedLlmClient`. No framework model client (LangChain chat models, CrewAI's LiteLLM `LLM`, MCP sampling) calls a provider. Ruff `TID251` bans those modules and the provider SDKs.
+2. **Nothing invented.** Generated text and proposed wording pass `generate/verifier.py`. Retrieval and agents select or criticise evidence; they never add facts.
+3. **Scores stay deterministic.** RAG hints and review notes never change ATS, recommendation or interview scores (tested: identical analyses with and without them).
+4. **Visible payload.** The "what is sent" preview equals what is sent, including the selected subset of facts.
+
+Tests for all four use `tests/privacy_guard.py`: `no_network` (loopback only, DNS blocked, records attempts a library swallowed) and `LeakRecorder` (checks every request with `check_request`).
+
+### 15.1 MCP server (`tailrd mcp`, stdio only)
+
+Lets an MCP client (Claude Desktop, Claude Code, Cursor, VS Code) drive Tailrd: "tailor my CV for this posting". Stdio only, so there is no open port; local HTTP is a backlog item.
+
+- `mcp_server/service.py`: each tool is a plain function over the services the CLI uses; `server.py` registers them on the MCP SDK 2.x `MCPServer` with annotations (no destructive tools: no wipe, no delete).
+- Tools: `profile_summary`, `list_profiles`, `use_profile`, `analyse_job`, `complete_job`, `answer_gaps`, `preview_payload`, `generate_application` (optional `review`), `fit_report`, `tracker_list`, `tracker_due`, `tracker_set_status`, `list_layouts`, `search_jobs` (only when remote-AI job search is enabled). Resources `tailrd://layouts` and `tailrd://applications/{id}/report`; prompt `tailor_for_job`.
+- **Tool results go into the host's model context**, so they follow the same allow-list as a payload: `guard_output()` redacts every forbidden value (and phone digits) to "[kept private]" and re-checks. Output folders are relative (file names contain the candidate's name); no PDF bytes are returned.
+- Tailrd's own configured provider writes the documents; the host model only orchestrates. MCP sampling is not used.
+- Saving an answer to the profile needs the user's consent through elicitation (a `Resolve(...)` dependency returning `Elicit`). A client without elicitation, or a decline, keeps the answer for this job only.
+- Errors reach the client as `ToolError` with the plain user message.
+
+### 15.2 RAG over the user's own facts (`tailrd[rag]`)
+
+- **Corpus** (`rag/corpus.py`): fact-ledger entries, latest answered gap questions, past jobs (role, company, job text). **Index** (`rag/index.py`): `<profile>/index.db`, SQLite FTS5 (BM25, unicode61 with diacritics removed) plus embeddings as blobs searched with `sqlite-vec` `vec_distance_cosine`; rows keyed by content hash, so sync is incremental; profile wipe deletes it.
+- **Search**: keyword (BM25) always; Ollama embeddings (`/api/embed`, default `bge-m3`, `TAILRD_RAG_EMBED_MODEL`) added automatically when Ollama on loopback has the model (`TAILRD_RAG_EMBEDDER=auto|off`). Otherwise Tailrd quietly stays on keywords and `doctor` shows the `ollama pull` command. Queries drop German and English stopwords. Hits are fused with reciprocal rank fusion (k = 60).
+- **Evidence selection** (`rag/evidence.py`): when a budget applies (`TAILRD_RAG_BUDGET_CHARS`, or 0 = automatic: Ollama context x 1.5 characters, no limit for remote providers), the CV and letter writers get a subset of the ledger: every role and degree with its dates and at least one detail per role stay; the least relevant detail lines, projects and interests go. The verifier checks against the full ledger. The report and the run warnings say how many lines were not sent; the preview shows the same subset.
+- **Answer reuse** (`rag/similar.py`): a new gap question similar to one answered before (exact key, or similarity at least 0.80 with word overlap at least 0.5) shows "You answered a similar question before" with a "Use this answer" button (web), a hint (CLI) or `similar_answer` (MCP). Never filled in without a click.
+- **Similar applications**: review and report pages list earlier applications for similar jobs (title containment and similarity thresholds), "for comparison"; scores do not use them.
+- `tailrd rag status|rebuild|eval`; the evaluation set (`src/assets/rag_eval/`, synthetic DE and EN cases) requires recall at least 0.9 for must-have facts.
+
+### 15.3 LangGraph engine (`tailrd[graph]`)
+
+`TAILRD_ENGINE=auto|classic|graph`; `auto` uses LangGraph when installed. The pipeline is split into step functions (`run_setup`, `start_cv`, `cv_repair`, `finish_language`, `review_runs`, `finalize_run`) that the classic loop and the graph nodes both call, so output is the same. LangGraph installs `langchain-core` as a library, but no LangChain model class is used. `tailrd graph` prints both diagrams.
+
+**Application run** (`graph/generation.py`, in memory, compiled with `checkpointer=False`: its state holds PDF bytes and the renderer is in the runtime context, so it is never written to disk, even inside the checkpointed flow):
+
+```mermaid
+flowchart TD
+    S([start]) --> plan --> write_cv
+    write_cv -->|unsupported lines, repairs left| repair_cv
+    repair_cv -->|still unsupported| repair_cv
+    write_cv -->|clean or limit| finish_language
+    repair_cv -->|clean or limit| finish_language
+    finish_language -->|next language| write_cv
+    finish_language -->|done| review
+    review --> finalize --> E([end])
+```
+
+`finish_language` renders and fits the CV, writes, checks and renders the letter (the fit loop stays inside the node because it needs the PDF bytes). `review` asks the review panel when the run asked for it. `finalize` scores, saves, mirrors and tracks.
+
+**Job flow** (`graph/flow.py`, checkpointed with `SqliteSaver` in `data/graph.db`, `thread_id = draft_id`; the serializer may restore only the pydantic models reachable from `FlowState`):
+
+```mermaid
+flowchart TD
+    S([start]) --> load --> ask_questions
+    ask_questions -->|interrupt: waiting for answers| choose_options
+    choose_options -->|interrupt: waiting for options| generate --> E([end])
+```
+
+`JobFlow.start/answer/generate` resume it from any process. It starts from the draft record, so older drafts need no migration. MCP uses it when the graph engine is on; the web and CLI question pages still use `DraftStore` directly (follow-up P-F1).
+
+### 15.4 Review panel (second opinions, never scored)
+
+Three critics read the **finished** CV and letter content (no name, contact data, photo or signature: those are added at render time) and the job posting: *Recruiter* (conventions, structure, first impression), *Hiring manager* (evidence for each must-have), *ATS reviewer* (headings and keyword spelling; the ATS score stays the deterministic one). Prompts: `llm/prompts/review_<critic>.md` plus the shared `review_task.md`.
+
+- Output: `ReviewNote(critic, where, issue, suggestion, rewrite, withheld, severity)` (`models/review.py`), at most 4 per critic. Proposed wording (`rewrite`) passes `verify_claim` against the whole ledger (job text excuses only names); if it fails, it is withheld and `withheld` carries the verifier's reason. Notes never change a document or a score.
+- Shown as "Second opinions (AI, not scored)" in `analysis.md`, on the report page, in the CLI and as `second_opinions` in the MCP result. A panel failure only adds a warning.
+- Chosen per run (web checkbox, `tailrd apply --review/--no-review`, MCP `review`); `TAILRD_REVIEW_PANEL` sets the default. About 3 extra model calls per language.
+- **Engines** (`TAILRD_REVIEW_ENGINE=auto|direct|crew`, `auto` = CrewAI when installed): `direct` makes one guarded `complete_json` call per critic. `crew` (`review/crew.py`) runs the same critics as a CrewAI crew: `TailrdCrewLLM` subclasses CrewAI's `BaseLLM` and sends every call through `GuardedLlmClient`; telemetry, tracing and tracking are forced off (`OTEL_SDK_DISABLED`, `CREWAI_DISABLE_TELEMETRY`, `CREWAI_DISABLE_TRACKING`, `CREWAI_TRACING_ENABLED=false`) before CrewAI is imported; agents have no tools, delegation or memory; CrewAI's on-disk task-output store is cleared after every run.
+- **Install**: `crewai` 1.15 needs `mcp<2` and `pydantic<2.13`, so `[crew]` cannot be installed together with `[mcp]`; it goes in a separate environment. CrewAI supports Python 3.10 to 3.13; `doctor` says which engine the panel uses and why.
+
+## 16. Open decisions
 
 Tracked in `Memory.md`: renderer default on Windows (Chromium vs WeasyPrint), background removal approach, exact synonyms dictionary scope.

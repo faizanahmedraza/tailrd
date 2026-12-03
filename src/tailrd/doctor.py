@@ -10,6 +10,7 @@ import httpx
 
 from tailrd.config import Settings
 from tailrd.errors import ConfigError
+from tailrd.extras import EXTRAS, install_hint, is_installed
 from tailrd.llm.ollama import list_models
 from tailrd.paths import FONTS_DIR
 
@@ -92,6 +93,72 @@ def _check_env(settings: Settings) -> Check:
     return Check("Environment", True, f"{settings.app_env} ({mode})")
 
 
+def _check_extras() -> list[Check]:
+    """Optional parts never fail the check; a missing one only says how to add it."""
+    checks = []
+    for name, extra in EXTRAS.items():
+        if is_installed(name):
+            checks.append(Check(f"Optional: {name}", True, f"installed ({extra.purpose})"))
+        else:
+            checks.append(
+                Check(
+                    f"Optional: {name}",
+                    True,
+                    f"not installed ({extra.purpose}). Add with: {install_hint(name)}"
+                    + (f". {extra.note}" if extra.note else ""),
+                )
+            )
+    return checks
+
+
+def _check_search(settings: Settings) -> Check:
+    from tailrd.rag.embed import embedder_status
+
+    status = embedder_status(settings)
+    return Check("Search (RAG)", True, status.mode + (f". {status.hint}" if status.hint else ""))
+
+
+def _check_engine(settings: Settings) -> Check:
+    from tailrd.pipeline import engine_for
+
+    try:
+        engine = engine_for(settings)
+    except ConfigError as exc:
+        return Check("Run engine", False, exc.user_message)
+    label = "LangGraph" if engine == "graph" else "classic (install tailrd[graph] for LangGraph)"
+    return Check("Run engine", True, label)
+
+
+CREW_PYTHON = ((3, 10), (3, 14))  # CrewAI supports Python >= 3.10 and < 3.14
+
+
+def _check_review(settings: Settings, version: tuple[int, int] | None = None) -> Check:
+    """Which engine the review panel uses, and whether CrewAI can be installed here at all."""
+    from tailrd.review.panel import engine_name
+
+    name = "Review panel"
+    try:
+        engine = engine_name(settings)
+    except ConfigError as exc:
+        return Check(name, False, exc.user_message)
+    state = "on by default" if settings.review_panel else "off by default (ask per run)"
+    if engine == "crew":
+        return Check(name, True, f"{state}, runs with CrewAI")
+    py = version or sys.version_info[:2]
+    low, high = CREW_PYTHON
+    if not low <= py < high:
+        hint = (
+            f"CrewAI cannot be installed on Python {py[0]}.{py[1]} (it supports "
+            f"{low[0]}.{low[1]} to {high[0]}.{high[1] - 1}), so the panel uses the built-in engine"
+        )
+    else:
+        hint = (
+            "uses the built-in engine. For CrewAI, install tailrd[crew] in a separate "
+            "environment: it cannot be installed together with tailrd[mcp]"
+        )
+    return Check(name, True, f"{state}, {hint}")
+
+
 def run_checks(settings: Settings) -> list[Check]:
     return [
         _check_env(settings),
@@ -99,4 +166,8 @@ def run_checks(settings: Settings) -> list[Check]:
         _check_fonts(),
         _check_chromium(),
         _check_llm(settings),
+        _check_search(settings),
+        _check_engine(settings),
+        _check_review(settings),
+        *_check_extras(),
     ]

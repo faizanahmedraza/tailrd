@@ -13,6 +13,7 @@ Status: Draft v1 (2026-11-07). These rules apply to every contributor and every 
 - **KISS.** Prefer the simplest design that meets the acceptance criteria. No speculative abstractions; add one when a second concrete use appears.
 - **DRY.** One formatter per language, one place for scoring constants, one place that builds LLM payloads, one place that sanitises names.
 - **Privacy-first.** Local storage, minimal LLM payload, allow-list not deny-list, visible "what is sent" preview.
+- **One privacy boundary.** Every model call, including from MCP, LangGraph or CrewAI code, goes through `GuardedLlmClient`. Never use a framework's own model client, LiteLLM, a provider SDK or MCP sampling; ruff `TID251` bans the imports. Text returned to an MCP client follows the same allow-list as an LLM payload.
 - **Truthfulness.** Never fabricate experience, degrees, metrics, or dates. Anything uncertain becomes a question to the user.
 - **Explicit over implicit.** Typed models at every boundary; no dict-of-anything between modules.
 - **Fail loudly and clearly** for the user; never swallow errors.
@@ -108,6 +109,7 @@ Test pyramid, all under `tests/`, run with `pytest`:
 - ATS-Safe layout contains no images (pdfplumber `page.images` empty, no image XObjects).
 - Verifier: seeded fabrication cases (invented number, tool, employer) are caught.
 - Privacy: payload tests assert photo, signature, birth data, marital status, nationality, email, phone, and street never appear in any LLM request.
+- Optional integrations (MCP, RAG, LangGraph, CrewAI): tests use the `no_network` fixture and `LeakRecorder` / `assert_no_personal_data` from `tests/privacy_guard.py`.
 
 Coverage target: at least 85% on `src/tailrd` excluding adapters that need live providers. No test may need a real API key; live-provider tests are opt-in with a marker.
 

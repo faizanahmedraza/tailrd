@@ -29,6 +29,7 @@ from tailrd.pipeline import RunResult, assets_for, run_application
 from tailrd.profile.answers import AnswersLog
 from tailrd.profile.store import ProfileStore
 from tailrd.profile.views import ALL_PERSONAL
+from tailrd.rag.evidence import make_selector
 from tailrd.render.engine import TemplateRegistry
 
 PERSONAL_LABELS: dict[str, str] = {
@@ -92,6 +93,17 @@ def print_report(result: RunResult, jd: JobDescription) -> None:
         for step in a.next_steps:
             due = f" (by {step.due.isoformat()})" if step.due else ""
             typer.echo(f"  [ ] {step.text}{due}")
+    for lang, notes in result.reviews.items():
+        tag = f" ({lang.upper()})" if len(result.reviews) > 1 else ""
+        typer.secho(f"\nSecond opinions{tag} (AI, not scored):", bold=True)
+        for n in notes or []:
+            typer.echo(f"  - {n.critic} ({n.severity}), {n.where}: {n.issue} {n.suggestion}")
+            if n.rewrite:
+                typer.echo(f"      Proposed wording (fact-checked): {n.rewrite}")
+            if n.withheld:
+                typer.echo(f"      {n.withheld}")
+        if not notes:
+            typer.echo("  The reviewers had no notes.")
     for warning in result.warnings:
         typer.secho(f"! {warning}", fg=typer.colors.YELLOW)
     typer.echo("\nUpload-ready files:")
@@ -136,7 +148,9 @@ def execute(
     """Preview what is sent, confirm, then run the pipeline with live progress."""
     inputs: RunInputs = collect_answers(AnswersLog(store.answers_path), this_job)
     if llm is not None and (show_payload or (confirm and not llm.is_local)):
-        shown, _ = build_preview(profile, jd, options_for, inputs.answers)
+        shown, _ = build_preview(
+            profile, jd, options_for, inputs.answers, make_selector(settings, profile, store)
+        )
         kind = "stays on this computer" if llm.is_local else f"is sent to {llm.provider}"
         typer.echo(
             f"\nThis text {kind}. Never sent: photo, signature, name, contact details, birth data."
@@ -195,6 +209,12 @@ def apply(
         False, "--show-payload", help="Print what is sent to the AI."
     ),
     ask: bool = typer.Option(True, "--ask/--no-ask", help="Ask follow-up questions."),
+    review: bool | None = typer.Option(
+        None,
+        "--review/--no-review",
+        help="Ask three AI reviewers for second opinions (about 3 extra AI calls per language; "
+        "never scored). Default: TAILRD_REVIEW_PANEL.",
+    ),
 ) -> None:
     """Read a job, then write a tailored CV and cover letter with a job-fit report."""
     settings = get_settings()
@@ -228,6 +248,7 @@ def apply(
             cv_one_page=one_page,
             cv_mode=chosen_mode,  # type: ignore[arg-type]
             letter=not cv_only,
+            review=(settings.review_panel if review is None else review) and llm is not None,
             attachments=attach, start_date=start_date,
         )  # fmt: skip
 

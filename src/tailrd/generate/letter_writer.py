@@ -34,6 +34,7 @@ from tailrd.models.base import TailrdModel
 from tailrd.models.documents import Lang, LetterContent
 from tailrd.models.jd import JobDescription
 from tailrd.models.profile import Profile
+from tailrd.rag.evidence import EvidenceSelector
 from tailrd.skills import (
     canonical_skill,
     looks_german,
@@ -244,11 +245,19 @@ def write_letter(
     include_ref: bool = False,
     max_repairs: int = 2,
     on_unresolved: Literal["raise", "fallback", "trim"] = "raise",
+    evidence: EvidenceSelector | None = None,
 ) -> LetterResult:
     ledger = build_ledger(profile, answers)
     if start_date:
         ledger.add("extra.start_date", f"Available from: {start_date}")
     warnings: list[str] = []
+    # `sent` is what the model sees; checks always use the full `ledger`.
+    sent = ledger
+    if evidence is not None and llm is not None:
+        selection = evidence(ledger, jd)
+        sent = selection.ledger
+        if note := selection.warning():
+            warnings.append(note)
     changes: list[tuple[str, str]] = []
 
     def wrap(
@@ -278,9 +287,7 @@ def write_letter(
         )
         return LetterResult(letter, ledger, source, warnings, flags, changes, repaired)
 
-    draft = (
-        _draft(llm, letter_request(jd, ledger, lang, None), warnings) if llm is not None else None
-    )
+    draft = _draft(llm, letter_request(jd, sent, lang, None), warnings) if llm is not None else None
     if llm is None or draft is None or not draft.paragraphs:
         if llm is None:
             warnings.append(
@@ -308,7 +315,7 @@ def write_letter(
     while (issues or constraints or flags) and repaired < max_repairs:
         repaired += 1
         notes = [i.describe() for i in issues] + constraints + [f.describe() for f in flags]
-        retry = _draft(llm, letter_request(jd, ledger, lang, notes, paragraphs), warnings)
+        retry = _draft(llm, letter_request(jd, sent, lang, notes, paragraphs), warnings)
         if retry is None or not retry.paragraphs:
             break
         draft = retry
@@ -316,7 +323,7 @@ def write_letter(
         issues, constraints, flags = problems_for(draft, paragraphs)
 
     if any(f.rule == "phrase" for f in flags):
-        result = rewrite_flagged_sentences(paragraphs, lang, llm, ledger)
+        result = rewrite_flagged_sentences(paragraphs, lang, llm, sent)
         if result.changes:
             paragraphs = fix_dashes(result.paragraphs)
             changes.extend(result.changes)

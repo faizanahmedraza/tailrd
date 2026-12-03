@@ -7,29 +7,48 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
+from typing import Literal
 
 from tailrd.config import Settings
 from tailrd.errors import RenderError
-from tailrd.generate.cv_writer import CvResult, write_cv
+from tailrd.generate.cv_writer import (
+    CvResult,
+    CvRun,
+    cv_finish,
+    cv_needs_repair,
+    cv_repair,
+    cv_start,
+)
 from tailrd.generate.fitter import SPILL_LINES, FitResult, drop_one, fill_page, fit_pages
 from tailrd.generate.letter_writer import LetterResult, write_letter
 from tailrd.jd.dupes import jd_hash
 from tailrd.llm.base import LlmClient
-from tailrd.llm.payload import GuardedLlmClient
+from tailrd.llm.payload import GuardedLlmClient, build_ledger
 from tailrd.models.analysis import Analysis
 from tailrd.models.application import Application
-from tailrd.models.documents import ApplicationOptions, CvContent, Lang, LetterContent
+from tailrd.models.documents import (
+    ApplicationOptions,
+    CvContent,
+    DocumentRef,
+    Lang,
+    LetterContent,
+    RunSummary,
+)
 from tailrd.models.jd import JobDescription
 from tailrd.models.profile import Profile
+from tailrd.models.review import ReviewNote
 from tailrd.output.mirror import mirror_output
 from tailrd.output.writer import DocFile, WrittenFiles, write_outputs
 from tailrd.profile.store import ProfileStore
+from tailrd.rag.evidence import EvidenceSelector, make_selector
 from tailrd.render.chromium import ChromiumRenderer
 from tailrd.render.context import Assets, cv_context, letter_context
 from tailrd.render.docx_export import cv_to_docx, letter_to_docx
 from tailrd.render.engine import Layout, TemplateRegistry, render_html
 from tailrd.render.manifest import Manifest
 from tailrd.render.pdf import PdfRenderer, PdfReport, analyse_pdf, check_pdf
+from tailrd.review.panel import PanelResult, ReviewInput, run_panel
+from tailrd.review.panel import render_markdown as review_markdown
 from tailrd.scoring.report import ReportInput, build_analysis, render_markdown
 from tailrd.tracker.repo import TrackerRepo
 
@@ -136,13 +155,38 @@ class RunResult:
         False  # the run replaced the files of an application already tracked
     )
     moment: datetime | None = None  # the run's timestamp; reusing it rewrites the same folder
+    reviews: dict[Lang, list[ReviewNote]] = field(default_factory=dict)  # second opinions
 
 
 def _default_renderer() -> AbstractContextManager[PdfRenderer]:
     return ChromiumRenderer()
 
 
-def run_application(
+@dataclass
+class RunSetup:
+    """Everything one application run needs. Shared by the classic loop and the graph engine."""
+
+    settings: Settings
+    profile: Profile
+    jd: JobDescription
+    options: ApplicationOptions
+    llm: LlmClient | None
+    guarded: LlmClient | None
+    evidence: EvidenceSelector | None
+    registry: TemplateRegistry
+    assets: Assets
+    moment: datetime
+    answers: list[tuple[str, str]] | None
+    answer_keys: dict[str, str]
+    known_gaps: set[str]
+    progress: Callable[[str], None]
+    warnings: list[str] = field(default_factory=list)
+
+    def tag(self, lang: Lang) -> str:
+        return f" ({lang.upper()})" if self.options.language == "both" else ""
+
+
+def run_setup(
     settings: Settings,
     profile: Profile,
     jd: JobDescription,
@@ -153,187 +197,219 @@ def run_application(
     answer_keys: dict[str, str] | None = None,
     known_gaps: set[str] | None = None,
     registry: TemplateRegistry | None = None,
-    renderer_factory: RendererFactory = _default_renderer,
     now: Callable[[], datetime] = datetime.now,
     on_progress: Callable[[str], None] | None = None,
-) -> RunResult:
-    """Run the whole pipeline. The timestamp is taken once, so a rerun with the same clock overwrites."""
-    registry = registry or TemplateRegistry()
+) -> RunSetup:
     store = ProfileStore(settings.profile_dir)
     assets = assets_for(profile, store)
-    moment = now().replace(microsecond=0)
-    guarded = GuardedLlmClient(llm, profile) if llm is not None else None
-    warnings: list[str] = []
-    runs: list[LanguageRun] = []
-    progress = on_progress or (lambda _msg: None)
-
+    setup = RunSetup(
+        settings=settings, profile=profile, jd=jd, options=options, llm=llm,
+        guarded=GuardedLlmClient(llm, profile) if llm is not None else None,
+        evidence=make_selector(settings, profile, store) if llm is not None else None,
+        registry=registry or TemplateRegistry(), assets=assets,
+        moment=now().replace(microsecond=0), answers=answers, answer_keys=answer_keys or {},
+        known_gaps=known_gaps or set(), progress=on_progress or (lambda _msg: None),
+    )  # fmt: skip
     if options.include_photo and assets.photo is None:
-        warnings.append("No photo is stored in your profile, so the CV has no photo.")
+        setup.warnings.append("No photo is stored in your profile, so the CV has no photo.")
     if (options.include_signature or options.letter_signature) and assets.signature is None:
-        warnings.append(
+        setup.warnings.append(
             "No signature is stored in your profile, so the documents have no signature."
         )
+    return setup
 
-    with renderer_factory() as renderer:
-        for lang in languages_of(options.language):
-            tag = f" ({lang.upper()})" if options.language == "both" else ""
-            cv_layout = cv_layout_for(registry, options.layout, lang)
-            letter_layout = letter_layout_for(registry, lang, options.letter_layout)
-            lang_options = options.model_copy(update={"language": lang})
 
-            progress(f"Writing CV{tag}")
-            cv = write_cv(
-                profile, jd, guarded, lang,
-                answers=answers, order="chronological",
-                include_interests=options.include_interests, today=moment.date(),
-                strict=options.cv_mode == "strict",
-                include_certifications=options.include_certifications,
+def start_cv(setup: RunSetup, lang: Lang) -> CvRun:
+    """Progress message, then the first CV draft for one language."""
+    setup.progress(f"Writing CV{setup.tag(lang)}")
+    o = setup.options
+    return cv_start(
+        setup.profile, setup.jd, setup.guarded, lang,
+        answers=setup.answers, order="chronological",
+        include_interests=o.include_interests, today=setup.moment.date(),
+        strict=o.cv_mode == "strict",
+        include_certifications=o.include_certifications, evidence=setup.evidence,
+    )  # fmt: skip
+
+
+def finish_language(
+    setup: RunSetup, renderer: PdfRenderer, lang: Lang, cv: CvResult
+) -> LanguageRun:
+    """Render and fit the CV, write and render the letter, collect the warnings."""
+    options, registry, assets, profile, jd = (
+        setup.options, setup.registry, setup.assets, setup.profile, setup.jd,
+    )  # fmt: skip
+    warnings = setup.warnings
+    tag = setup.tag(lang)
+    cv_layout = cv_layout_for(registry, options.layout, lang)
+    letter_layout = letter_layout_for(registry, lang, options.letter_layout)
+    lang_options = options.model_copy(update={"language": lang})
+
+    setup.progress(f"Rendering CV{tag}")
+    m = cv_layout.manifest
+    cv_start_pt, cv_min = font_range(m, options.font_size_pt)
+
+    def render_cv(
+        content: CvContent,
+        font_pt: float,
+        spacing: float | None = None,
+        gap: float = 0.0,
+        *,
+        _l: Layout = cv_layout,
+        _o: ApplicationOptions = lang_options,
+    ) -> bytes:
+        ctx = cv_context(
+            _l, content, profile, _o, assets, font_pt=font_pt, line_spacing=spacing,
+            gap_extra=gap,
+        )  # fmt: skip
+        return renderer.render(render_html(_l, ctx))
+
+    if options.cv_one_page:
+        cv_fit = fit_pages(
+            render_cv, cv.cv, target_pages=1, font_pt=cv_start_pt,
+            min_pt=cv_min, drop=drop_one,
+            render_spaced=render_cv, spacing=lang_options.line_spacing,
+            error_hint=(
+                "Shorten your summary or remove older roles and bullets in your profile, "
+                "or untick 'Keep the CV on one page' to let it run longer."
+            ),
+        )  # fmt: skip
+    else:
+        cv_fit = fit_pages(
+            render_cv, cv.cv, target_pages=MAX_PAGES, font_pt=cv_start_pt,
+            min_pt=cv_min,
+        )  # fmt: skip
+        first = analyse_pdf(cv_fit.pdf)
+        if first.pages > 1 and first.last_page_lines <= SPILL_LINES:
+            # Only the tail (last lines, date, signature) would sit alone on a new page.
+            cv_fit = fit_pages(
+                render_cv, cv.cv, target_pages=first.pages - 1, font_pt=cv_start_pt,
+                min_pt=cv_min, allow_overflow=True, drop=drop_one,
+                render_spaced=render_cv, spacing=lang_options.line_spacing,
             )  # fmt: skip
-            progress(f"Rendering CV{tag}")
-            m = cv_layout.manifest
-            cv_start, cv_min = font_range(m, options.font_size_pt)
+    cv_fit = fill_page(
+        render_cv, cv_fit, spacing=lang_options.line_spacing,
+        max_font_pt=cv_start_pt if options.font_size_pt else min(cv_start_pt + 1.0, 12.0),
+    )  # fmt: skip
+    expected = int(
+        bool(
+            lang_options.include_photo
+            and m.photo.supported
+            and "photo" in m.images_allowed
+            and assets.photo
+        )
+    )
+    expected += int(
+        bool(
+            lang_options.include_signature
+            and m.signature.supported
+            and "signature" in m.images_allowed
+            and assets.signature
+        )
+    )
+    cv_report = analyse_pdf(cv_fit.pdf)
+    check_pdf(cv_report, m, expected_images=expected)
 
-            def render_cv(
-                content: CvContent,
-                font_pt: float,
-                spacing: float | None = None,
-                gap: float = 0.0,
-                *,
-                _l: Layout = cv_layout,
-                _o: ApplicationOptions = lang_options,
-            ) -> bytes:
-                ctx = cv_context(
-                    _l, content, profile, _o, assets, font_pt=font_pt, line_spacing=spacing,
-                    gap_extra=gap,
-                )  # fmt: skip
-                return renderer.render(render_html(_l, ctx))
+    letter: LetterResult | None = None
+    letter_fit: FitResult[LetterContent] | None = None
+    if options.include_letter:
+        setup.progress(f"Writing cover letter{tag}")
+        letter = write_letter(
+            profile, jd, setup.guarded, lang, answers=setup.answers,
+            start_date=options.start_date, include_ref=options.include_generated_ref,
+            on_unresolved="trim", evidence=setup.evidence,
+        )  # fmt: skip
+        lm = letter_layout.manifest
+        lt_start, lt_min = font_range(lm, options.font_size_pt)
 
-            if options.cv_one_page:
-                cv_fit = fit_pages(
-                    render_cv, cv.cv, target_pages=1, font_pt=cv_start,
-                    min_pt=cv_min, drop=drop_one,
-                    render_spaced=render_cv, spacing=lang_options.line_spacing,
-                    error_hint=(
-                        "Shorten your summary or remove older roles and bullets in your profile, "
-                        "or untick 'Keep the CV on one page' to let it run longer."
-                    ),
-                )  # fmt: skip
-            else:
-                cv_fit = fit_pages(
-                    render_cv, cv.cv, target_pages=MAX_PAGES, font_pt=cv_start,
-                    min_pt=cv_min,
-                )  # fmt: skip
-                first = analyse_pdf(cv_fit.pdf)
-                if first.pages > 1 and first.last_page_lines <= SPILL_LINES:
-                    # Only the tail (last lines, date, signature) would sit alone on a new page.
-                    cv_fit = fit_pages(
-                        render_cv, cv.cv, target_pages=first.pages - 1, font_pt=cv_start,
-                        min_pt=cv_min, allow_overflow=True, drop=drop_one,
-                        render_spaced=render_cv, spacing=lang_options.line_spacing,
-                    )  # fmt: skip
-            cv_fit = fill_page(
-                render_cv, cv_fit, spacing=lang_options.line_spacing,
-                max_font_pt=cv_start if options.font_size_pt else min(cv_start + 1.0, 12.0),
-            )  # fmt: skip
-            expected = int(
-                bool(
-                    lang_options.include_photo
-                    and m.photo.supported
-                    and "photo" in m.images_allowed
-                    and assets.photo
-                )
+        def render_letter(
+            content: LetterContent,
+            font_pt: float,
+            spacing: float | None = None,
+            *,
+            _l: Layout = letter_layout,
+            _o: ApplicationOptions = lang_options,
+        ) -> bytes:
+            ctx = letter_context(
+                _l, content, profile, jd, _o, assets, font_pt=font_pt, line_spacing=spacing
             )
-            expected += int(
-                bool(
-                    lang_options.include_signature
-                    and m.signature.supported
-                    and "signature" in m.images_allowed
-                    and assets.signature
-                )
+            return renderer.render(render_html(_l, ctx))
+
+        setup.progress(f"Rendering cover letter{tag}")
+        letter_fit = fit_pages(
+            render_letter, letter.letter, target_pages=1, font_pt=lt_start,
+            min_pt=lt_min, allow_overflow=True,
+            render_spaced=render_letter, spacing=lang_options.line_spacing,
+        )  # fmt: skip
+        if letter_fit.pages > 1:
+            warnings.append(
+                f"{lang.upper()}: the cover letter needs {letter_fit.pages} pages."
+                if options.language == "both"
+                else f"The cover letter needs {letter_fit.pages} pages."
             )
-            cv_report = analyse_pdf(cv_fit.pdf)
-            check_pdf(cv_report, m, expected_images=expected)
-
-            letter: LetterResult | None = None
-            letter_fit: FitResult[LetterContent] | None = None
-            if options.include_letter:
-                progress(f"Writing cover letter{tag}")
-                letter = write_letter(
-                    profile, jd, guarded, lang, answers=answers, start_date=options.start_date,
-                    include_ref=options.include_generated_ref, on_unresolved="trim",
-                )  # fmt: skip
-                lm = letter_layout.manifest
-                lt_start, lt_min = font_range(lm, options.font_size_pt)
-
-                def render_letter(
-                    content: LetterContent,
-                    font_pt: float,
-                    spacing: float | None = None,
-                    *,
-                    _l: Layout = letter_layout,
-                    _o: ApplicationOptions = lang_options,
-                ) -> bytes:
-                    ctx = letter_context(
-                        _l, content, profile, jd, _o, assets, font_pt=font_pt, line_spacing=spacing
-                    )
-                    return renderer.render(render_html(_l, ctx))
-
-                progress(f"Rendering cover letter{tag}")
-                letter_fit = fit_pages(
-                    render_letter, letter.letter, target_pages=1, font_pt=lt_start,
-                    min_pt=lt_min, allow_overflow=True,
-                    render_spaced=render_letter, spacing=lang_options.line_spacing,
-                )  # fmt: skip
-                if letter_fit.pages > 1:
-                    warnings.append(
-                        f"{lang.upper()}: the cover letter needs {letter_fit.pages} pages."
-                        if options.language == "both"
-                        else f"The cover letter needs {letter_fit.pages} pages."
-                    )
-                use_sig = (
-                    lang_options.include_signature
-                    if lang_options.letter_signature is None
-                    else lang_options.letter_signature
-                )
-                sig_expected = int(
-                    bool(
-                        use_sig
-                        and lm.signature.supported
-                        and "signature" in lm.images_allowed
-                        and assets.signature
-                    )
-                )
-                check_pdf(analyse_pdf(letter_fit.pdf), lm, expected_images=sig_expected)
-
-            runs.append(
-                LanguageRun(
-                    lang,
-                    cv,
-                    cv_fit,
-                    letter,
-                    letter_fit,
-                    m.id,
-                    letter_layout.manifest.id,
-                    cv_report,
-                    m,
-                )
+        use_sig = (
+            lang_options.include_signature
+            if lang_options.letter_signature is None
+            else lang_options.letter_signature
+        )
+        sig_expected = int(
+            bool(
+                use_sig
+                and lm.signature.supported
+                and "signature" in lm.images_allowed
+                and assets.signature
             )
-            for w in (*cv.warnings, *(letter.warnings if letter else [])):
-                warnings.append(f"{lang.upper()}: {w}" if options.language == "both" else w)
-            if cv_fit.dropped:
-                warnings.append(
-                    f"{lang.upper()}: to fit the page, removed: {', '.join(cv_fit.dropped)}."
-                )
+        )
+        check_pdf(analyse_pdf(letter_fit.pdf), lm, expected_images=sig_expected)
 
+    run = LanguageRun(
+        lang, cv, cv_fit, letter, letter_fit, m.id, letter_layout.manifest.id, cv_report, m
+    )
+    for w in (*cv.warnings, *(letter.warnings if letter else [])):
+        warnings.append(f"{lang.upper()}: {w}" if options.language == "both" else w)
+    if cv_fit.dropped:
+        warnings.append(f"{lang.upper()}: to fit the page, removed: {', '.join(cv_fit.dropped)}.")
+    return run
+
+
+def review_runs(setup: RunSetup, runs: list[LanguageRun]) -> PanelResult | None:
+    """Second opinions on the finished documents, or None when the panel was not asked for.
+
+    Runs on the final content only; it changes no document and no score."""
+    if not setup.options.review_panel:
+        return None
+    inputs = [
+        ReviewInput(
+            r.lang, r.cv_fit.content, r.letter_fit.content if r.letter_fit else None,
+            setup.jd.raw_text,
+        )
+        for r in runs
+    ]  # fmt: skip
+    result = run_panel(
+        setup.settings, setup.guarded, build_ledger(setup.profile, setup.answers), inputs,
+        setup.progress,
+    )  # fmt: skip
+    setup.warnings.extend(result.warnings)
+    return result
+
+
+def finalize_run(
+    setup: RunSetup, runs: list[LanguageRun], review: PanelResult | None = None
+) -> RunResult:
+    """Score, save the files, mirror them and record the application."""
+    settings, profile, jd, options, llm = (
+        setup.settings, setup.profile, setup.jd, setup.options, setup.llm,
+    )  # fmt: skip
+    registry, moment, warnings = setup.registry, setup.moment, setup.warnings
     if not runs:
         raise RenderError("Nothing was generated.")
-    progress("Analysing the fit")
+    setup.progress("Analysing the fit")
     analyses: dict[Lang, Analysis] = {}
     reports: dict[Lang, str] = {}
     for r in runs:
         inp = ReportInput(
             profile=profile, jd=jd, lang=r.lang, cv=r.cv_fit.content, pdf=r.cv_pdf, manifest=r.manifest,
-            answers=answer_keys or {}, known_gaps=known_gaps or set(), today=moment.date(),
+            answers=setup.answer_keys, known_gaps=setup.known_gaps, today=moment.date(),
             provider=llm.provider if llm else "none", is_local=llm.is_local if llm else True,
             writer=r.cv.source, replaced=r.cv.replaced,
             warnings=[*r.cv.warnings, *(r.letter.warnings if r.letter else [])],
@@ -342,7 +418,9 @@ def run_application(
         analysis, detail = build_analysis(inp)
         analyses[r.lang] = analysis
         reports[r.lang] = render_markdown(inp, analysis, detail)
-    progress("Saving files")
+        if review is not None and r.lang in review.notes:
+            reports[r.lang] += "\n" + review_markdown(review.notes[r.lang])
+    setup.progress("Saving files")
     docs = []
     for r in runs:
         docs.append(DocFile("cv", r.lang, r.cv_fit.pdf))
@@ -355,7 +433,7 @@ def run_application(
                     "cv", r.lang,
                     cv_to_docx(
                         r.cv_fit.content, profile, lang_options, r.manifest, r.cv_fit.font_pt,
-                        assets, r.cv_fit.spacing, r.cv_fit.gap_mm,
+                        setup.assets, r.cv_fit.spacing, r.cv_fit.gap_mm,
                     ),
                     "docx",
                 )
@@ -367,7 +445,7 @@ def run_application(
                         letter_to_docx(
                             r.letter_fit.content, profile, jd, lang_options,
                             registry.get("letter", r.letter_layout).manifest, r.letter_fit.font_pt,
-                            assets, r.letter_fit.spacing,
+                            setup.assets, r.letter_fit.spacing,
                         ),
                         "docx",
                     )
@@ -400,5 +478,81 @@ def run_application(
             )
         )
     return RunResult(
-        files, runs, application, analyses, warnings, linked.folder, existing is not None, moment
+        files, runs, application, analyses, warnings, linked.folder, existing is not None, moment,
+        review.notes if review is not None else {},
+    )  # fmt: skip
+
+
+def summarize_run(result: RunResult, settings: Settings, options: ApplicationOptions) -> RunSummary:
+    formats = ["pdf", "docx"] if options.export_docx else ["pdf"]
+    docs = [
+        DocumentRef(kind=kind, language=r.lang, format=fmt)
+        for r in result.runs
+        for kind in (("cv", "letter") if r.letter_fit is not None else ("cv",))
+        for fmt in formats
+    ]
+    try:
+        folder = str(result.files.archive_dir.relative_to(settings.output_dir))
+    except ValueError:
+        folder = result.files.archive_dir.name
+    return RunSummary(
+        application_id=result.application.id,
+        output_folder=folder,
+        documents=docs,
+        ats_score={k: a.ats.score for k, a in result.analyses.items()},
+        recommendation={k: a.recommendation for k, a in result.analyses.items()},
+        interview_chance={
+            k: f"{a.interview_chance} ({a.chance_range[0]}-{a.chance_range[1]}%, estimate)"
+            for k, a in result.analyses.items()
+        },
+        warnings=result.warnings,
+        updated_existing=result.application_updated,
+        second_opinions=dict(result.reviews),
     )
+
+
+def engine_for(settings: Settings) -> Literal["classic", "graph"]:
+    """`auto` uses LangGraph when the optional extra is installed, else the classic loop."""
+    if settings.engine == "classic":
+        return "classic"
+    from tailrd.extras import is_installed, require
+
+    if settings.engine == "graph":
+        require("graph")
+        return "graph"
+    return "graph" if is_installed("graph") else "classic"
+
+
+def run_application(
+    settings: Settings,
+    profile: Profile,
+    jd: JobDescription,
+    options: ApplicationOptions,
+    llm: LlmClient | None,
+    *,
+    answers: list[tuple[str, str]] | None = None,
+    answer_keys: dict[str, str] | None = None,
+    known_gaps: set[str] | None = None,
+    registry: TemplateRegistry | None = None,
+    renderer_factory: RendererFactory = _default_renderer,
+    now: Callable[[], datetime] = datetime.now,
+    on_progress: Callable[[str], None] | None = None,
+) -> RunResult:
+    """Run the whole pipeline. The timestamp is taken once, so a rerun with the same clock overwrites."""
+    setup = run_setup(
+        settings, profile, jd, options, llm, answers=answers, answer_keys=answer_keys,
+        known_gaps=known_gaps, registry=registry, now=now, on_progress=on_progress,
+    )  # fmt: skip
+    if engine_for(settings) == "graph":
+        from tailrd.graph.generation import run_generation_graph
+
+        return run_generation_graph(setup, renderer_factory)
+    runs: list[LanguageRun] = []
+    with renderer_factory() as renderer:
+        for lang in languages_of(options.language):
+            cv_run = start_cv(setup, lang)
+            while cv_needs_repair(cv_run):
+                if not cv_repair(cv_run):
+                    break
+            runs.append(finish_language(setup, renderer, lang, cv_finish(cv_run)))
+    return finalize_run(setup, runs, review_runs(setup, runs))
