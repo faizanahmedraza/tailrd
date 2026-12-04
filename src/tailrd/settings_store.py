@@ -12,17 +12,23 @@ SAFE_VALUE = re.compile(r"^[A-Za-z0-9._:/\-]{0,100}$")
 SAFE_KEY_VALUE = re.compile(r"^[A-Za-z0-9._:/\-+=]{0,256}$")
 SAFE_FONT_VALUE = re.compile(r"^[A-Za-z0-9 ]{0,50}$")
 SAFE_PATH_VALUE = re.compile(r"""^[^\x00-\x1f"'#`$=]{0,260}$""")
+SAFE_EMAIL_VALUE = re.compile(r"^[A-Za-z0-9._%+\-@]{0,254}$")
+SAFE_CSV_VALUE = re.compile(r"^[A-Za-z0-9_,]{0,100}$")
 
 
 def update_env_file(path: Path, values: dict[str, str]) -> None:
     """Set KEY=value lines; existing lines for other keys are kept exactly."""
     for key, value in values.items():
-        if key.endswith("_API_KEY"):
+        if key.endswith("_API_KEY") or key.endswith("_APP_PASSWORD"):
             pattern = SAFE_KEY_VALUE
         elif key == "TAILRD_DOC_FONT":
             pattern = SAFE_FONT_VALUE
         elif key == "TAILRD_LINK_DIR":
             pattern = SAFE_PATH_VALUE
+        elif key == "TAILRD_GMAIL_ADDRESS":
+            pattern = SAFE_EMAIL_VALUE
+        elif key == "TAILRD_MAIL_FOLDERS":
+            pattern = SAFE_CSV_VALUE
         else:
             pattern = SAFE_VALUE
         if not re.fullmatch(r"[A-Z][A-Z0-9_]*", key) or not pattern.fullmatch(value):

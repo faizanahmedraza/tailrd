@@ -159,6 +159,21 @@ def _check_review(settings: Settings, version: tuple[int, int] | None = None) ->
     return Check(name, True, f"{state}, {hint}")
 
 
+def _check_mail(settings: Settings) -> Check:
+    if settings.gmail_configured:
+        domain = settings.gmail_address.strip().rpartition("@")[2] or "gmail"
+        return Check(
+            "Gmail sync",
+            True,
+            f"configured (@{domain}, folders: {settings.mail_folders}, last {settings.mail_scan_days} days)",
+        )
+    return Check(
+        "Gmail sync",
+        True,
+        "not configured (optional; set TAILRD_GMAIL_ADDRESS and TAILRD_GMAIL_APP_PASSWORD in .env or Settings)",
+    )
+
+
 def run_checks(settings: Settings) -> list[Check]:
     return [
         _check_env(settings),
@@ -169,5 +184,6 @@ def run_checks(settings: Settings) -> list[Check]:
         _check_search(settings),
         _check_engine(settings),
         _check_review(settings),
+        _check_mail(settings),
         *_check_extras(),
     ]

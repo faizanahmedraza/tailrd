@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.27.0 (2026-12-04)
+
+- Read-only Gmail tracker check (`src/tailrd/mail/`):
+  - Connects to Gmail over read-only IMAP (`EXAMINE` + `BODY.PEEK`, zero extra dependencies) using a Google App Password (`TAILRD_GMAIL_ADDRESS`, `TAILRD_GMAIL_APP_PASSWORD`, `TAILRD_MAIL_SCAN_DAYS`, `TAILRD_MAIL_FOLDERS`).
+  - Scans **Primary** (`X-GM-RAW "category:primary"`), **Spam** (`\Junk`), and **Trash** (`\Trash`) in any Gmail language, classifying DE/EN employer replies (`receipt`, `interview`, `offer`, `rejection`) locally with plain rules (email text never leaves the machine) and matching them to tracked applications by company, job reference, and role.
+  - Highlights interview invitations or offers found in **Spam** or **Trash**, keeps pending scan results strictly in memory (no email metadata table in `data/tailrd.db`), and lets you auto-update or review and apply/dismiss matches in the Web UI (**Applications → Check Gmail**, `/tracker/mail`), Settings (`/settings`), CLI (`tailrd tracker scan-mail`), and `tailrd doctor`.
+
 ## 0.26.1 (2026-12-04)
 
 - Configuration:

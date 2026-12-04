@@ -20,6 +20,7 @@ from tailrd.api.routes_demo import router as demo_router
 from tailrd.api.routes_generate import router as generate_router
 from tailrd.api.routes_jobs import router as jobs_router
 from tailrd.api.routes_layouts import router as layouts_router
+from tailrd.api.routes_mail import router as mail_router
 from tailrd.api.routes_profile import router as profile_router
 from tailrd.api.routes_profiles import router as profiles_router
 from tailrd.api.routes_roles import router as roles_router
@@ -82,6 +83,8 @@ def create_app(settings: Settings | None = None, llm: LlmClient | None = None) -
     app.state.registry = TemplateRegistry()
     app.state.env_path = Path(".env")
     app.state.flash = None
+    app.state.mail_source = None
+    app.state.mail_pending = []
     templates = Jinja2Templates(
         directory=str(WEB_TEMPLATES_DIR),
         context_processors=[
@@ -106,6 +109,7 @@ def create_app(settings: Settings | None = None, llm: LlmClient | None = None) -
     app.include_router(generate_router)
     app.include_router(jobs_router)
     app.include_router(search_router)
+    app.include_router(mail_router)
     app.include_router(tracker_router)
     app.include_router(settings_router)
     app.include_router(demo_router)

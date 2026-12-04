@@ -153,6 +153,51 @@
   </fieldset>
 
   <fieldset class="card">
+    <legend><strong>Gmail tracker check (optional, read-only)</strong></legend>
+    <input type="hidden" name="gmail_section" value="1">
+    <p class="hint" style="margin-top:0">
+      Check your Gmail <strong>Primary</strong>, <strong>Spam</strong> and <strong>Trash</strong> folders for replies from employers (application received, interview invitation, offer, or rejection) and review proposed status updates under <a href="/tracker/mail">Applications &rarr; Check Gmail</a>.
+      Read-only IMAP: emails are never marked as read, moved, deleted, or sent to any AI model.
+    </p>
+    <div class="two-col" style="margin-top:8px">
+      <div>
+        <label for="gmail_address" style="margin-top:0">Gmail address</label>
+        <input id="gmail_address" name="gmail_address" type="email" value="{{ gmail_address | default('') }}" maxlength="254" autocomplete="off" placeholder="you@gmail.com">
+      </div>
+      <div>
+        <label for="gmail_app_password" style="margin-top:0">
+          Google App Password
+          <span class="badge {% if gmail_password_set %}badge-success{% else %}badge-muted{% endif %}">{{ "set" if gmail_password_set else "missing" }}</span>
+        </label>
+        <input id="gmail_app_password" name="gmail_app_password" type="password" autocomplete="new-password" placeholder="Leave empty to keep current ({{ 'set' if gmail_password_set else 'missing' }})">
+      </div>
+    </div>
+    <div class="two-col" style="margin-top:8px">
+      <div>
+        <label for="mail_scan_days" style="margin-top:0">Default lookback window (days)</label>
+        <input id="mail_scan_days" name="mail_scan_days" type="number" min="1" max="365" value="{{ mail_scan_days | default(30) }}" style="max-width:10rem">
+      </div>
+      <div>
+        <span class="label" style="display:block;font-weight:600;margin-bottom:4px">Folders to check</span>
+        {% set active_folders = mail_folders | default(["primary", "spam", "trash"]) %}
+        <div class="actions" style="margin-top:0">
+          <label class="inline choice"><input type="checkbox" name="mail_folders" value="primary"{% if "primary" in active_folders %} checked{% endif %}> <span>Primary</span></label>
+          <label class="inline choice"><input type="checkbox" name="mail_folders" value="spam"{% if "spam" in active_folders %} checked{% endif %}> <span>Spam</span></label>
+          <label class="inline choice"><input type="checkbox" name="mail_folders" value="trash"{% if "trash" in active_folders %} checked{% endif %}> <span>Trash</span></label>
+        </div>
+      </div>
+    </div>
+    <details style="margin-top:8px">
+      <summary>How to create a Google App Password</summary>
+      <ol class="hint" style="margin-top:8px;margin-bottom:0">
+        <li>Turn on <strong>2-Step Verification</strong> in your Google Account under Security.</li>
+        <li>Open <strong>Security &rarr; 2-Step Verification &rarr; App passwords</strong>, name it <code>Tailrd</code>, and copy the 16-character password.</li>
+        <li>Paste it above (spaces are stripped automatically). It is saved to <code>.env</code> and never shown again.</li>
+      </ol>
+    </details>
+  </fieldset>
+
+  <fieldset class="card">
     <legend><strong>Copy of your output folder (optional, for WSL)</strong></legend>
     <p class="hint" style="margin-top:0">
       {% if is_wsl %}You are running in WSL.{% else %}Useful when Tailrd runs in WSL.{% endif %}

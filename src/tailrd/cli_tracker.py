@@ -11,6 +11,8 @@ import typer
 from tailrd.cli_common import handle_errors
 from tailrd.config import get_settings
 from tailrd.errors import ProfileValidationError
+from tailrd.mail.models import FOLDER_LABELS
+from tailrd.mail.service import apply_proposals, scan
 from tailrd.models.application import Status
 from tailrd.tracker.compare import cv_lines, diff_lines
 from tailrd.tracker.export import to_csv
@@ -114,3 +116,57 @@ def diff(
         cv_lines(settings.output_dir, second.run_dir, lang),
     ):
         typer.echo(marks[line.kind] + line.text)
+
+
+@tracker_app.command("scan-mail")
+@handle_errors
+def scan_mail(
+    days: int | None = typer.Option(
+        None,
+        "--days",
+        min=1,
+        max=365,
+        help="Look back this many days (default: TAILRD_MAIL_SCAN_DAYS).",
+    ),
+    folders: str | None = typer.Option(
+        None,
+        "--folders",
+        help="Comma-separated Gmail folders: primary,spam,trash (default: TAILRD_MAIL_FOLDERS).",
+    ),
+    apply: bool = typer.Option(
+        False,
+        "--apply",
+        help="Apply all proposed status updates immediately instead of only previewing them.",
+    ),
+) -> None:
+    """Scan Gmail (Primary, Spam, Trash) for employer replies and propose tracker updates."""
+    settings = get_settings()
+    chosen_folders = [f.strip() for f in folders.split(",") if f.strip()] if folders else None
+    result = scan(settings, folders=chosen_folders, days=days)
+    folder_names = ", ".join(FOLDER_LABELS[f] for f in result.folders)
+    typer.echo(
+        f"Checked {result.read} email(s) in {folder_names}: "
+        f"{len(result.proposals)} proposed update(s)."
+    )
+    if not result.proposals:
+        return
+    for p in result.proposals:
+        day = p.received.date().isoformat() if p.received else "-"
+        tag = f"[{p.folder_label}!]" if p.misfiled else f"[{p.folder_label}]"
+        typer.echo(
+            f"  {tag:<10} #{p.app_id} {p.company} | {p.role}: "
+            f"{p.current_status} -> {p.proposed_status} ({day}, {p.kind_label}: {p.evidence!r})"
+        )
+        if p.misfiled:
+            typer.secho(
+                f"    WARNING: {p.kind_label} found in {p.folder_label} folder!",
+                fg=typer.colors.YELLOW,
+            )
+    if apply:
+        outcomes = apply_proposals(settings, result.proposals)
+        done = sum(1 for o in outcomes if o.done)
+        typer.echo(f"Applied {done} update(s).")
+    else:
+        typer.echo(
+            "No statuses changed yet. Re-run with --apply, or scan from the web UI at /tracker/mail."
+        )

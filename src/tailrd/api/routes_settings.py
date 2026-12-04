@@ -98,6 +98,11 @@ async def settings_page(request: Request) -> Response:
         "is_wsl": is_wsl(),
         "job_search_enabled": s.job_search_enabled,
         "job_search": job_search_status(s),
+        "gmail_address": s.gmail_address,
+        "gmail_password_set": bool(s.gmail_app_password.get_secret_value()),
+        "gmail_configured": s.gmail_configured,
+        "mail_scan_days": s.mail_scan_days,
+        "mail_folders": [f.strip() for f in s.mail_folders.split(",") if f.strip()],
     }
     return render_page(request, "settings.html", ctx)
 
@@ -119,6 +124,11 @@ async def settings_save(
     default_letter_layout: str = Form("auto"),
     link_dir: str = Form(""),
     job_search_enabled: str = Form(""),
+    gmail_section: str = Form(""),
+    gmail_address: str = Form(""),
+    gmail_app_password: str = Form(""),
+    mail_scan_days: str = Form(""),
+    mail_folders: list[str] = Form(default=[]),
 ) -> Response:
     try:
         if provider not in PROVIDERS:
@@ -175,6 +185,36 @@ async def settings_save(
                 chosen_provider = "anthropic"
 
         search_on = bool(job_search_enabled.strip())
+        mail_updates: dict[str, str] = {}
+        clean_gmail_addr = gmail_address.strip()
+        clean_gmail_pw = gmail_app_password.replace(" ", "").strip()
+        chosen_mail_days = s.mail_scan_days
+        chosen_mail_folders = s.mail_folders
+        if gmail_section.strip() or clean_gmail_addr or clean_gmail_pw:
+            if clean_gmail_addr and "@" not in clean_gmail_addr:
+                raise ProfileValidationError(
+                    "Enter a valid Gmail address (for example you@gmail.com)."
+                )
+            mail_updates["TAILRD_GMAIL_ADDRESS"] = clean_gmail_addr
+            if clean_gmail_pw:
+                mail_updates["TAILRD_GMAIL_APP_PASSWORD"] = clean_gmail_pw
+            if mail_scan_days.strip():
+                try:
+                    parsed_days = int(mail_scan_days.strip())
+                    if 1 <= parsed_days <= 365:
+                        chosen_mail_days = parsed_days
+                except ValueError:
+                    chosen_mail_days = s.mail_scan_days
+                mail_updates["TAILRD_MAIL_SCAN_DAYS"] = str(chosen_mail_days)
+            picked_folders = [
+                f
+                for f in ("primary", "spam", "trash")
+                if f in {x.strip().lower() for x in mail_folders}
+            ]
+            if picked_folders:
+                chosen_mail_folders = ",".join(picked_folders)
+                mail_updates["TAILRD_MAIL_FOLDERS"] = chosen_mail_folders
+
         env_updates = {
             "TAILRD_LLM_PROVIDER": chosen_provider,
             "TAILRD_LLM_WRITE_MODEL": write_model.strip(),
@@ -188,6 +228,7 @@ async def settings_save(
             "TAILRD_LINK_DIR": link_dir.strip(),
             "TAILRD_JOB_SEARCH_ENABLED": "true" if search_on else "false",
             **key_updates,
+            **mail_updates,
         }
         update_env_file(request.app.state.env_path, env_updates)
 
@@ -209,6 +250,12 @@ async def settings_save(
             s.openai_api_key = SecretStr(o_key)
         if a_key:
             s.anthropic_api_key = SecretStr(a_key)
+        if "TAILRD_GMAIL_ADDRESS" in mail_updates:
+            s.gmail_address = clean_gmail_addr
+        if clean_gmail_pw:
+            s.gmail_app_password = SecretStr(clean_gmail_pw)
+        s.mail_scan_days = chosen_mail_days
+        s.mail_folders = chosen_mail_folders
 
         # Also sync preferred_layout into saved profile preferences if a profile exists.
         store = profile_service(request).store

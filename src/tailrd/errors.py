@@ -82,6 +82,10 @@ class OutputPathError(TailrdError):
     pass
 
 
+class MailError(TailrdError):
+    """Reading Gmail failed: not set up, login refused, or the connection broke off."""
+
+
 @dataclass(frozen=True)
 class ErrorDetail:
     """Structured root-cause and traceback details for dev diagnostics."""

@@ -115,6 +115,25 @@ class Settings(BaseSettings):
     default_letter_layout: str = Field("auto", validation_alias="TAILRD_DEFAULT_LETTER_LAYOUT")
     job_search_enabled: bool = Field(False, validation_alias="TAILRD_JOB_SEARCH_ENABLED")
 
+    # Gmail check (read-only IMAP with an app password): replies from employers -> tracker.
+    gmail_address: str = Field("", validation_alias="TAILRD_GMAIL_ADDRESS")
+    gmail_app_password: SecretStr = Field(
+        SecretStr(""), validation_alias="TAILRD_GMAIL_APP_PASSWORD"
+    )
+    mail_scan_days: int = Field(30, ge=1, le=365, validation_alias="TAILRD_MAIL_SCAN_DAYS")
+    mail_folders: str = Field("primary,spam,trash", validation_alias="TAILRD_MAIL_FOLDERS")
+
+    @field_validator("mail_folders")
+    @classmethod
+    def _check_mail_folders(cls, value: str) -> str:
+        chosen = [f.strip().lower() for f in value.split(",") if f.strip()]
+        bad = [f for f in chosen if f not in ("primary", "spam", "trash")]
+        if bad or not chosen:
+            raise ValueError(
+                "TAILRD_MAIL_FOLDERS takes primary, spam and/or trash, comma-separated"
+            )
+        return ",".join(dict.fromkeys(chosen))
+
     max_cv_upload_bytes: int = 10 * 1024 * 1024
     max_photo_upload_bytes: int = 5 * 1024 * 1024
     max_signature_upload_bytes: int = 2 * 1024 * 1024
@@ -150,6 +169,10 @@ class Settings(BaseSettings):
     @property
     def supports_web_search(self) -> bool:
         return self.llm_provider in WEB_SEARCH_PROVIDERS
+
+    @property
+    def gmail_configured(self) -> bool:
+        return bool(self.gmail_address.strip() and self.gmail_app_password.get_secret_value())
 
     @property
     def profile_dir(self) -> Path:

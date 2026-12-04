@@ -137,6 +137,7 @@ async def tracker_page(
         "files_by_id": files_by_id,
         "counts": counts,
         "drafts": DraftStore(request.app.state.settings.data_dir / "drafts").list_open(),
+        "mail_pending": len(request.app.state.mail_pending),
     }
     return render_page(request, "tracker.html", ctx)
 

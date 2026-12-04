@@ -1,0 +1,294 @@
+"""Decide what an employer's email says: received, interview, offer or rejection (DE and EN).
+
+Plain rules, no AI: the email text never leaves this computer, and every decision names the
+phrase it rests on so the user can check it.
+"""
+
+from __future__ import annotations
+
+import re
+
+from tailrd.mail.models import Classification, MailKind, MailMessage
+
+_UMLAUTS = {"ä": "(?:ä|ae)", "ö": "(?:ö|oe)", "ü": "(?:ü|ue)", "ß": "(?:ß|ss)"}
+
+
+def _rx(pattern: str) -> re.Pattern[str]:
+    """Compile a phrase; umlauts also match their ae/oe/ue/ss spelling."""
+    for char, alt in _UMLAUTS.items():
+        pattern = pattern.replace(char, alt)
+    return re.compile(pattern, re.IGNORECASE)
+
+
+# (pattern, weight): a kind needs a total weight of 2, so one strong phrase is enough and weak
+# hints only count together. Patterns in _SUBJECT_RULES count only in the subject line.
+_RULES: dict[MailKind, list[tuple[re.Pattern[str], int]]] = {
+    "rejection": [
+        (
+            _rx(
+                r"\b(?:unfortunately|regrettably)\b.{0,90}\b"
+                r"(?:we\s+(?:are\s+not|aren't|cannot|can't|will\s+not|won't|have\s+not|haven't|"
+                r"could\s+not|couldn't|were\s+not|weren't|do\s+not|don't)|"
+                r"not\s+(?:be\s+)?(?:able|moving|proceeding|progressing|advancing|continuing|"
+                r"inviting|offering|selecting))\b"
+            ),
+            2,
+        ),
+        (
+            _rx(
+                r"\bnot (?:to |be |currently )?(?:move|moving|proceed|proceeding|progress|"
+                r"progressing|advance|advancing|continue|continuing|go|going) "
+                r"(?:forward|further|ahead|to the next|with your)"
+            ),
+            2,
+        ),
+        (
+            _rx(
+                r"\b(?:won't|will not|cannot|can't|unable|not (?:be )?(?:able|in a position)) "
+                r"(?:be )?(?:to )?(?:offer|consider|progress|proceed|move|advance|continue|"
+                r"invite|take your application)\b"
+            ),
+            2,
+        ),
+        (
+            _rx(
+                r"\b(?:move|moving|go|going|proceed|proceeding|advance|advancing|continue|"
+                r"continuing) (?:forward |ahead )?with (?:other|another|different) "
+                r"(?:candidates?|applicants?)"
+            ),
+            2,
+        ),
+        (
+            _rx(
+                r"\b(?:decided|chosen) to (?:pursue|move forward with|proceed with|go with|focus on) "
+                r"(?:other|another)"
+            ),
+            2,
+        ),
+        (
+            _rx(
+                r"\bdecided not to (?:proceed|move|progress|continue|advance|invite|pursue|offer)\b"
+            ),
+            2,
+        ),
+        (_rx(r"\b(?:have|has|were|was) not been (?:selected|successful|shortlisted|chosen)\b"), 2),
+        (_rx(r"\bwe regret to inform\b"), 2),
+        (_rx(r"\b(?:position|role|vacancy) has (?:now |already )?been filled\b"), 2),
+        (
+            _rx(
+                r"\b(?:wish you|wishing you) (?:all the best|every success|the best of luck|"
+                r"much success) (?:in|with|for) your (?:job search|future|career|endeavou?rs)\b"
+            ),
+            1,
+        ),
+        (_rx(r"\b(?:not|isn't|aren't) (?:the right|a) (?:fit|match) (?:for|at this time)\b"), 2),
+        (
+            _rx(
+                r"\b(?:more closely|better) (?:match(?:ed)?|align(?:ed)?) (?:with )?"
+                r"(?:the|our) (?:requirements|role|position|needs)\b"
+            ),
+            1,
+        ),
+        (_rx(r"\bunsuccessful\b"), 1),
+        (_rx(r"\bunfortunately\b"), 1),
+        (_rx(r"\bkeep your (?:profile|cv|resume|application) on file\b|\btalent pool\b"), 1),
+        (_rx(r"\babsage\b"), 1),  # also in receipts: "you will get a Zu- oder Absage"
+        (
+            _rx(
+                r"\bleider\b.{0,80}\b(?:"
+                r"nicht (?:weiter|berücksichtigen|einladen|verfolgen|überzeugen|"
+                r"in betracht|in die engere|für (?:sie|dich|die nächste)|zu einem|zum)|"
+                r"keine (?:positive|positiven|gute|guten|zusage|einladung|möglichkeit|berücksichtigung)|"
+                r"absage|anderweitig|anders entschieden)\b"
+            ),
+            2,
+        ),
+        (_rx(r"\bmüssen (?:wir )?(?:ihnen|dir) leider (?:mitteilen|absagen|eine absage)\b"), 2),
+        (_rx(r"\bleider (?:müssen|haben|können|konnten|mussten) wir\b"), 1),
+        (
+            _rx(r"\bkeine (?:positive|positiven|gute|guten) (?:rückmeldung|nachricht|nachrichten)"),
+            2,
+        ),
+        (_rx(r"\b(?:uns )?(?:leider )?anders entschieden"), 2),
+        (_rx(r"\b(?:nicht|keine?) (?:weiter |länger )?(?:berücksichtigen|berücksichtigt)"), 1),
+        (_rx(r"\bfür (?:einen |eine )?(?:anderen?|andere) (?:kandidat|bewerber|bewerbung)"), 2),
+        (_rx(r"\bnicht in die engere (?:wahl|auswahl)"), 2),
+        (
+            _rx(
+                r"\b(?:stelle|position|vakanz) (?:wurde |ist )?"
+                r"(?:bereits |inzwischen |anderweitig )+besetzt"
+            ),
+            2,
+        ),
+        (_rx(r"\bnicht weiter (?:verfolgen|berücksichtigen|in betracht)"), 2),
+        (_rx(r"\b(?:gegen sie|nicht für sie) entschieden"), 2),
+        (
+            _rx(
+                r"\b(?:nicht|keine?) (?:zu einem |zum )?"
+                r"(?:vorstellungs|bewerbungs|kennenlern)gespräch einladen\b"
+            ),
+            2,
+        ),
+        (
+            _rx(
+                r"\bwünschen (?:ihnen|dir) (?:für (?:ihren|deinen) weiteren |"
+                r"auf (?:ihrem|deinem) weiteren )?(?:berufsweg|weg|zukunft) "
+                r"(?:alles gute|viel erfolg)\b"
+            ),
+            1,
+        ),
+    ],
+    "offer": [
+        (_rx(r"\bpleased to offer you\b"), 2),
+        (_rx(r"\b(?:job|employment|formal|written) offer\b"), 2),
+        (_rx(r"\boffer (?:letter|of employment)\b"), 2),
+        (_rx(r"\bextend (?:an|the|you an?) offer\b"), 2),
+        (_rx(r"\b(?:would|we'?d) (?:like|love) to offer you\b"), 2),
+        (_rx(r"\bvertragsangebot\b"), 2),
+        (_rx(r"\barbeitsvertrag\b"), 1),
+        (_rx(r"\bzusage\b"), 1),
+        (
+            _rx(
+                r"\b(?:freuen uns|möchten|würden)\b.{0,80}\b(?:ihnen|dir)\b.{0,60}\b(?:anbieten|angebot)\b"
+            ),
+            2,
+        ),
+    ],
+    "interview": [
+        (
+            _rx(
+                r"\binvit(?:e|ing) you (?:to|for) (?:an? |the |our )?"
+                r"(?:first |second |final |next |short )?"
+                r"(?:interview|call|conversation|chat|meeting|assessment)"
+            ),
+            2,
+        ),
+        (_rx(r"\binterview (?:invitation|invite|request)\b"), 2),
+        (
+            _rx(
+                r"\b(?:schedule|book|arrange|set up) (?:an? |your |the |our )?"
+                r"(?:first |second |final |short )?"
+                r"(?:interview|call|video call|meeting|slot)"
+            ),
+            2,
+        ),
+        (
+            _rx(
+                r"\b(?:complete|take|invited to|sent you) (?:an? |the |our |your )?"
+                r"(?:coding|technical|online) (?:challenge|assessment|test|task)\b"
+            ),
+            2,
+        ),
+        (
+            _rx(
+                r"\b(?:phone|video|technical|first|second|final|hr)[- ](?:interview|screen(?:ing)?)\b"
+            ),
+            1,
+        ),
+        (_rx(r"\b(?:your availability|pick a time|select a time|when are you available)\b"), 1),
+        (_rx(r"\b(?:like|love) to get to know you\b"), 1),
+        (_rx(r"\bcalendly\.com|\bgoodtime\.io|\bcal\.com/"), 1),
+        (
+            _rx(
+                r"\beinladung zu[mr]? (?:einem |einer )?(?:persönlichen |ersten |zweiten )?"
+                r"(?:vorstellungs|bewerbungs|kennenlern|telefon|video)?(?:gespräch|interview|termin)"
+            ),
+            2,
+        ),
+        (_rx(r"\b(?:sie|dich) (?:gerne |gern )?(?:persönlich )?(?:kennenlernen|einladen)"), 2),
+        (_rx(r"\b(?:vorstellungs|bewerbungs|kennenlern)gespräch"), 1),
+        (_rx(r"\b(?:telefon|video)-?(?:interview|gespräch)"), 1),
+        (_rx(r"\b(?:terminvorschl|wann passt es|termin vereinbaren)"), 1),
+    ],
+    "receipt": [
+        (_rx(r"\b(?:received|receipt of|got) your application\b"), 2),
+        (
+            _rx(r"\bthank(?:s| you) for (?:applying|your application|submitting your application)"),
+            2,
+        ),
+        (_rx(r"\byour application (?:has been |was |is )?(?:received|submitted|sent|complete)"), 2),
+        (_rx(r"\bsuccessfully (?:applied|submitted)\b"), 2),
+        (_rx(r"\beingangsbestätigung\b"), 2),
+        (_rx(r"\b(?:vielen |herzlichen )?dank für (?:ihre|deine) bewerbung"), 2),
+        (_rx(r"\bbewerbung (?:ist )?(?:bei uns |gut )?(?:eingegangen|angekommen|erhalten)"), 2),
+        (_rx(r"\b(?:ihre|deine) bewerbung\b.{0,60}\berhalten\b"), 2),
+    ],
+}
+
+_SUBJECT_RULES: dict[MailKind, list[tuple[re.Pattern[str], int]]] = {
+    "rejection": [(_rx(r"\babsage\b"), 1)],
+    "offer": [(_rx(r"\bzusage\b"), 1), (_rx(r"\boffer\b"), 1)],
+    "interview": [(_rx(r"\b(?:interview|einladung)\b"), 1)],
+}
+
+# Negation in the same clause blocks positive hits (e.g. "unable to invite you to an interview").
+_CLAUSE_NEGATION = _rx(
+    r"\b(?:not|no|never|unable|cannot|can't|won't|wouldn't|don't|didn't|without|"
+    r"nicht|keine?[nrm]?|ohne)\b"
+)
+# Conditional sentences in receipts ("If shortlisted, we will invite you to an interview").
+_CONDITIONAL_START = _rx(r"^\s*(?:if|should|falls|sofern|sobald|bei\s+(?:eignung|positiver))\b")
+_CLAUSE_BREAK = re.compile(r"[.!?\n;,]")
+_SENTENCE_BREAK = re.compile(r"[.!?\n]")
+
+# A decision is taken in this order: a rejection that also says "interview" ("after your
+# interview, we decided...") is still a rejection; "thank you for applying" opens most rejections.
+PRIORITY: tuple[MailKind, ...] = ("rejection", "offer", "interview", "receipt")
+THRESHOLD = 2
+
+# Bulk mail: job alerts and newsletters mention companies and "apply" without being a reply.
+_BULK = _rx(
+    r"\b(?:job alerts?|jobalarm|jobs? for you|recommended jobs|jobempfehlungen|"
+    r"new jobs? (?:matching|for)|passende jobs|stellenangebote für sie|newsletter)\b"
+)
+
+
+def _text(message: MailMessage) -> tuple[str, str]:
+    subject = re.sub(r"\s+", " ", message.subject).strip()
+    body = re.sub(r"\s+", " ", message.body).strip()
+    return subject, body
+
+
+def _is_blocked_positive(text: str, start: int) -> bool:
+    """True when a positive match (interview/offer) sits inside a negated or conditional clause."""
+    window_start = max(0, start - 90)
+    prefix = text[window_start:start]
+    clause = _CLAUSE_BREAK.split(prefix)[-1]
+    if _CLAUSE_NEGATION.search(clause):
+        return True
+    sentence = _SENTENCE_BREAK.split(prefix)[-1]
+    return bool(_CONDITIONAL_START.search(sentence))
+
+
+def _first_valid_hit(pattern: re.Pattern[str], text: str, *, guard_positive: bool) -> str | None:
+    for hit in pattern.finditer(text):
+        if guard_positive and _is_blocked_positive(text, hit.start()):
+            continue
+        return hit.group(0)
+    return None
+
+
+def classify(message: MailMessage) -> Classification | None:
+    """The kind of reply this email is, with the deciding phrase, or None when it is none."""
+    subject, body = _text(message)
+    if _BULK.search(subject) or _BULK.search(body[:2000]):
+        return None
+    full = f"{subject}\n{body}"
+    found: dict[MailKind, str] = {}
+    for kind, rules in _RULES.items():
+        guard = kind in ("interview", "offer")
+        checks = [(p, w, full) for p, w in rules]
+        checks += [(p, w, subject) for p, w in _SUBJECT_RULES.get(kind, [])]
+        score, best, evidence = 0, 0, ""
+        for pattern, weight, text in checks:
+            matched = _first_valid_hit(pattern, text, guard_positive=guard)
+            if matched is not None:
+                score += weight
+                if weight > best:
+                    best, evidence = weight, matched
+        if score >= THRESHOLD:
+            found[kind] = evidence
+    for kind in PRIORITY:
+        if kind in found:
+            return Classification(kind=kind, evidence=found[kind][:120])
+    return None

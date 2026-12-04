@@ -185,6 +185,19 @@ Add `"-d", "Ubuntu"` at the start of `args` if Tailrd is not in your default WSL
 
 Then ask, for example: "Use Tailrd to tailor my CV for this job: <link or text>". The `tailor_for_job` prompt walks through the steps: analyse the job, answer the questions, preview what is sent, generate. Other tools: fit report, tracker (list, due follow-ups, set status), layouts, and job search when it is enabled in Settings.
 
+## Check Gmail for employer replies
+
+Tailrd can scan your Gmail **Primary**, **Spam** and **Trash** folders (read-only IMAP with a Google App Password — zero extra dependencies) for application receipts, interview invitations, offers and rejections in German and English, match them to your tracked applications, and let you review and approve status updates.
+
+- **Setup:** Open **Settings** in the Web UI (or edit `.env`) and set `TAILRD_GMAIL_ADDRESS` and `TAILRD_GMAIL_APP_PASSWORD` (create an App Password under Google Account → Security → 2-Step Verification → App passwords). Optional: `TAILRD_MAIL_SCAN_DAYS` (default `30`) and `TAILRD_MAIL_FOLDERS` (default `primary,spam,trash`).
+- **Web UI:** Go to **Applications → Check Gmail** (`/tracker/mail`), click **Scan Gmail now**, review proposed updates (with a warning if an interview or offer landed in Spam or Trash), then apply or dismiss.
+- **CLI:**
+  ```bash
+  tailrd tracker scan-mail                              # scan Primary, Spam, Trash and preview proposals
+  tailrd tracker scan-mail --days 45 --folders primary,spam --apply
+  ```
+- **Privacy:** Strictly read-only (`EXAMINE` + `BODY.PEEK`) — emails are never marked as read, moved or deleted, and email text is classified locally with DE/EN rules and never sent to an AI model.
+
 ## Develop
 
 ```powershell

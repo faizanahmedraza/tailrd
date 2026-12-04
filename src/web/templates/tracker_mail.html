@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% block title %}Check Gmail - Tailrd{% endblock %}
+{% block content %}
+<div class="page-head" style="max-width:none">
+  <div class="card-head" style="align-items:center;margin-bottom:var(--s2)">
+    <div>
+      <span class="kicker">Tracker &middot; Read-only IMAP</span>
+      <h1 style="margin:0">Check Gmail for replies</h1>
+    </div>
+    <div class="actions">
+      <a class="button sm" href="/tracker">&larr; Back to applications</a>
+      <a class="button sm" href="/settings">Gmail settings</a>
+    </div>
+  </div>
+  <p class="lede">Scan <strong>Primary</strong>, <strong>Spam</strong> and <strong>Trash</strong> for employer replies (receipts, interview invitations, offers and rejections) and update their status in your Applications tracker.</p>
+</div>
+
+{% if flash %}<p class="notice" role="status" data-toast="info">{{ flash }}</p>{% endif %}
+
+{% if not configured %}
+<div class="card">
+  <p style="margin-top:0"><strong>Gmail is not connected yet.</strong></p>
+  <p class="muted">Add your Gmail address and a Google App Password in <a href="/settings">Settings</a> (or set <code>TAILRD_GMAIL_ADDRESS</code> and <code>TAILRD_GMAIL_APP_PASSWORD</code> in <code>.env</code>). Access is strictly read-only: Tailrd never marks emails as read, moves or deletes them, and email text never leaves this computer.</p>
+  <div class="actions">
+    <a class="button primary" href="/settings">Open Settings</a>
+    <a class="button" href="/tracker">&larr; Back to applications</a>
+  </div>
+</div>
+{% else %}
+<form method="post" action="/tracker/mail/scan" class="card" data-busy="Scanning Gmail (Primary, Spam, Trash)...">
+  <div class="two-col">
+    <div>
+      <span style="display:block;font-weight:600;margin-bottom:6px">Folders to scan</span>
+      <div class="actions" style="margin-top:0">
+        {% for f in folders %}
+        <label class="inline choice">
+          <input type="checkbox" name="folders" value="{{ f }}"{% if f in selected_folders %} checked{% endif %}>
+          <span>{{ folder_labels[f] }}</span>
+        </label>
+        {% endfor %}
+      </div>
+    </div>
+    <div>
+      <label for="scan-days" style="margin-top:0">Look back (days)</label>
+      <input id="scan-days" name="days" type="number" min="1" max="365" value="{{ days }}" style="max-width:10rem">
+    </div>
+  </div>
+  <div style="margin-top:10px">
+    <label class="inline choice">
+      <input type="checkbox" name="auto_apply" value="1" checked>
+      <span><strong>Automatically update matched application statuses in Applications tracker</strong> (rejected, interview, offer, applied). Ambiguous multi-role matches stay below for your review.</span>
+    </label>
+  </div>
+  <p class="hint">Connected as <code>{{ gmail_address or 'configured test source' }}</code>. Read-only IMAP (<code>EXAMINE</code> + <code>BODY.PEEK</code>); emails stay untouched and are checked locally with German and English rules (no AI key needed).</p>
+  <div class="actions">
+    <button type="submit" class="primary">Scan Gmail now</button>
+    <a class="button" href="/tracker">&larr; Back to applications</a>
+  </div>
+</form>
+{% endif %}
+
+{% if misfiled_count %}
+<div class="alert" role="alert">
+  <strong>Check your Spam or Trash folder:</strong> {{ misfiled_count }} interview invitation or offer {{ "email was" if misfiled_count == 1 else "emails were" }} found outside Primary!
+</div>
+{% endif %}
+
+{% if pending %}
+<form method="post" action="/tracker/mail/decide" class="card table-section" data-busy="Updating tracker...">
+  <div class="card-head">
+    <div>
+      <h2 style="margin:0">Pending review ({{ pending | length }})</h2>
+      <p class="hint" style="margin:4px 0 0">Review each match, adjust the target status if needed, then apply or dismiss.</p>
+    </div>
+    <div class="actions">
+      <button type="submit" name="decision" value="apply" class="primary">Apply selected updates</button>
+      <button type="submit" name="decision" value="dismiss">Dismiss selected</button>
+    </div>
+  </div>
+
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Proposed status updates from Gmail">
+    <table class="tracker-table">
+      <thead>
+        <tr>
+          <th scope="col" class="col-num"><span class="sr-only">Select</span></th>
+          <th scope="col">Folder</th>
+          <th scope="col">Application</th>
+          <th scope="col">Status change</th>
+          <th scope="col">Email</th>
+          <th scope="col">Matched phrase</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for p in pending %}
+        <tr>
+          <td class="col-num">
+            <input type="checkbox" name="keys" value="{{ p.key }}" checked aria-label="Select {{ p.company }}, {{ p.role }} ({{ p.proposed_status }})">
+          </td>
+          <td data-label="Folder">
+            {% if p.misfiled %}
+            <span class="badge badge-danger">{{ p.folder_label }}!</span>
+            {% elif p.folder == "spam" %}
+            <span class="badge badge-warning">{{ p.folder_label }}</span>
+            {% elif p.folder == "trash" %}
+            <span class="badge badge-muted">{{ p.folder_label }}</span>
+            {% else %}
+            <span class="badge badge-primary">{{ p.folder_label }}</span>
+            {% endif %}
+          </td>
+          <td class="cell-text" data-label="Application">
+            <strong>{{ p.company }}</strong><br>
+            <span>{{ p.role }}</span>
+            {% if p.also_ids %}
+            <div class="hint" style="margin:2px 0 0">Note: could also match {{ p.also_ids | length }} other open application{{ "" if p.also_ids | length == 1 else "s" }} for this company.</div>
+            {% endif %}
+          </td>
+          <td class="col-status" data-label="Status change">
+            <span class="badge badge-muted">{{ p.current_status | capitalize }}</span>
+            &rarr;
+            <select name="status:{{ p.key }}" aria-label="New status for {{ p.company }}, {{ p.role }}" style="width:auto;display:inline-block;padding:4px 8px">
+              {% for s in proposable_statuses %}
+              <option value="{{ s }}"{% if s == p.proposed_status %} selected{% endif %}>{{ s | capitalize }}</option>
+              {% endfor %}
+            </select>
+          </td>
+          <td class="cell-text" data-label="Email">
+            <strong>{{ p.subject or "(no subject)" }}</strong><br>
+            <span class="muted">{{ p.sender }}{% if p.received %} &middot; {{ p.received.date().isoformat() }}{% endif %}</span>
+          </td>
+          <td class="cell-text" data-label="Matched phrase">
+            <span>{{ p.kind_label }}</span><br>
+            <span class="muted">&ldquo;{{ p.evidence }}&rdquo;</span>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</form>
+{% elif configured %}
+<div class="card empty" role="status">
+  <strong>No pending updates.</strong>
+  Click <strong>Scan Gmail now</strong> above to check Primary, Spam and Trash for replies to your open applications.
+</div>
+{% endif %}
+{% endblock %}

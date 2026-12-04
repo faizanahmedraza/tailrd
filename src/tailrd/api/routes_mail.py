@@ -1,0 +1,143 @@
+"""Gmail review page: scan Primary, Spam and Trash for employer replies and update tracker."""
+
+from __future__ import annotations
+
+from typing import get_args
+
+from fastapi import APIRouter, Form, Request
+from fastapi.responses import HTMLResponse, Response
+
+from tailrd.api.routes_profile import error_page, redirect, render_page, set_flash
+from tailrd.config import Settings
+from tailrd.errors import TailrdError
+from tailrd.mail.models import FOLDER_LABELS, FOLDERS, Proposal
+from tailrd.mail.service import apply_proposals, scan, with_apps
+from tailrd.models.application import Status
+from tailrd.tracker.repo import TrackerRepo
+
+router = APIRouter()
+STATUSES: tuple[str, ...] = get_args(Status)
+PROPOSABLE_STATUSES: tuple[str, ...] = ("applied", "interview", "offer", "rejected")
+
+
+def _live_pending(request: Request) -> list[Proposal]:
+    repo = TrackerRepo(request.app.state.settings.data_dir / "tailrd.db")
+    live = with_apps(request.app.state.mail_pending, repo)
+    request.app.state.mail_pending = live
+    return live
+
+
+@router.get("/tracker/mail", response_class=HTMLResponse)
+async def tracker_mail_page(request: Request) -> Response:
+    s: Settings = request.app.state.settings
+    flash, request.app.state.flash = request.app.state.flash, None
+    pending = _live_pending(request)
+    ctx = {
+        "configured": s.gmail_configured or request.app.state.mail_source is not None,
+        "gmail_address": s.gmail_address,
+        "pending": pending,
+        "misfiled_count": sum(1 for p in pending if p.misfiled),
+        "folders": FOLDERS,
+        "folder_labels": FOLDER_LABELS,
+        "selected_folders": [f.strip() for f in s.mail_folders.split(",") if f.strip()],
+        "days": s.mail_scan_days,
+        "proposable_statuses": PROPOSABLE_STATUSES,
+        "flash": flash,
+    }
+    return render_page(request, "tracker_mail.html", ctx)
+
+
+@router.post("/tracker/mail/scan")
+def tracker_mail_scan(
+    request: Request,
+    days: str = Form("30"),
+    folders: list[str] = Form(default=[]),
+    auto_apply: str = Form(""),
+) -> Response:
+    s: Settings = request.app.state.settings
+    try:
+        chosen_days = int(days.strip()) if days.strip() else s.mail_scan_days
+    except ValueError:
+        chosen_days = s.mail_scan_days
+    chosen_days = min(max(chosen_days, 1), 365)
+    try:
+        result = scan(
+            s,
+            source=request.app.state.mail_source,
+            folders=folders or None,
+            days=chosen_days,
+            auto_apply=bool(auto_apply.strip()),
+        )
+    except TailrdError as exc:
+        return error_page(request, exc, "/tracker/mail")
+
+    request.app.state.mail_pending = result.proposals
+    folder_names = ", ".join(FOLDER_LABELS[f] for f in result.folders)
+    updated_items = [a for a in result.applied if a.done]
+    misfiled = sum(1 for p in result.proposals if p.misfiled) + sum(
+        1 for a in updated_items if a.proposal.misfiled
+    )
+
+    parts = [f"Checked {result.read} email{'' if result.read == 1 else 's'} in {folder_names}."]
+    if updated_items:
+        counts: dict[str, int] = {}
+        for a in updated_items:
+            st = a.proposal.proposed_status
+            counts[st] = counts.get(st, 0) + 1
+        breakdown = ", ".join(f"{n} {st}" for st, n in counts.items())
+        parts.append(
+            f"Updated {len(updated_items)} application{'' if len(updated_items) == 1 else 's'} "
+            f"in Applications tracker ({breakdown})."
+        )
+    if result.proposals:
+        parts.append(
+            f"{len(result.proposals)} proposed update{'' if len(result.proposals) == 1 else 's'} "
+            "ready to review."
+        )
+    elif not updated_items:
+        parts.append("0 new updates found.")
+    if misfiled:
+        parts.append(
+            f"Warning: {misfiled} interview or offer email{'s' if misfiled != 1 else ''} "
+            "found in Spam or Trash."
+        )
+    set_flash(request, " ".join(parts))
+    return redirect("/tracker/mail")
+
+
+@router.post("/tracker/mail/decide")
+async def tracker_mail_decide(request: Request) -> Response:
+    s: Settings = request.app.state.settings
+    form = await request.form()
+    keys = [str(v) for v in form.getlist("keys") if str(v)]
+    decision = str(form.get("decision") or "apply")
+    if not keys:
+        set_flash(request, "Select at least one proposed update first.")
+        return redirect("/tracker/mail")
+
+    selected_keys = set(keys)
+    pending: list[Proposal] = list(request.app.state.mail_pending)
+    chosen = [p for p in pending if p.key in selected_keys]
+    remaining = [p for p in pending if p.key not in selected_keys]
+    request.app.state.mail_pending = remaining
+
+    if decision == "dismiss":
+        count = len(chosen)
+        set_flash(request, f"Dismissed {count} proposed update{'' if count == 1 else 's'}.")
+        return redirect("/tracker/mail")
+
+    overrides: dict[str, Status] = {}
+    for k in keys:
+        status_val = str(form.get(f"status:{k}") or "").strip()
+        if status_val in STATUSES:
+            overrides[k] = status_val  # type: ignore[assignment]
+    results = apply_proposals(s, chosen, overrides=overrides)
+    done = [r for r in results if r.done]
+    skipped = [r for r in results if not r.done]
+    parts = [
+        f"Updated {len(done)} application{'' if len(done) == 1 else 's'} in Applications tracker."
+    ]
+    if skipped:
+        parts.append(f"Skipped {len(skipped)} ({', '.join(r.reason for r in skipped[:3])}).")
+    set_flash(request, " ".join(parts))
+    return redirect("/tracker/mail")
