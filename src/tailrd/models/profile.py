@@ -118,6 +118,9 @@ class Personal(TailrdModel):
     birth_place: str | None = None
     nationality: str | None = None
     marital_status: str | None = None
+    gender: str | None = None
+    sexual_orientation: str | None = None
+    disability: str | None = None
     photo_file: str | None = None  # file name inside data/profile/assets/
     signature_file: str | None = None
 

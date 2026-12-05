@@ -12,7 +12,7 @@
       <a class="button sm" href="/settings">Gmail settings</a>
     </div>
   </div>
-  <p class="lede">Scan <strong>Primary</strong>, <strong>Spam</strong> and <strong>Trash</strong> for employer replies (receipts, interview invitations, offers and rejections) and update their status in your Applications tracker.</p>
+  <p class="lede">Scan <strong>Primary</strong>, <strong>Updates</strong>, <strong>Spam</strong> and <strong>Trash</strong> (or <strong>All Mail</strong> for archived emails) for employer replies (receipts, interview invitations, offers and rejections) and update their status in your Applications tracker.</p>
 </div>
 
 {% if flash %}<p class="notice" role="status" data-toast="info">{{ flash }}</p>{% endif %}
@@ -27,7 +27,7 @@
   </div>
 </div>
 {% else %}
-<form method="post" action="/tracker/mail/scan" class="card" data-busy="Scanning Gmail (Primary, Spam, Trash)...">
+<form method="post" action="/tracker/mail/scan" class="card" data-busy="Scanning Gmail (read-only)...">
   <div class="two-col">
     <div>
       <span style="display:block;font-weight:600;margin-bottom:6px">Folders to scan</span>
@@ -61,7 +61,7 @@
 
 {% if misfiled_count %}
 <div class="alert" role="alert">
-  <strong>Check your Spam or Trash folder:</strong> {{ misfiled_count }} interview invitation or offer {{ "email was" if misfiled_count == 1 else "emails were" }} found outside Primary!
+  <strong>Check your Spam or Trash folder:</strong> {{ misfiled_count }} interview invitation or offer {{ "email was" if misfiled_count == 1 else "emails were" }} found in Spam or Trash!
 </div>
 {% endif %}
 
@@ -140,7 +140,41 @@
 {% elif configured %}
 <div class="card empty" role="status">
   <strong>No pending updates.</strong>
-  Click <strong>Scan Gmail now</strong> above to check Primary, Spam and Trash for replies to your open applications.
+  Click <strong>Scan Gmail now</strong> above to check your chosen folders for replies to your open applications.
 </div>
+{% endif %}
+
+{% if unmatched %}
+<details class="card table-section">
+  <summary><strong>Replies not matched to an application ({{ unmatched | length }})</strong>
+    <span class="hint">Employer emails from the last scan that fit none of your tracked applications, for example jobs you applied to outside Tailrd.</span>
+  </summary>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Employer replies not matched to an application">
+    <table class="tracker-table">
+      <thead>
+        <tr>
+          <th scope="col">Folder</th>
+          <th scope="col">Email</th>
+          <th scope="col">Looks like</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for u in unmatched %}
+        <tr>
+          <td data-label="Folder"><span class="badge badge-muted">{{ u.folder_label }}</span></td>
+          <td class="cell-text" data-label="Email">
+            <strong>{{ u.subject or "(no subject)" }}</strong><br>
+            <span class="muted">{{ u.sender }}{% if u.received %} &middot; {{ u.received.date().isoformat() }}{% endif %}</span>
+          </td>
+          <td class="cell-text" data-label="Looks like">
+            <span>{{ u.kind_label }}</span><br>
+            <span class="muted">&ldquo;{{ u.evidence }}&rdquo;</span>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</details>
 {% endif %}
 {% endblock %}

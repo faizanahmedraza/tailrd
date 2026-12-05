@@ -20,6 +20,9 @@ def sensitive_profile() -> Profile:
         ("personal.birth_place", "Ulm"),
         ("personal.nationality", "Liechtensteinerin"),
         ("personal.marital_status", "verwitwet"),
+        ("personal.gender", "Non-binary"),
+        ("personal.sexual_orientation", "Pansexual"),
+        ("personal.disability", "Yes, I have a disability"),
         ("personal.photo_file", "photo.jpg"),
         ("personal.signature_file", "signature.png"),
         ("extras.salary_expectation", "99999 EUR"),
@@ -40,7 +43,8 @@ def test_ledger_contains_work_history_but_nothing_private() -> None:
     assert "EU citizen" in text and "Confirmed by the candidate" in text
     for secret in (
         "Lena Schneider", "lena.schneider@example.de", "2345678", "Lindenstraße", "80331",
-        "1990", "31.01", "Ulm", "Liechtensteinerin", "verwitwet", "photo.jpg", "signature.png", "99999",
+        "1990", "31.01", "Ulm", "Liechtensteinerin", "verwitwet", "Non-binary", "Pansexual",
+        "Yes, I have a disability", "photo.jpg", "signature.png", "99999",
     ):  # fmt: skip
         assert secret not in text, secret
 

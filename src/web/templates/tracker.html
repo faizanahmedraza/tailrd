@@ -29,32 +29,34 @@
 
 {% set query = {"status": chosen, "q": q, "per_page": per_page, "sort": sort, "dir": direction} %}
 {{ drafts_card(drafts) }}
-<form method="get" action="/tracker" class="card tracker-toolbar" role="search" aria-label="Filter applications" data-tour="tracker">
+<form method="get" action="/tracker" class="card tracker-toolbar" role="search" aria-label="Filter applications" data-tour="tracker" data-live-search="tracker-results">
   <input type="hidden" name="sort" value="{{ sort }}">
   <input type="hidden" name="dir" value="{{ direction }}">
   <div>
     <label for="tracker-q" style="margin-top:0">Search</label>
-    <input id="tracker-q" name="q" type="search" value="{{ q }}" maxlength="100" placeholder="Company, role, reference or note" autocomplete="off">
+    <input id="tracker-q" name="q" type="search" value="{{ q }}" maxlength="300" placeholder="Company, role, reference or note" autocomplete="off" aria-describedby="tracker-q-hint" title="Separate several entries with commas, e.g. Siemens, Bosch. Narrow a word with company:, role:, ref:, note: or status:.">
+    <span id="tracker-q-hint" class="sr-only">Separate several entries with commas. Narrow a word with company:, role:, ref:, note: or status:. Results update as you type.</span>
   </div>
   <div>
     <label for="status-filter" style="margin-top:0">Status</label>
-    <select id="status-filter" name="status" onchange="this.form.submit()">
+    <select id="status-filter" name="status">
       <option value="">All statuses ({{ all_rows | length }})</option>
       {% for s in statuses %}<option value="{{ s }}"{% if s == chosen %} selected{% endif %}>{{ s | capitalize }} ({{ counts.get(s, 0) }})</option>{% endfor %}
     </select>
   </div>
   <div>
     <label for="per-page" style="margin-top:0">Rows per page</label>
-    <select id="per-page" name="per_page" onchange="this.form.submit()">
+    <select id="per-page" name="per_page">
       {% for n in per_page_choices %}<option value="{{ n }}"{% if n == per_page %} selected{% endif %}>{{ n }}</option>{% endfor %}
     </select>
   </div>
   <div class="tracker-toolbar-actions">
     <button type="submit" class="primary">Search</button>
-    {% if q or chosen %}<a class="button" href="/tracker?per_page={{ per_page }}">Clear</a>{% endif %}
+    <a class="button" href="/tracker?per_page={{ per_page }}" data-search-clear{% if not (q or chosen) %} hidden{% endif %}>Clear</a>
   </div>
 </form>
 
+<div id="tracker-results" aria-live="polite" aria-busy="false">
 {% if rows %}
 <div class="card table-section">
   <div class="table-scroll" tabindex="0" role="region" aria-label="Applications table, scrollable">
@@ -63,7 +65,7 @@
         <tr>
           <th scope="col"><span class="sr-only">Details</span></th>
           {% for key, h in headers.items() %}
-          <th scope="col" class="{% if key == 'added' %}col-num{% elif key in ('applied', 'follow_up') %}col-date{% endif %}" aria-sort="{{ h.state }}"><a class="sort-link" href="{{ h.url }}" title="Sort by {{ h.label if key != 'added' else 'order added' }}">{{ h.label }}<span class="sort-mark" aria-hidden="true">{% if h.state == 'ascending' %} &#9650;{% elif h.state == 'descending' %} &#9660;{% endif %}</span></a></th>
+          <th scope="col" class="{% if key == 'added' %}col-num{% elif key in ('applied', 'follow_up', 'updated') %}col-date{% endif %}" aria-sort="{{ h.state }}"><a class="sort-link" href="{{ h.url }}" title="Sort by {{ h.label if key != 'added' else 'order added' }}">{{ h.label }}<span class="sort-mark" aria-hidden="true">{% if h.state == 'ascending' %} &#9650;{% elif h.state == 'descending' %} &#9660;{% endif %}</span></a></th>
           {% endfor %}
           <th scope="col" class="col-action">Actions</th>
         </tr>
@@ -72,17 +74,20 @@
       {% for a in rows %}
         <tr class="app-row">
           <td class="col-toggle"><button type="button" class="icon-btn" data-row-toggle="app-{{ a.id }}" aria-expanded="false" aria-controls="app-{{ a.id }}" aria-label="Show details of {{ a.company }}, {{ a.role }}"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M6 8l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></td>
-          <td class="col-num">{{ first_number + loop.index0 }}</td>
+          <td class="col-num">{{ a.id }}</td>
           <td class="cell-text" data-label="Company"><strong>{{ a.company }}</strong></td>
           <td class="cell-text" data-label="Role">{{ a.role }}{% if a.job_id %} <span class="muted">({{ a.job_id }})</span>{% endif %}</td>
           <td class="col-status" data-label="Status"><span class="badge {% if a.status in ('offer', 'interview') %}badge-success{% elif a.status == 'applied' %}badge-primary{% elif a.status == 'rejected' %}badge-danger{% else %}badge-muted{% endif %}">{{ a.status | capitalize }}</span></td>
-          <td class="col-date" data-label="Applied">{{ a.applied_on.isoformat() if a.applied_on else "-" }}</td>
-          <td class="col-date" data-label="Reminder">{{ a.follow_up_on.isoformat() if a.follow_up_on else "-" }}</td>
+          {% set applied_dt = a.applied_moment.astimezone() if a.applied_moment else none %}
+          <td class="col-date" data-label="Applied">{% if applied_dt %}<time datetime="{{ applied_dt.isoformat() }}" data-local-time="datetime" title="{{ applied_dt.strftime('%d %b %Y, %H:%M').lstrip('0') }}"><span class="dt-date">{{ applied_dt.strftime('%d %b %Y').lstrip('0') }}</span><span class="dt-time">{{ applied_dt.strftime('%H:%M') }}</span></time>{% else %}-{% endif %}</td>
+          <td class="col-date" data-label="Reminder">{% if a.follow_up_on %}<time datetime="{{ a.follow_up_on.isoformat() }}" data-local-time="date"{% if a.status in ('applied', 'interview') %} data-due-rel="1"{% endif %} title="{{ a.follow_up_on.strftime('%d %b %Y').lstrip('0') }}"><span class="dt-date">{{ a.follow_up_on.strftime('%d %b %Y').lstrip('0') }}</span><span class="dt-time">{% if a.status in ('applied', 'interview') %}Reminder{% else %}&nbsp;{% endif %}</span></time>{% else %}-{% endif %}</td>
+          {% set changed = a.last_changed.astimezone() %}
+          <td class="col-date" data-label="Updated"><time datetime="{{ changed.isoformat() }}" data-local-time="datetime" title="{{ changed.strftime('%d %b %Y, %H:%M').lstrip('0') }}"><span class="dt-date">{{ changed.strftime('%d %b %Y').lstrip('0') }}</span><span class="dt-time">{{ changed.strftime('%H:%M') }}</span></time></td>
           <td class="col-action" data-label="Actions">{{ app_actions(a, "/tracker?" ~ (query | urlencode) ~ "&page=" ~ page) }}</td>
         </tr>
         <tr class="app-detail" id="app-{{ a.id }}" hidden>
           <td></td>
-          <td colspan="7">
+          <td colspan="8">
             <form method="post" action="/tracker/{{ a.id }}">
               <input type="hidden" name="back" value="/tracker?{{ query | urlencode }}&page={{ page }}">
               <div class="tracker-edit">
@@ -136,6 +141,7 @@
   {% endif %}
 </div>
 {% endif %}
+</div>
 
 {% if all_rows | length > 1 %}
 <section class="card" aria-labelledby="compare-title">

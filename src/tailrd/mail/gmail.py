@@ -2,7 +2,8 @@
 
 Mailboxes are opened with EXAMINE and messages fetched with BODY.PEEK, so nothing is marked as
 read, moved or deleted. Headers are read first; only emails that look relevant (a tracked company
-or an application word in the sender or subject) are downloaded in full.
+or an application word in the sender or subject) are downloaded, in batches and only their first
+BODY_PREFIX_BYTES: the text parts come first, so big attachments (an offer letter PDF) cost nothing.
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ import ssl
 from collections.abc import Callable, Sequence
 from datetime import UTC, date, datetime
 from email import policy
-from email.message import EmailMessage
+from email.message import EmailMessage, MIMEPart
 from email.utils import parsedate_to_datetime
 from typing import Protocol
 
@@ -29,14 +30,15 @@ log = get_logger("mail.gmail")
 IMAP_HOST = "imap.gmail.com"
 IMAP_PORT = 993
 MAX_PER_FOLDER = 300  # newest messages per folder
-MAX_BODIES = 150  # full downloads per scan
-MAX_MESSAGE_BYTES = 2_000_000
+MAX_BODIES_PER_FOLDER = 300  # body downloads per folder, so one busy folder never starves another
+BODY_PREFIX_BYTES = 256_000  # enough for the text and HTML parts; attachments come after them
+BODY_BATCH = 25  # bodies per FETCH round trip
+HEADER_BATCH = 100
 MAX_TEXT_CHARS = 20_000
-HEADER_FIELDS = "(RFC822.SIZE BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE MESSAGE-ID)])"
+HEADER_FIELDS = "(BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE MESSAGE-ID)])"
 _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 _LIST_LINE = re.compile(rb'^\((?P<flags>[^)]*)\) (?:"(?:[^"\\]|\\.)*"|NIL) (?P<name>.+)$')
 _UID = re.compile(rb"\bUID (\d+)")
-_SIZE = re.compile(rb"\bRFC822\.SIZE (\d+)")
 
 Relevant = Callable[[MailMessage], bool]
 
@@ -77,9 +79,13 @@ def _unquote(raw: bytes) -> str:
     return text
 
 
+def _body_fetch_spec() -> str:
+    return f"(BODY.PEEK[]<0.{BODY_PREFIX_BYTES}>)"
+
+
 def find_mailboxes(conn: ImapConnection) -> dict[Folder, str]:
-    """Mailbox names for Primary (the inbox), Spam and Trash, in any Gmail language."""
-    boxes: dict[Folder, str] = {"primary": "INBOX"}
+    """Mailbox names for Primary, Updates (both in INBOX), All Mail, Spam and Trash, in any language."""
+    boxes: dict[Folder, str] = {"primary": "INBOX", "updates": "INBOX"}
     typ, lines = conn.list()
     if typ != "OK":
         return boxes
@@ -94,6 +100,8 @@ def find_mailboxes(conn: ImapConnection) -> dict[Folder, str]:
             boxes["spam"] = _unquote(m.group("name"))
         elif b"\\trash" in flags:
             boxes["trash"] = _unquote(m.group("name"))
+        elif b"\\all" in flags:
+            boxes["all_mail"] = _unquote(m.group("name"))
     return boxes
 
 
@@ -123,20 +131,27 @@ def _received(msg: EmailMessage) -> datetime | None:
     return dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt.astimezone(UTC)
 
 
-def body_text(raw: bytes) -> str:
-    """Plain text of a full email (text part preferred, HTML turned into text)."""
-    msg = _header_text(raw)
+def _part_text(part: MIMEPart | None) -> str:
+    if part is None:
+        return ""
     try:
-        part = msg.get_body(preferencelist=("plain", "html"))
-        if part is None:
-            return ""
         content = part.get_content()
-    except (LookupError, ValueError, UnicodeError, KeyError):  # broken MIME: judge by subject
+    except (LookupError, ValueError, UnicodeError, KeyError):
         return ""
     if not isinstance(content, str):
         return ""
-    text = html_to_text(content) if part.get_content_subtype() == "html" else content
-    return text[:MAX_TEXT_CHARS]
+    return html_to_text(content) if part.get_content_subtype() == "html" else content.strip()
+
+
+def body_text(raw: bytes) -> str:
+    """Plain text of a full email (text part preferred, falling back to HTML if plain is empty/stub)."""
+    msg = _header_text(raw)
+    plain = _part_text(msg.get_body(preferencelist=("plain",)))
+    if len(plain) >= 40:
+        return plain[:MAX_TEXT_CHARS]
+    html = _part_text(msg.get_body(preferencelist=("html",)))
+    chosen = html if len(html) > len(plain) else plain
+    return chosen[:MAX_TEXT_CHARS]
 
 
 def parse_header(raw: bytes, folder: Folder, uid: str) -> MailMessage:
@@ -208,6 +223,12 @@ class GmailImapSource:
             raise MailError(
                 "The connection to Gmail broke off. Try again.", detail=type(exc).__name__
             ) from exc
+        except imaplib.IMAP4.error as exc:
+            raise MailError(
+                "Gmail refused a read-only request. Make sure IMAP is enabled in Gmail settings "
+                "(Forwarding and POP/IMAP), then try again.",
+                detail=type(exc).__name__,
+            ) from exc
         finally:
             # Already closed means nothing is left to release.
             with contextlib.suppress(OSError, imaplib.IMAP4.error):
@@ -218,50 +239,71 @@ class GmailImapSource:
     ) -> list[MailMessage]:
         boxes = find_mailboxes(conn)
         found: list[MailMessage] = []
-        budget = MAX_BODIES
+        seen_keys: set[str] = set()
+        selected = ""
         for folder in folders:
             name = boxes.get(folder)
             if name is None:
                 log.info("mailbox for %s not found", folder)
                 continue
-            typ, _ = conn.select(_quote(name), readonly=True)
-            if typ != "OK":
-                log.info("could not open mailbox for %s", folder)
-                continue
+            if name != selected:  # Primary and Updates share INBOX: open it once
+                typ, _ = conn.select(_quote(name), readonly=True)
+                if typ != "OK":
+                    log.info("could not open mailbox for %s", folder)
+                    selected = ""
+                    continue
+                selected = name
             criteria = ["SINCE", imap_since(since)]
             if folder == "primary":
                 criteria += ["X-GM-RAW", '"category:primary"']
+            elif folder == "updates":
+                criteria += ["X-GM-RAW", '"category:updates"']
             typ, data = conn.uid("SEARCH", *criteria)
             raw_uids = data[0] if typ == "OK" and data and isinstance(data[0], bytes) else b""
             uids = [u.decode() for u in raw_uids.split()][-MAX_PER_FOLDER:]
-            headers = self._headers(conn, folder, uids)
-            for uid, size, message in headers:
-                if budget > 0 and size <= MAX_MESSAGE_BYTES and relevant(message):
-                    message = message.model_copy(update={"body": self._body(conn, uid)})
-                    budget -= 1
-                found.append(message)
-            log.info("read %d headers from %s", len(headers), folder)
+            # Newest first; an email already read in an earlier folder (All Mail) is skipped.
+            fresh: list[tuple[str, MailMessage]] = []
+            for uid, message in reversed(self._headers(conn, folder, uids)):
+                if message.key in seen_keys:
+                    continue
+                seen_keys.add(message.key)
+                fresh.append((uid, message))
+            wanted = [uid for uid, message in fresh if relevant(message)][:MAX_BODIES_PER_FOLDER]
+            bodies = self._bodies(conn, wanted)
+            for uid, message in fresh:
+                body = bodies.get(uid)
+                found.append(message.model_copy(update={"body": body}) if body else message)
+            log.info("read %d headers (%d bodies) from %s", len(fresh), len(bodies), folder)
         return found
 
     def _headers(
         self, conn: ImapConnection, folder: Folder, uids: list[str]
-    ) -> list[tuple[str, int, MailMessage]]:
-        out: list[tuple[str, int, MailMessage]] = []
-        for start in range(0, len(uids), 100):
-            chunk = ",".join(uids[start : start + 100])
+    ) -> list[tuple[str, MailMessage]]:
+        out: list[tuple[str, MailMessage]] = []
+        for start in range(0, len(uids), HEADER_BATCH):
+            chunk = ",".join(uids[start : start + HEADER_BATCH])
             typ, data = conn.uid("FETCH", chunk, HEADER_FIELDS)
             if typ != "OK":
                 continue
             for line, literal in _fetched(data):
-                uid_match, size_match = _UID.search(line), _SIZE.search(line)
-                if not uid_match:
-                    continue
-                uid = uid_match.group(1).decode()
-                size = int(size_match.group(1)) if size_match else 0
-                out.append((uid, size, parse_header(literal, folder, uid)))
+                uid_match = _UID.search(line)
+                if uid_match:
+                    uid = uid_match.group(1).decode()
+                    out.append((uid, parse_header(literal, folder, uid)))
+        out.sort(key=lambda item: int(item[0]))  # servers may answer out of order
         return out
 
-    def _body(self, conn: ImapConnection, uid: str) -> str:
-        typ, data = conn.uid("FETCH", uid, "(BODY.PEEK[])")
-        pairs = _fetched(data) if typ == "OK" else []
-        return body_text(pairs[0][1]) if pairs else ""
+    def _bodies(self, conn: ImapConnection, uids: list[str]) -> dict[str, str]:
+        """Text of the given emails, fetched in batches (one round trip per BODY_BATCH)."""
+        out: dict[str, str] = {}
+        for start in range(0, len(uids), BODY_BATCH):
+            typ, data = conn.uid(
+                "FETCH", ",".join(uids[start : start + BODY_BATCH]), _body_fetch_spec()
+            )
+            if typ != "OK":
+                continue
+            for line, literal in _fetched(data):
+                uid_match = _UID.search(line)
+                if uid_match:
+                    out[uid_match.group(1).decode()] = body_text(literal)
+        return out

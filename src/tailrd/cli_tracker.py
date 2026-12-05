@@ -131,15 +131,21 @@ def scan_mail(
     folders: str | None = typer.Option(
         None,
         "--folders",
-        help="Comma-separated Gmail folders: primary,spam,trash (default: TAILRD_MAIL_FOLDERS).",
+        help="Comma-separated Gmail folders: primary,updates,all_mail,spam,trash (default: TAILRD_MAIL_FOLDERS).",
     ),
     apply: bool = typer.Option(
         False,
         "--apply",
         help="Apply all proposed status updates immediately instead of only previewing them.",
     ),
+    explain: bool = typer.Option(
+        False,
+        "--explain",
+        help="Also list emails that were set aside: replies matching no tracked application, "
+        "and emails about a tracked company whose meaning was unclear.",
+    ),
 ) -> None:
-    """Scan Gmail (Primary, Spam, Trash) for employer replies and propose tracker updates."""
+    """Scan Gmail (Primary, Updates, All Mail, Spam, Trash) for employer replies."""
     settings = get_settings()
     chosen_folders = [f.strip() for f in folders.split(",") if f.strip()] if folders else None
     result = scan(settings, folders=chosen_folders, days=days)
@@ -148,6 +154,15 @@ def scan_mail(
         f"Checked {result.read} email(s) in {folder_names}: "
         f"{len(result.proposals)} proposed update(s)."
     )
+    if explain and result.skipped_notes:
+        typer.echo("Set aside:")
+        for note in result.skipped_notes:
+            typer.echo(f"  - {note}")
+    elif result.unmatched:
+        typer.echo(
+            f"{len(result.unmatched)} employer repl{'y' if len(result.unmatched) == 1 else 'ies'} "
+            "matched no tracked application (see --explain)."
+        )
     if not result.proposals:
         return
     for p in result.proposals:

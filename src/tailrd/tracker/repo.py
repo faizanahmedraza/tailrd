@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 from tailrd.jd.slug import role_key
@@ -23,10 +23,12 @@ def _row(r: sqlite3.Row) -> Application:
         jd_hash=r["jd_hash"],
         status=r["status"],
         applied_on=date.fromisoformat(r["applied_on"]) if r["applied_on"] else None,
+        applied_at=datetime.fromisoformat(r["applied_at"]) if r["applied_at"] else None,
         follow_up_on=date.fromisoformat(r["follow_up_on"]) if r["follow_up_on"] else None,
         notes=r["notes"],
         run_dir=r["run_dir"],
         created_at=datetime.fromisoformat(r["created_at"]),
+        updated_at=datetime.fromisoformat(r["updated_at"] or r["created_at"]),
     )
 
 
@@ -37,8 +39,9 @@ class TrackerRepo:
     def add(self, app: Application) -> Application:
         with connect(self.db_path) as conn:
             cur = conn.execute(
-                "INSERT INTO applications (company, role, job_id, jd_hash, status, applied_on, notes,"
-                " run_dir, created_at, follow_up_on) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO applications (company, role, job_id, jd_hash, status, applied_on,"
+                " applied_at, notes, run_dir, created_at, follow_up_on, updated_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     app.company,
                     app.role,
@@ -46,13 +49,15 @@ class TrackerRepo:
                     app.jd_hash,
                     app.status,
                     app.applied_on.isoformat() if app.applied_on else None,
+                    app.applied_at.isoformat() if app.applied_at else None,
                     app.notes,
                     app.run_dir,
                     app.created_at.isoformat(),
                     app.follow_up_on.isoformat() if app.follow_up_on else None,
+                    app.last_changed.isoformat(),
                 ),
             )
-            return app.model_copy(update={"id": cur.lastrowid})
+            return app.model_copy(update={"id": cur.lastrowid, "updated_at": app.last_changed})
 
     def list_all(self, status: Status | None = None) -> list[Application]:
         query = "SELECT * FROM applications"
@@ -78,6 +83,7 @@ class TrackerRepo:
         status: Status | None = None,
         notes: str | None = None,
         applied_on: date | None = None,
+        applied_at: datetime | None = None,
         follow_up_on: date | None = None,
         run_dir: str | None = None,
     ) -> None:
@@ -87,6 +93,7 @@ class TrackerRepo:
             ("status", status),
             ("notes", notes),
             ("applied_on", applied_on.isoformat() if applied_on else None),
+            ("applied_at", applied_at.isoformat() if applied_at else None),
             ("follow_up_on", follow_up_on.isoformat() if follow_up_on else None),
             ("run_dir", run_dir),
         ):
@@ -95,6 +102,8 @@ class TrackerRepo:
                 values.append(value)
         if not sets:
             return
+        sets.append("updated_at = ?")
+        values.append(datetime.now(UTC).isoformat())
         with connect(self.db_path) as conn:
             conn.execute(
                 f"UPDATE applications SET {', '.join(sets)} WHERE id = ?",  # noqa: S608 - columns are fixed
@@ -108,20 +117,32 @@ class TrackerRepo:
         today: date,
         notes: str | None = None,
         follow_up_on: date | None = None,
+        applied_at: datetime | None = None,
     ) -> Application | None:
-        """Change the status. Moving to "applied" records the date once and plans a follow-up."""
+        """Change the status. Moving to "applied" records the date/time once and plans a follow-up."""
         current = self.get(app_id)
         if current is None:
             return None
         first_time = status == "applied" and current.applied_on is None
         applied_on = today if first_time else None
+        chosen_applied_at: datetime | None = None
+        if first_time:
+            if applied_at is not None:
+                chosen_applied_at = applied_at
+            elif today == date.today():
+                chosen_applied_at = datetime.now(UTC)
         follow_up = follow_up_on or (
             today + timedelta(days=FOLLOW_UP_DAYS)
             if first_time and not current.follow_up_on
             else None
         )
         self.update(
-            app_id, status=status, notes=notes, applied_on=applied_on, follow_up_on=follow_up
+            app_id,
+            status=status,
+            notes=notes,
+            applied_on=applied_on,
+            applied_at=chosen_applied_at,
+            follow_up_on=follow_up,
         )
         return self.get(app_id)
 

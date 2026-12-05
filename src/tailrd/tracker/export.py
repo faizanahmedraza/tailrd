@@ -20,6 +20,7 @@ COLUMNS = (
     "follow_up_on",
     "notes",
     "created_at",
+    "updated_at",
 )
 
 
@@ -35,6 +36,7 @@ def to_csv(rows: list[Application]) -> str:
     writer.writerow(COLUMNS)
     for a in rows:
         data = a.model_dump()
+        data["updated_at"] = a.last_changed
         writer.writerow([_safe(data[c]) for c in COLUMNS])
     return buffer.getvalue()
 
@@ -79,6 +81,11 @@ def from_csv(text: str) -> list[Application]:
             made = datetime.fromisoformat(created) if created else datetime.now(UTC)
         except ValueError:
             made = datetime.now(UTC)
+        changed = row.get("updated_at", "")
+        try:
+            touched = datetime.fromisoformat(changed) if changed else made
+        except ValueError:
+            touched = made
         rows.append(
             Application(
                 company=row["company"][:200],
@@ -90,6 +97,7 @@ def from_csv(text: str) -> list[Application]:
                 follow_up_on=_day(row.get("follow_up_on", "")),
                 notes=row.get("notes", "")[:2000],
                 created_at=made,
+                updated_at=touched,
             )
         )
     return rows

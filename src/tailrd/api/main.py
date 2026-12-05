@@ -85,6 +85,7 @@ def create_app(settings: Settings | None = None, llm: LlmClient | None = None) -
     app.state.flash = None
     app.state.mail_source = None
     app.state.mail_pending = []
+    app.state.mail_unmatched = []  # replies from the last scan that matched no application
     templates = Jinja2Templates(
         directory=str(WEB_TEMPLATES_DIR),
         context_processors=[
@@ -218,7 +219,7 @@ def create_app(settings: Settings | None = None, llm: LlmClient | None = None) -
             "profile_name": profile.contact.full_name if profile else "",
             "exp_count": len(profile.experience) if profile else 0,
             "skill_count": len(profile.skills) if profile else 0,
-            "recent_apps": all_apps[:3],
+            "recent_apps": all_apps[:5],
             "total_apps": len(all_apps),
             "due_apps": due_apps,
             "drafts": DraftStore(settings.data_dir / "drafts").list_open(),

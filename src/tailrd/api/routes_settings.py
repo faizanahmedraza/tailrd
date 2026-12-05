@@ -208,7 +208,7 @@ async def settings_save(
                 mail_updates["TAILRD_MAIL_SCAN_DAYS"] = str(chosen_mail_days)
             picked_folders = [
                 f
-                for f in ("primary", "spam", "trash")
+                for f in ("primary", "updates", "all_mail", "spam", "trash")
                 if f in {x.strip().lower() for x in mail_folders}
             ]
             if picked_folders:

@@ -28,9 +28,14 @@ _RULES: dict[MailKind, list[tuple[re.Pattern[str], int]]] = {
             _rx(
                 r"\b(?:unfortunately|regrettably)\b.{0,90}\b"
                 r"(?:we\s+(?:are\s+not|aren't|cannot|can't|will\s+not|won't|have\s+not|haven't|"
-                r"could\s+not|couldn't|were\s+not|weren't|do\s+not|don't)|"
-                r"not\s+(?:be\s+)?(?:able|moving|proceeding|progressing|advancing|continuing|"
-                r"inviting|offering|selecting))\b"
+                r"could\s+not|couldn't|were\s+not|weren't|do\s+not|don't)\s+"
+                r"(?:be\s+)?(?:able\s+to\s+|in\s+a\s+position\s+to\s+|going\s+to\s+)?"
+                r"(?:move|moving|moved|proceed|proceeding|proceeded|progress|progressing|progressed|"
+                r"advance|advancing|advanced|continue|continuing|continued|invite|inviting|invited|"
+                r"offer|offering|offered|select|selecting|selected|consider|considering|considered|"
+                r"pursue|pursuing|pursued|shortlist|shortlisting|shortlisted|take\s+your)|"
+                r"not\s+(?:be\s+)?(?:moving|proceeding|progressing|advancing|continuing|"
+                r"inviting|offering|selecting|pursuing|shortlisting))\b"
             ),
             2,
         ),
@@ -201,17 +206,72 @@ _RULES: dict[MailKind, list[tuple[re.Pattern[str], int]]] = {
         (_rx(r"\b(?:terminvorschl|wann passt es|termin vereinbaren)"), 1),
     ],
     "receipt": [
-        (_rx(r"\b(?:received|receipt of|got) your application\b"), 2),
         (
-            _rx(r"\bthank(?:s| you) for (?:applying|your application|submitting your application)"),
+            _rx(
+                r"\b(?:received|receipt of|got) your (?:application|resume|cv|submission|documents)\b"
+            ),
             2,
         ),
-        (_rx(r"\byour application (?:has been |was |is )?(?:received|submitted|sent|complete)"), 2),
+        (
+            _rx(
+                r"\bthank(?:s| you)(?: so much| very much)? for (?:applying|your application|"
+                r"submitting your application|"
+                r"your interest in (?:joining|working|the |our ))"
+            ),
+            2,
+        ),
+        (
+            _rx(
+                r"\byour application\b.{0,80}\b(?:(?:has been |was |is )?"
+                r"(?:received|submitted|sent|forwarded|delivered|complete|confirmed)|"
+                r"is in(?=\s*[.!]|$))\b"
+            ),
+            2,
+        ),
+        (_rx(r"\bapplication (?:received|confirmed|confirmation|submitted|sent)\b"), 2),
+        (_rx(r"\byou(?:'ve| have)? applied (?:to|for|at)\b"), 2),
+        (_rx(r"\bconfirm(?:ing)? receipt of your\b"), 2),
+        (
+            _rx(
+                r"\b(?:(?:we(?:'ll| will)|will) (?:carefully )?review|"
+                r"(?:are|is) (?:now |currently |carefully )?reviewing) "
+                r"(?:your )?(?:applications?|profile|cv|resume|submission|documents)\b"
+            ),
+            2,
+        ),
         (_rx(r"\bsuccessfully (?:applied|submitted)\b"), 2),
-        (_rx(r"\beingangsbestätigung\b"), 2),
-        (_rx(r"\b(?:vielen |herzlichen )?dank für (?:ihre|deine) bewerbung"), 2),
-        (_rx(r"\bbewerbung (?:ist )?(?:bei uns |gut )?(?:eingegangen|angekommen|erhalten)"), 2),
-        (_rx(r"\b(?:ihre|deine) bewerbung\b.{0,60}\berhalten\b"), 2),
+        (_rx(r"\b(?:eingangsbestätigung|bewerbungsbestätigung)\b"), 2),
+        (_rx(r"\bexcited about your application\b"), 2),
+        (
+            _rx(
+                r"\b(?:vielen |herzlichen )?danke? für (?:ihre|deine|die einreichung "
+                r"(?:ihrer|deiner)|die übermittlung (?:ihrer|deiner)) bewerbung"
+            ),
+            2,
+        ),
+        (_rx(r"\beingang (?:ihrer|deiner) bewerbung\b"), 2),
+        (
+            _rx(
+                r"\b(?:werden|wollen) (?:ihre|deine) bewerbung (?:jetzt |nun )?"
+                r"(?:ausführlich |sorgfältig |gründlich |genau )?(?:prüfen|sichten)\b"
+            ),
+            2,
+        ),
+        (
+            _rx(
+                r"\bbewerbung\b.{0,80}\b(?:eingegangen|angekommen|erhalten|"
+                r"weitergeleitet|übermittelt|bestätigt|eingereicht)\b"
+            ),
+            2,
+        ),
+        (
+            _rx(
+                r"\b(?:ihre|deine) (?:unterlagen|bewerbungsunterlagen)\b.{0,60}\b"
+                r"(?:erhalten|eingegangen|angekommen)\b"
+            ),
+            2,
+        ),
+        (_rx(r"\bwir prüfen (?:ihre|deine) bewerbung\b"), 2),
     ],
 }
 
@@ -230,6 +290,15 @@ _CLAUSE_NEGATION = _rx(
 _CONDITIONAL_START = _rx(r"^\s*(?:if|should|falls|sofern|sobald|bei\s+(?:eignung|positiver))\b")
 _CLAUSE_BREAK = re.compile(r"[.!?\n;,]")
 _SENTENCE_BREAK = re.compile(r"[.!?\n]")
+
+# Future-tense review promises appear in application receipts, not rejections.
+_ACTIVE_REVIEW = _rx(
+    r"\b(?:will\s+(?:carefully\s+)?review\s+your\s+application|"
+    r"(?:are|is)\s+(?:currently\s+)?reviewing\s+your\s+application|"
+    r"(?:will\s+)?(?:be\s+in\s+touch|reach\s+out|contact\s+you)\s+if\b|"
+    r"(?:werden|prüfen)\s+(?:ihre|deine)\s+bewerbung\s+(?:sorgfältig\s+)?(?:prüfen|sichten)|"
+    r"melden\s+uns\s+(?:so\s+bald|sobald|in\s+kürze|bei\s+(?:ihnen|dir)))\b"
+)
 
 # A decision is taken in this order: a rejection that also says "interview" ("after your
 # interview, we decided...") is still a rejection; "thank you for applying" opens most rejections.
@@ -271,10 +340,12 @@ def _first_valid_hit(pattern: re.Pattern[str], text: str, *, guard_positive: boo
 def classify(message: MailMessage) -> Classification | None:
     """The kind of reply this email is, with the deciding phrase, or None when it is none."""
     subject, body = _text(message)
-    if _BULK.search(subject) or _BULK.search(body[:2000]):
+    # Only check the subject for bulk alerts/newsletters: real Indeed/JOIN/LinkedIn confirmation
+    # emails often put "Recommended jobs", "Job alerts", or "Newsletter" links in their footer.
+    if _BULK.search(subject):
         return None
     full = f"{subject}\n{body}"
-    found: dict[MailKind, str] = {}
+    found: dict[MailKind, tuple[int, str]] = {}
     for kind, rules in _RULES.items():
         guard = kind in ("interview", "offer")
         checks = [(p, w, full) for p, w in rules]
@@ -287,8 +358,17 @@ def classify(message: MailMessage) -> Classification | None:
                 if weight > best:
                     best, evidence = weight, matched
         if score >= THRESHOLD:
-            found[kind] = evidence
+            found[kind] = (best, evidence)
+    # Weak rejection hints (e.g. "unfortunately, due to high volume..." + "wish you all the best")
+    # must not override a receipt that explicitly says the team will review the application.
+    if (
+        "rejection" in found
+        and "receipt" in found
+        and found["rejection"][0] < THRESHOLD
+        and _ACTIVE_REVIEW.search(body)
+    ):
+        del found["rejection"]
     for kind in PRIORITY:
         if kind in found:
-            return Classification(kind=kind, evidence=found[kind][:120])
+            return Classification(kind=kind, evidence=found[kind][1][:120])
     return None

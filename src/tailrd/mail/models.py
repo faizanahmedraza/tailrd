@@ -10,9 +10,15 @@ from pydantic import Field
 from tailrd.models.application import Status
 from tailrd.models.base import TailrdModel
 
-Folder = Literal["primary", "spam", "trash"]
-FOLDERS: tuple[Folder, ...] = ("primary", "spam", "trash")
-FOLDER_LABELS: dict[str, str] = {"primary": "Primary", "spam": "Spam", "trash": "Trash"}
+Folder = Literal["primary", "updates", "all_mail", "spam", "trash"]
+FOLDERS: tuple[Folder, ...] = ("primary", "updates", "all_mail", "spam", "trash")
+FOLDER_LABELS: dict[str, str] = {
+    "primary": "Primary",
+    "updates": "Updates",
+    "all_mail": "All Mail",
+    "spam": "Spam",
+    "trash": "Trash",
+}
 MailKind = Literal["receipt", "interview", "offer", "rejection"]
 KIND_LABELS: dict[str, str] = {
     "receipt": "Application received",
@@ -77,4 +83,4 @@ class Proposal(TailrdModel):
     @property
     def misfiled(self) -> bool:
         """Good news that landed in Spam or Trash is easy to miss."""
-        return self.folder != "primary" and self.kind in ("interview", "offer")
+        return self.folder in ("spam", "trash") and self.kind in ("interview", "offer")

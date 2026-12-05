@@ -62,6 +62,34 @@ def test_cards_show_bullets_with_numbers_and_all_fields(client: TestClient) -> N
     assert "Cut report time (6 h to 1 h)" in page and "Built dashboards" in page
     assert "https://example.com/t" in page and "Ran daily (12 users)" in page
     assert "Years of use" in page and "Relocation" in page and "EU work permit" in page
+    assert "Gender" in page and "Sexual orientation" in page and "Disability" in page
+
+
+def test_edit_personal_card_includes_gender_orientation_and_disability(client: TestClient) -> None:
+    form = client.get("/profile/edit-card", params={"path": "personal"}).text
+    assert 'name="gender"' in form
+    assert 'name="sexual_orientation"' in form
+    assert 'name="disability"' in form
+    done = client.post(
+        "/profile/edit-card",
+        data={
+            "path": "personal",
+            "birth_date": "",
+            "birth_place": "",
+            "nationality": "",
+            "marital_status": "",
+            "gender": "Male",
+            "sexual_orientation": "Prefer not to say",
+            "disability": "No, I do not have a disability",
+        },
+    )
+    assert done.status_code == 200
+    pe = saved(client).personal
+    assert pe.gender == "Male"
+    assert pe.sexual_orientation == "Prefer not to say"
+    assert pe.disability == "No, I do not have a disability"
+    page = client.get("/profile").text
+    assert "No, I do not have a disability" in page
 
 
 def test_edit_a_whole_experience_card(client: TestClient) -> None:

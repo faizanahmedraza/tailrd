@@ -171,6 +171,9 @@ def build_sections(p: Profile) -> list[Section]:
         Row("Place of birth", _opt(pe.birth_place)),
         Row("Nationality", _opt(pe.nationality)),
         Row("Marital status", _opt(pe.marital_status)),
+        Row("Gender", _opt(pe.gender)),
+        Row("Sexual orientation", _opt(pe.sexual_orientation)),
+        Row("Disability", _opt(pe.disability)),
     ], edit_path="personal")]))  # fmt: skip
     sections.append(Section("preferences", "Preferences", [Card("Preferences", [
         Row("Preferred language", dict(ch.LANGUAGE_PREFERENCE).get(pf.preferred_language, pf.preferred_language)),

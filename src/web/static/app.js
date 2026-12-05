@@ -832,4 +832,132 @@
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
   });
+  // Live search (Applications): results follow the search box and filters as you type, and
+  // clearing the box brings every application back; the Search button stays as a fallback.
+  function initLiveSearch(form) {
+    const region = document.getElementById(form.dataset.liveSearch || "");
+    if (!region) return;
+    const clear = form.querySelector("[data-search-clear]");
+    const box = form.querySelector('input[type="search"]');
+    let timer = 0;
+    let controller = null;
+    let lastUrl = window.location.pathname + window.location.search;
+
+    const urlFor = () => {
+      const params = new URLSearchParams(new FormData(form));
+      for (const [k, v] of [...params.entries()]) if (!v) params.delete(k);
+      const qs = params.toString();
+      return (form.getAttribute("action") || window.location.pathname) + (qs ? "?" + qs : "");
+    };
+
+    const run = async () => {
+      window.clearTimeout(timer);
+      const url = urlFor();
+      if (url === lastUrl) return;
+      lastUrl = url;
+      if (controller) controller.abort();
+      controller = new AbortController();
+      region.setAttribute("aria-busy", "true");
+      try {
+        const resp = await fetch(url, { signal: controller.signal, headers: { Accept: "text/html" } });
+        if (!resp.ok) throw new Error(String(resp.status));
+        const doc = new DOMParser().parseFromString(await resp.text(), "text/html");
+        const fresh = doc.getElementById(region.id);
+        if (!fresh) throw new Error("no results");
+        region.innerHTML = fresh.innerHTML;
+        window.history.replaceState(null, "", url);
+        if (clear) {
+          const q = box ? box.value.trim() : "";
+          const status = form.querySelector('[name="status"]');
+          clear.hidden = !q && !(status && status.value);
+        }
+        document.dispatchEvent(new CustomEvent("tailrd:page-updated"));
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+        form.submit();  // fall back to a normal page load
+      } finally {
+        region.setAttribute("aria-busy", "false");
+      }
+    };
+
+    form.addEventListener("input", (ev) => {
+      if (ev.isComposing) return;
+      window.clearTimeout(timer);
+      // An emptied box syncs at once; typing waits for a short pause.
+      timer = window.setTimeout(run, box && ev.target === box && box.value === "" ? 0 : 250);
+    });
+    form.addEventListener("change", (ev) => {
+      if (ev.target instanceof HTMLSelectElement) run();
+    });
+    form.addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      run();
+    });
+    if (clear) {
+      clear.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        if (box) box.value = "";
+        const status = form.querySelector('[name="status"]');
+        if (status) status.value = "";
+        run();
+        if (box) box.focus();
+      });
+    }
+  }
+  // Format <time data-local-time="datetime|date"> in the user's browser locale and time zone.
+  function formatLocalTimes(root = document) {
+    if (typeof Intl === "undefined" || !Intl.DateTimeFormat) return;
+    const dFmt = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+    const tFmt = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
+    const dtFull = new Intl.DateTimeFormat(undefined, { dateStyle: "full", timeStyle: "short" });
+    const dFull = new Intl.DateTimeFormat(undefined, { dateStyle: "full" });
+    root.querySelectorAll("time[data-local-time]").forEach((el) => {
+      const iso = el.getAttribute("datetime");
+      if (!iso) return;
+      const mode = el.getAttribute("data-local-time");
+      if (mode === "date") {
+        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim());
+        if (!m) return;
+        const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+        if (Number.isNaN(d.getTime())) return;
+        const dateEl = el.querySelector(".dt-date");
+        const timeEl = el.querySelector(".dt-time");
+        if (dateEl) {
+          dateEl.textContent = dFmt.format(d);
+        } else {
+          el.textContent = dFmt.format(d);
+        }
+        if (timeEl && el.hasAttribute("data-due-rel")) {
+          const now = new Date();
+          const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+          const diff = Math.round((d.getTime() - today.getTime()) / 86400000);
+          timeEl.classList.toggle("is-due", diff <= 0);
+          if (diff > 1) timeEl.textContent = `In ${diff} days`;
+          else if (diff === 1) timeEl.textContent = "Tomorrow";
+          else if (diff === 0) timeEl.textContent = "Due today";
+          else if (diff === -1) timeEl.textContent = "1 day overdue";
+          else timeEl.textContent = `${Math.abs(diff)} days overdue`;
+        }
+        el.title = dFull.format(d);
+      } else {
+        const d = new Date(iso);
+        if (Number.isNaN(d.getTime())) return;
+        const dateEl = el.querySelector(".dt-date");
+        const timeEl = el.querySelector(".dt-time");
+        if (dateEl && timeEl) {
+          dateEl.textContent = dFmt.format(d);
+          timeEl.textContent = tFmt.format(d);
+        } else {
+          el.textContent = `${dFmt.format(d)}, ${tFmt.format(d)}`;
+        }
+        el.title = dtFull.format(d);
+      }
+    });
+  }
+  document.addEventListener("DOMContentLoaded", () => formatLocalTimes());
+  document.addEventListener("tailrd:page-updated", () => formatLocalTimes());
+
+  document.addEventListener("DOMContentLoaded", () => {
+    document.querySelectorAll("form[data-live-search]").forEach(initLiveSearch);
+  });
 })();

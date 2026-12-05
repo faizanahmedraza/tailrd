@@ -76,6 +76,54 @@ def test_search_status_filter_and_pagination(client: TestClient) -> None:
     assert "No applications match" in client.get("/tracker", params={"q": "zzz"}).text
 
 
+def test_search_takes_several_entries_and_field_prefixes(client: TestClient) -> None:
+    repo = client.repo  # type: ignore[attr-defined]
+    add(repo, 1, "Siemens", "applied", "referral from Anna")
+    add(repo, 2, "Bosch", "draft", "remote")
+    add(repo, 3, "Zeiss", "draft", "Siemens alumni")
+    add(repo, 4, "Infineon", "applied")
+
+    def found(q: str) -> set[str]:
+        page = client.get("/tracker", params={"q": q, "per_page": 50}).text
+        return {
+            c for c in ("Siemens", "Bosch", "Zeiss", "Infineon") if f"<strong>{c}</strong>" in page
+        }
+
+    # Commas (or ; and |) separate entries; any entry may match.
+    assert found("Bosch, Infineon") == {"Bosch", "Infineon"}
+    assert found("bosch; infineon | zeiss") == {"Bosch", "Infineon", "Zeiss"}
+    # Words inside one entry must all match.
+    assert found("bosch remote, infineon") == {"Bosch", "Infineon"}
+    assert found("bosch referral") == set()
+    # A plain word that names a company does not also pull in notes that mention it
+    # ("iceye, bmw" must not list an application whose note says "BMW pipeline").
+    assert found("siemens") == {"Siemens"}
+    assert found("siemens, bosch") == {"Siemens", "Bosch"}
+    assert found("company:siemens") == {"Siemens"}
+    assert found("note: siemens") == {"Zeiss"}
+    assert found("ref:J2, role:4") == {"Bosch", "Infineon"}
+    assert found("status:applied") == {"Siemens", "Infineon"}
+    # Notes count only when an entry names no company, role or reference.
+    assert found("anna") == {"Siemens"}
+    assert found("remote, infineon") == {"Bosch", "Infineon"}
+    # Empty entries are ignored, and the page carries the live-search hooks.
+    page = client.get("/tracker", params={"q": " , ,"}).text
+    assert rows(page) == 4
+    assert 'data-live-search="tracker-results"' in page and 'id="tracker-results"' in page
+
+
+def test_updated_column_sorts_by_last_change(client: TestClient) -> None:
+    repo = client.repo  # type: ignore[attr-defined]
+    for n, name in enumerate(("Alpha", "Beta", "Gamma"), start=1):
+        add(repo, n, name)
+    repo.update(1, notes="touched last")  # Alpha changes after the others were created
+    page = client.get("/tracker", params={"sort": "updated"}).text
+    assert 'aria-sort="descending"' in page and "Updated" in page
+    order = [page.index(f"<strong>{c}</strong>") for c in ("Alpha", "Gamma", "Beta")]
+    assert order == sorted(order)  # newest change first
+    assert '<td class="col-date" data-label="Updated"><time datetime=' in page
+
+
 def test_rows_are_collapsed_and_the_status_filter_is_a_dropdown(client: TestClient) -> None:
     add(client.repo, 1, "Acme")  # type: ignore[attr-defined]
     page = client.get("/tracker").text
@@ -122,22 +170,22 @@ def test_steps_link_back_to_every_level_reached(client: TestClient) -> None:
     assert f'href="/jobs/{sid}/options"' in back
 
 
-def test_home_shows_the_three_latest_applications_without_actions(client: TestClient) -> None:
+def test_home_shows_the_five_latest_applications_without_actions(client: TestClient) -> None:
     repo = client.repo  # type: ignore[attr-defined]
-    for n in range(1, 6):
+    for n in range(1, 8):
         add(repo, n, f"Company {n}", "draft" if n % 2 else "applied")
     page = client.get("/").text
     section = page.split('id="recent-title"')[1]
     assert (
-        section.count('class="app-row"') == 3
-        and "Company 5" in section
+        section.count('class="app-row"') == 5
+        and "Company 7" in section
         and "Company 2" not in section
     )
     assert "/resume" not in section and "/delete" not in section and ">Actions<" not in section
-    assert "View all (5)" in page
+    assert "View all (7)" in page
 
 
-def test_applications_are_numbered_in_order_and_can_be_sorted(client: TestClient) -> None:
+def test_the_number_column_shows_each_applications_id_and_can_be_sorted(client: TestClient) -> None:
     repo = client.repo  # type: ignore[attr-defined]
     for n, company in enumerate(["Bravo", "Alpha", "Charlie"], start=1):
         add(repo, n, company)
@@ -150,10 +198,13 @@ def test_applications_are_numbered_in_order_and_can_be_sorted(client: TestClient
             r'class="col-num">(\d+)</td>\s*<td class="cell-text"[^>]*><strong>(\w+)<', page
         )
 
-    assert listing() == [("1", "Charlie"), ("2", "Alpha"), ("3", "Bravo")]  # newest first
+    # "#" is the application's own number (as in `tailrd tracker set 3 ...`), newest first.
+    assert listing() == [("3", "Charlie"), ("2", "Alpha"), ("1", "Bravo")]
     assert listing(sort="added", dir="asc") == [("1", "Bravo"), ("2", "Alpha"), ("3", "Charlie")]
     assert [c for _, c in listing(sort="company")] == ["Alpha", "Bravo", "Charlie"]
-    assert [n for n, _ in listing(sort="company", dir="desc")] == ["1", "2", "3"]
+    assert listing(sort="company", dir="desc") == [("3", "Charlie"), ("1", "Bravo"), ("2", "Alpha")]
+    # A filter keeps the real numbers instead of counting from 1 again.
+    assert client.get("/tracker", params={"q": "alpha"}).text.count('class="col-num">2<') == 1
     assert [c for _, c in listing(sort="applied", dir="desc")] == ["Alpha", "Bravo", "Charlie"]
     assert [c for _, c in listing(sort="applied", dir="asc")] == ["Bravo", "Alpha", "Charlie"]
     assert [c for _, c in listing(sort="nonsense", dir="sideways")] == ["Charlie", "Alpha", "Bravo"]
@@ -165,7 +216,10 @@ def test_numbers_continue_on_the_next_page(client: TestClient) -> None:
     for n in range(1, 13):
         add(client.repo, n, f"Company{n}")  # type: ignore[attr-defined]
     page = client.get("/tracker", params={"page": 2}).text
-    assert re.findall(r'class="col-num">(\d+)<', page) == ["11", "12"]
+    assert re.findall(r'class="col-num">(\d+)<', page) == [
+        "2",
+        "1",
+    ]  # newest first: 12..3, then 2, 1
 
 
 def test_delete_removes_the_application_and_there_is_no_detail_page(client: TestClient) -> None:

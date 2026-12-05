@@ -67,13 +67,15 @@ def test_sync_is_incremental_and_removes_stale_docs(tmp_path: Path) -> None:
     docs = fact_docs(build_ledger(PROFILE))
     index.sync(docs, emb)
     first = emb.calls
-    assert first == len(docs)
+    assert first == (len(docs) if index.has_vectors else 0)
     index.sync(docs, emb)
     assert emb.calls == first  # nothing changed, nothing re-embedded
     changed = [Doc(docs[0].id, "fact", docs[0].text + " Kubernetes"), *docs[1:-1]]
     index.sync(changed, emb)
-    assert emb.calls == first + 1
-    assert docs[-1].id not in index.docs([d.id for d in docs])
+    assert emb.calls == (first + 1 if index.has_vectors else 0)
+    stored = index.docs([d.id for d in docs])
+    assert docs[-1].id not in stored
+    assert "Kubernetes" in stored[docs[0].id].text
 
 
 def test_keyword_search_finds_the_relevant_fact_first(tmp_path: Path) -> None:

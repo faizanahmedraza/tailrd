@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.28.0 (2026-12-05)
+
+- Applications tracker & Home UX:
+  - Added `updated_at` and `applied_at` timestamps (auto-migrated in `data/tailrd.db`, included in CSV export/import and sorting) and live search / filtering on `/tracker`.
+  - Formatted **Applied**, **Follow-up**, **Updated**, and draft **Saved** columns in compact, locale-aware two-line date/time cells using the user's browser locale and time zone (with relative due/overdue hints on open Follow-ups).
+  - Updated Home (`/`) **Recent applications** to display the latest **5** applications (up from 3).
+- Gmail tracker check accuracy & folders:
+  - Added Gmail **Updates** (`category:updates`) and optional **All Mail** (`\All`) folders, per-folder body download budgets with cross-folder deduplication, newest-first fetching, and HTML fallback when `text/plain` parts are empty stubs.
+  - Hardened EN/DE classification (tightened rejection negation/active-review guards for Cohere/Mistral receipts, moved bulk alert filtering to subjects only so Indeed/JOIN/Personio receipts with recommended-jobs footers aren't dropped, and added Cloover/Personio/JOIN receipt phrases).
+  - Hardened company matching (whole-word matching only, sender-required guard for generic words like `develop`, matching across all tracked apps before skipping closed ones, and distinctive body matching for third-party ATS portals) plus `--explain` on `tailrd tracker scan-mail`.
+- Personal details:
+  - Added optional local-only **Gender**, **Sexual orientation**, and **Disability** fields to `Profile.personal`, the `/profile` view, and the edit card (never sent to any LLM and excluded from CVs).
+- Tests:
+  - Fixed `test_sync_is_incremental_and_removes_stale_docs` in `tests/unit/test_rag.py` so it passes both with and without optional `sqlite-vec` (`tailrd[rag]`) installed.
+
 ## 0.27.0 (2026-12-04)
 
 - Read-only Gmail tracker check (`src/tailrd/mail/`):

@@ -12,7 +12,7 @@ from tailrd.errors import MailError
 from tailrd.logging_setup import get_logger
 from tailrd.mail.classify import classify
 from tailrd.mail.gmail import GmailImapSource, MailSource, Relevant
-from tailrd.mail.match import best_match, company_tokens
+from tailrd.mail.match import Match, best_match, company_tokens, is_ats
 from tailrd.mail.models import (
     FOLDER_LABELS,
     FOLDERS,
@@ -33,8 +33,9 @@ _RANK: dict[str, int] = {"draft": 0, "applied": 1, "interview": 2, "offer": 3}
 _CLOSED = ("rejected", "withdrawn")
 _APPLICATION_WORDS = re.compile(
     r"\b(?:application|applying|applied|candidacy|candidate|interview|offer|position|role|"
-    r"vacancy|recruit\w*|talent|hiring|bewerbung\w*|bewerber\w*|absage|zusage|einladung|"
-    r"gespräch|gespraech|vorstellung\w*|stelle|karriere|career\w*)\b",
+    r"vacancy|recruit\w*|talent|hiring|thank\w* for (?:applying|your (?:application|interest))|"
+    r"bewerbung\w*|bewerber\w*|absage|zusage|einladung|eingangsbestätigung|bewerbungsbestätigung|"
+    r"rückmeldung|rueckmeldung|gespräch|gespraech|vorstellung\w*|stelle|karriere|career\w*)\b",
     re.IGNORECASE,
 )
 NOTE_LIMIT = 2000
@@ -54,7 +55,7 @@ def folders_from(settings: Settings, chosen: Sequence[str] | None = None) -> lis
     wanted = [f.strip().lower() for f in (chosen or settings.mail_folders.split(","))]
     picked = [f for f in FOLDERS if f in wanted]
     if not picked:
-        raise MailError("Choose at least one folder: Primary, Spam or Trash.")
+        raise MailError("Choose at least one folder: Primary, Updates, All Mail, Spam or Trash.")
     return picked
 
 
@@ -70,31 +71,34 @@ def source_for(settings: Settings) -> MailSource:
 
 
 def header_filter(apps: list[Application]) -> Relevant:
-    """Should the full email be downloaded? Yes for an application word, job ref, or tracked company."""
-    distinctive_firsts: set[str] = set()
+    """Should the full email be downloaded? Yes for an application word, job ref, ATS sender or
+    tracked company in the sender or subject. All lookups are compiled once per scan."""
+    names: set[str] = set()
     generic_groups: list[list[str]] = []
-    refs: list[str] = []
+    refs: set[str] = set()
     for a in apps:
         tokens, distinctive = company_tokens(a.company)
-        if tokens:
-            if distinctive:
-                distinctive_firsts.add(tokens[0])
-            else:
-                generic_groups.append(tokens)
-        ref = a.job_id.strip()
-        if len(ref) >= 4 and not ref.casefold().startswith("ref-"):
-            refs.append(ref.casefold())
+        if distinctive:
+            names.add(tokens[0])
+        elif tokens:
+            generic_groups.append(tokens)
+        ref = a.job_id.strip().casefold()
+        if len(ref) >= 4 and not ref.startswith("ref-"):
+            refs.add(ref)
+    # Long names also match inside a domain or joined word ("brose" in "brosegroup"); short ones
+    # only at a word start, so "ai" never matches "mail".
+    long_names = sorted(n for n in names if len(n) >= 4)
+    short_names = sorted(n for n in names if len(n) < 4)
+    parts = [re.escape(n) for n in long_names] + [rf"\b{re.escape(n)}" for n in short_names]
+    company_rx = re.compile("|".join(parts)) if parts else None
 
     def relevant(message: MailMessage) -> bool:
-        head = f"{message.sender_name} {message.sender_address} {message.subject}".casefold()
-        if _APPLICATION_WORDS.search(message.subject):
+        if _APPLICATION_WORDS.search(message.subject) or is_ats(message.sender_domain):
             return True
+        head = f"{message.sender_name} {message.sender_address} {message.subject}".casefold()
         if any(r in head for r in refs):
             return True
-        if any(
-            (len(f) >= 4 and f in head) or re.search(rf"\b{re.escape(f)}", head)
-            for f in distinctive_firsts
-        ):
+        if company_rx is not None and company_rx.search(head):
             return True
         return any(all(t in head for t in group) for group in generic_groups)
 
@@ -109,12 +113,65 @@ class Applied:
 
 
 @dataclass
+class Unmatched:
+    """An employer reply that matched no tracked application (maybe applied outside Tailrd)."""
+
+    folder: Folder
+    kind: MailKind
+    evidence: str
+    sender: str
+    subject: str
+    received: datetime | None
+
+    @property
+    def folder_label(self) -> str:
+        return FOLDER_LABELS[self.folder]
+
+    @property
+    def kind_label(self) -> str:
+        return KIND_LABELS[self.kind]
+
+    @property
+    def note(self) -> str:
+        return (
+            f"[{self.folder_label}] {self.kind_label} ({self.evidence!r}) matched no tracked "
+            f"application: from={self.sender!r} subject={self.subject!r}"
+        )
+
+
+@dataclass
+class Unclassified:
+    """An email about an open application whose meaning the rules could not pin down."""
+
+    folder: Folder
+    company: str
+    status: Status
+    sender: str
+    subject: str
+    body_chars: int
+
+    @property
+    def note(self) -> str:
+        return (
+            f"[{FOLDER_LABELS[self.folder]}] matched {self.company} ({self.status}) but did not "
+            f"classify: from={self.sender!r} subject={self.subject!r} (body={self.body_chars} chars)"
+        )
+
+
+@dataclass
 class ScanResult:
     read: int = 0  # emails looked at
     replies: int = 0  # emails that are a reply about an application
     proposals: list[Proposal] = field(default_factory=list)  # waiting for user review
     applied: list[Applied] = field(default_factory=list)  # updated directly when auto_apply=True
     folders: list[Folder] = field(default_factory=list)
+    unmatched: list[Unmatched] = field(default_factory=list)  # replies with no tracked application
+    unclassified: list[Unclassified] = field(default_factory=list)  # tracked company, unclear kind
+
+    @property
+    def skipped_notes(self) -> list[str]:
+        """One line per email that was set aside, for `tracker scan-mail --explain`."""
+        return [u.note for u in self.unclassified] + [u.note for u in self.unmatched]
 
 
 def _utc_key(dt: datetime | None) -> datetime:
@@ -134,36 +191,80 @@ def scan(
 ) -> ScanResult:
     """Read the chosen folders and return (or auto-apply) proposals without storing emails on disk."""
     repo = TrackerRepo(settings.data_dir / "tailrd.db")
-    apps = [a for a in repo.list_all() if a.status not in _CLOSED]
+    all_apps = repo.list_all()
+    open_apps = [a for a in all_apps if a.status not in _CLOSED]
     chosen = folders_from(settings, folders)
     result = ScanResult(folders=chosen)
-    if not apps:
+    if not open_apps:
         return result
     since = (today or date.today()) - timedelta(days=days or settings.mail_scan_days)
-    messages = (source or source_for(settings)).fetch(chosen, since, header_filter(apps))
+    messages = (source or source_for(settings)).fetch(chosen, since, header_filter(open_apps))
     seen: set[str] = set()
     found: list[Proposal] = []
+    # Status each application would have after the emails read so far (oldest first), so a
+    # second receipt or a receipt after an interview invitation proposes nothing new.
+    status_now: dict[int, Status] = {a.id: a.status for a in all_apps if a.id is not None}
+    apps_by_id = {a.id: a for a in all_apps if a.id is not None}
     for message in sorted(messages, key=lambda m: _utc_key(m.received)):
         if message.key in seen:
             continue
         seen.add(message.key)
         result.read += 1
         verdict = classify(message)
+        # Match against all tracked applications (including closed ones) so an email from an
+        # already-rejected company is never reassigned to an unrelated open application.
+        match, also = best_match(all_apps, message)
+        sender = (message.sender_name or message.sender_address)[:200]
         if verdict is None:
+            if match is not None and match.app.status not in _CLOSED:
+                result.unclassified.append(
+                    Unclassified(
+                        folder=message.folder,
+                        company=match.app.company,
+                        status=match.app.status,
+                        sender=message.sender_address or sender,
+                        subject=message.subject[:300],
+                        body_chars=len(message.body),
+                    )
+                )
             continue
-        match, also = best_match(apps, message)
         if match is None or match.app.id is None:
+            result.unmatched.append(
+                Unmatched(
+                    folder=message.folder,
+                    kind=verdict.kind,
+                    evidence=verdict.evidence,
+                    sender=sender,
+                    subject=message.subject[:300],
+                    received=message.received,
+                )
+            )
             continue
         result.replies += 1
-        target = next_status(match.app.status, verdict.kind)
-        if target is None:
+        current = status_now.get(match.app.id, match.app.status)
+        target = next_status(current, verdict.kind)
+        if target is None and also:
+            # Equal candidates at one company: the reply belongs to one it can still move (a
+            # receipt to the draft, not to the application already marked applied). Still
+            # ambiguous, so it waits for review instead of being applied automatically.
+            for other_id in also:
+                other = apps_by_id[other_id]
+                other_status = status_now.get(other_id, other.status)
+                moved = next_status(other_status, verdict.kind)
+                if moved is not None:
+                    also = [match.app.id, *(i for i in also if i != other_id)]
+                    match = Match(other, match.score, match.reasons)
+                    current, target = other_status, moved
+                    break
+        if target is None or match.app.id is None:
             continue
+        status_now[match.app.id] = target
         found.append(
             Proposal(
                 key=message.key,
                 folder=message.folder,
                 received=message.received,
-                sender=(message.sender_name or message.sender_address)[:200],
+                sender=sender,
                 subject=message.subject[:300],
                 kind=verdict.kind,
                 evidence=verdict.evidence,
@@ -171,7 +272,7 @@ def scan(
                 company=match.app.company,
                 role=match.app.role,
                 also_ids=also,
-                current_status=match.app.status,
+                current_status=current,
                 proposed_status=target,
             )
         )
@@ -186,21 +287,25 @@ def scan(
     result.proposals = with_apps(
         sorted(pending_items, key=lambda p: _utc_key(p.received), reverse=True), repo
     )
+    result.unmatched.sort(key=lambda u: _utc_key(u.received), reverse=True)
     log.info(
-        "mail check: %d emails, %d replies, %d pending, %d auto-applied",
+        "mail check: %d emails, %d replies, %d pending, %d auto-applied, %d unmatched",
         result.read,
         result.replies,
         len(result.proposals),
         sum(1 for a in result.applied if a.done),
+        len(result.unmatched),
     )
     return result
 
 
 def with_apps(proposals: Sequence[Proposal], repo: TrackerRepo) -> list[Proposal]:
-    """Fill in company, role and today's status of the application each proposal is about."""
+    """Fill in company, role and today's status of the application each proposal is about;
+    proposals whose application was deleted are dropped. One query, however many proposals."""
+    apps = {a.id: a for a in repo.list_all()} if proposals else {}
     out: list[Proposal] = []
     for p in proposals:
-        app = repo.get(p.app_id)
+        app = apps.get(p.app_id)
         if app is None:
             continue
         out.append(
@@ -243,7 +348,13 @@ def apply_proposals(
             results.append(Applied(p, False, f"already {app.status}"))
             continue
         day = p.received.date() if p.received else (today or date.today())
-        repo.set_status(app.id or p.app_id, target, day, _append_note(app.notes, _note_line(p)))
+        repo.set_status(
+            app.id or p.app_id,
+            target,
+            day,
+            _append_note(app.notes, _note_line(p)),
+            applied_at=p.received,
+        )
         updated_prop = p.model_copy(
             update={"company": app.company, "role": app.role, "proposed_status": target}
         )

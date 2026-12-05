@@ -34,6 +34,19 @@ def connect(path: Path) -> Iterator[sqlite3.Connection]:
         columns = {row["name"] for row in conn.execute("PRAGMA table_info(applications)")}
         if "follow_up_on" not in columns:
             conn.execute("ALTER TABLE applications ADD COLUMN follow_up_on TEXT")
+        if "updated_at" not in columns:
+            # Existing rows were last changed no earlier than they were created.
+            conn.execute("ALTER TABLE applications ADD COLUMN updated_at TEXT")
+            conn.execute("UPDATE applications SET updated_at = created_at WHERE updated_at IS NULL")
+        if "applied_at" not in columns:
+            conn.execute("ALTER TABLE applications ADD COLUMN applied_at TEXT")
+        conn.execute(
+            "UPDATE applications SET applied_at = CASE"
+            " WHEN substr(created_at, 1, 10) = applied_on THEN created_at"
+            " WHEN substr(updated_at, 1, 10) = applied_on THEN updated_at"
+            " ELSE applied_on || 'T00:00:00' END"
+            " WHERE applied_on IS NOT NULL AND applied_at IS NULL"
+        )
         yield conn
         conn.commit()
     finally:

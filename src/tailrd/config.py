@@ -121,16 +121,16 @@ class Settings(BaseSettings):
         SecretStr(""), validation_alias="TAILRD_GMAIL_APP_PASSWORD"
     )
     mail_scan_days: int = Field(30, ge=1, le=365, validation_alias="TAILRD_MAIL_SCAN_DAYS")
-    mail_folders: str = Field("primary,spam,trash", validation_alias="TAILRD_MAIL_FOLDERS")
+    mail_folders: str = Field("primary,updates,spam,trash", validation_alias="TAILRD_MAIL_FOLDERS")
 
     @field_validator("mail_folders")
     @classmethod
     def _check_mail_folders(cls, value: str) -> str:
         chosen = [f.strip().lower() for f in value.split(",") if f.strip()]
-        bad = [f for f in chosen if f not in ("primary", "spam", "trash")]
+        bad = [f for f in chosen if f not in ("primary", "updates", "all_mail", "spam", "trash")]
         if bad or not chosen:
             raise ValueError(
-                "TAILRD_MAIL_FOLDERS takes primary, spam and/or trash, comma-separated"
+                "TAILRD_MAIL_FOLDERS takes primary, updates, all_mail, spam and/or trash, comma-separated"
             )
         return ",".join(dict.fromkeys(chosen))
 

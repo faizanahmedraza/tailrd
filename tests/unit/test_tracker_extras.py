@@ -2,7 +2,7 @@ import csv
 import io
 import sqlite3
 from collections.abc import Iterator
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
@@ -65,6 +65,67 @@ def test_old_database_without_follow_up_column_is_upgraded(tmp_path: Path) -> No
     conn.close()
     rows = TrackerRepo(path).list_all()
     assert [r.company for r in rows] == ["Old"] and rows[0].follow_up_on is None
+    # updated_at is added and starts at the creation time.
+    assert rows[0].updated_at == datetime(2026, 1, 1)
+
+
+def test_every_change_moves_updated_at(tmp_path: Path) -> None:
+    repo = TrackerRepo(tmp_path / "t.db")
+    made = datetime(2026, 1, 1, tzinfo=UTC)
+    app = repo.add(
+        Application(company="Acme", role="Dev", job_id="A1", jd_hash="h", created_at=made)
+    )
+    assert app.id is not None
+    stored = repo.get(app.id)
+    assert stored is not None and stored.updated_at == made  # new: changed when created
+    for change in (
+        lambda: repo.set_status(app.id, "applied", TODAY),  # type: ignore[arg-type]
+        lambda: repo.update(app.id, notes="called back"),  # type: ignore[arg-type]
+        lambda: repo.update(app.id, follow_up_on=TODAY),  # type: ignore[arg-type]
+        lambda: repo.update(app.id, run_dir="out/acme"),  # type: ignore[arg-type]
+    ):
+        before = repo.get(app.id).last_changed  # type: ignore[union-attr]
+        change()
+        after = repo.get(app.id)
+        assert after is not None and after.last_changed > before
+        assert after.created_at == made
+    # Nothing to change: no write, no new time.
+    before = repo.get(app.id).last_changed  # type: ignore[union-attr]
+    repo.update(app.id)
+    assert repo.get(app.id).last_changed == before  # type: ignore[union-attr]
+
+
+def test_tracker_records_applied_at_and_renders_local_times(tmp_path: Path) -> None:
+    from fastapi.testclient import TestClient
+
+    from tailrd.api.main import create_app
+    from tailrd.config import Settings
+
+    settings = Settings(_env_file=None, TAILRD_DATA_DIR=str(tmp_path / "data"))  # type: ignore[call-arg]
+    repo = TrackerRepo(settings.data_dir / "tailrd.db")
+    with_time = repo.add(Application(company="Acme", role="Dev", job_id="A1", jd_hash="h1"))
+    legacy = repo.add(
+        Application(
+            company="Beta",
+            role="Ops",
+            job_id="B1",
+            jd_hash="h2",
+            status="applied",
+            applied_on=date(2026, 12, 1),
+        )
+    )
+    assert with_time.id is not None and legacy.id is not None
+    applied_moment = datetime(2026, 12, 5, 14, 30, tzinfo=UTC)
+    updated = repo.set_status(with_time.id, "applied", date(2026, 12, 5), applied_at=applied_moment)
+    assert updated is not None and updated.applied_at == applied_moment
+
+    with TestClient(create_app(settings)) as client:
+        page = client.get("/tracker").text
+    assert 'data-label="Applied"><time datetime="' in page
+    assert 'data-label="Updated"><time datetime="' in page
+    assert page.count('data-local-time="datetime"') >= 4
+    assert '<span class="dt-date">1 Dec 2026</span>' in page
+    assert '<span class="dt-date">5 Dec 2026</span>' in page
 
 
 def test_csv_round_trips_and_blocks_formulas() -> None:
@@ -90,6 +151,7 @@ def test_csv_round_trips_and_blocks_formulas() -> None:
         "follow_up_on",
         "notes",
         "created_at",
+        "updated_at",
     ]
 
 

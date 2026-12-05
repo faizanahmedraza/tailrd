@@ -1,4 +1,4 @@
-"""Gmail review page: scan Primary, Spam and Trash for employer replies and update tracker."""
+"""Gmail review page: scan the chosen Gmail folders for employer replies and update the tracker."""
 
 from __future__ import annotations
 
@@ -37,6 +37,7 @@ async def tracker_mail_page(request: Request) -> Response:
         "gmail_address": s.gmail_address,
         "pending": pending,
         "misfiled_count": sum(1 for p in pending if p.misfiled),
+        "unmatched": request.app.state.mail_unmatched,
         "folders": FOLDERS,
         "folder_labels": FOLDER_LABELS,
         "selected_folders": [f.strip() for f in s.mail_folders.split(",") if f.strip()],
@@ -72,6 +73,7 @@ def tracker_mail_scan(
         return error_page(request, exc, "/tracker/mail")
 
     request.app.state.mail_pending = result.proposals
+    request.app.state.mail_unmatched = result.unmatched
     folder_names = ", ".join(FOLDER_LABELS[f] for f in result.folders)
     updated_items = [a for a in result.applied if a.done]
     misfiled = sum(1 for p in result.proposals if p.misfiled) + sum(
@@ -96,6 +98,11 @@ def tracker_mail_scan(
         )
     elif not updated_items:
         parts.append("0 new updates found.")
+    if result.unmatched:
+        n = len(result.unmatched)
+        parts.append(
+            f"{n} employer repl{'y' if n == 1 else 'ies'} matched no tracked application (listed below)."
+        )
     if misfiled:
         parts.append(
             f"Warning: {misfiled} interview or offer email{'s' if misfiled != 1 else ''} "

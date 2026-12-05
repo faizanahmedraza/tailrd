@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import re
 import secrets
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import get_args
 from urllib.parse import urlencode
@@ -58,26 +59,106 @@ SORT_COLUMNS: dict[str, str] = {
     "status": "Status",
     "applied": "Applied",
     "follow_up": "Follow-up",
+    "updated": "Updated",
 }
+
+
+def _utc(moment: datetime) -> datetime:
+    """Comparable time: generated applications store local time without a zone, edits UTC."""
+    return moment.astimezone(UTC)
 
 
 def _sort_rows(rows: list[Application], sort: str, direction: str) -> list[Application]:
     reverse = direction == "desc"
     if sort == "added":
         return sorted(rows, key=lambda a: a.id or 0, reverse=reverse)
-    if sort in ("applied", "follow_up"):
-        field = "applied_on" if sort == "applied" else "follow_up_on"
-        dated = [a for a in rows if getattr(a, field) is not None]
-        undated = [a for a in rows if getattr(a, field) is None]
-        return sorted(dated, key=lambda a: getattr(a, field), reverse=reverse) + undated
+    if sort == "updated":
+        return sorted(rows, key=lambda a: _utc(a.last_changed), reverse=reverse)
+    if sort == "applied":
+        dated = [a for a in rows if a.applied_on is not None or a.applied_at is not None]
+        undated = [a for a in rows if a.applied_on is None and a.applied_at is None]
+        return (
+            sorted(
+                dated,
+                key=lambda a: (
+                    a.applied_on or (a.applied_at.date() if a.applied_at else date.min),
+                    _utc(a.applied_at) if a.applied_at else datetime.min.replace(tzinfo=UTC),
+                ),
+                reverse=reverse,
+            )
+            + undated
+        )
+    if sort == "follow_up":
+        dated = [a for a in rows if a.follow_up_on is not None]
+        undated = [a for a in rows if a.follow_up_on is None]
+        return sorted(dated, key=lambda a: a.follow_up_on or date.min, reverse=reverse) + undated
     return sorted(rows, key=lambda a: str(getattr(a, sort)).casefold(), reverse=reverse)
 
 
-def _matches(app: Application, needle: str) -> bool:
-    hay = " ".join(
-        (app.company, app.role, app.job_id, app.notes, app.status, str(app.id))
-    ).casefold()
-    return all(word in hay for word in needle.casefold().split())
+QUERY_LIMIT = 300
+# "company:siemens" narrows a word to one field; the other spellings are what people type.
+_FIELD_ALIASES: dict[str, str] = {
+    "company": "company", "firma": "company", "role": "role", "title": "role", "job": "role",
+    "ref": "ref", "reference": "ref", "id": "ref", "note": "note", "notes": "note",
+    "status": "status",
+}  # fmt: skip
+_ENTRY_SPLIT = re.compile(r"[,;|\n]+")
+
+
+def parse_query(text: str) -> list[list[tuple[str, str]]]:
+    """Search entries, split at commas (or ; and |): an application matches when it fits any
+    entry, and fits an entry when it holds every (field, word) of it ("" field = anywhere).
+    "Siemens, Bosch backend" -> [[("", "siemens")], [("", "bosch"), ("", "backend")]]."""
+    entries: list[list[tuple[str, str]]] = []
+    for chunk in _ENTRY_SPLIT.split(text.casefold()):
+        terms: list[tuple[str, str]] = []
+        field = ""
+        for word in chunk.split():
+            name, colon, rest = word.partition(":")
+            if colon and name in _FIELD_ALIASES:
+                field = _FIELD_ALIASES[name]
+                word = rest
+                if not word:  # "company: siemens" -> the field applies to the next word
+                    continue
+            terms.append((field, word))
+            field = ""
+        if terms and terms not in entries:
+            entries.append(terms)
+    return entries
+
+
+def _haystacks(app: Application) -> dict[str, str]:
+    fields = {
+        "company": app.company.casefold(),
+        "role": app.role.casefold(),
+        "ref": app.job_id.casefold(),
+        "note": app.notes.casefold(),
+        "status": app.status,
+    }
+    # A plain word looks at what names the application first ("main"); notes only as a fallback.
+    fields["main"] = " ".join(
+        (fields["company"], fields["role"], fields["ref"], app.status, str(app.id))
+    )
+    fields["all"] = f"{fields['main']} {fields['note']}"
+    return fields
+
+
+def _fits(hay: dict[str, str], terms: list[tuple[str, str]], anywhere: str) -> bool:
+    return all(word in hay[field or anywhere] for field, word in terms)
+
+
+def search(apps: list[Application], entries: list[list[tuple[str, str]]]) -> list[Application]:
+    """Applications that fit any entry, in their original order. A plain word matches company,
+    role, reference or status; only an entry that finds nothing there also searches the notes,
+    so "iceye, bmw" lists those companies, not every application whose note mentions BMW."""
+    hays = [(a, _haystacks(a)) for a in apps]
+    keep: set[int] = set()
+    for terms in entries:
+        hits = {i for i, (_, h) in enumerate(hays) if _fits(h, terms, "main")}
+        if not hits:
+            hits = {i for i, (_, h) in enumerate(hays) if _fits(h, terms, "all")}
+        keep |= hits
+    return [a for i, (a, _) in enumerate(hays) if i in keep]
 
 
 @router.get("/tracker", response_class=HTMLResponse)
@@ -93,16 +174,16 @@ async def tracker_page(
     chosen: Status | None = status if status in STATUSES else None  # type: ignore[assignment]
     per_page = per_page if per_page in PER_PAGE_CHOICES else PER_PAGE_CHOICES[0]
     sort = sort if sort in SORT_COLUMNS else "added"
-    direction = order if order in ("asc", "desc") else ("desc" if sort == "added" else "asc")
+    newest_first = sort in ("added", "updated")
+    direction = order if order in ("asc", "desc") else ("desc" if newest_first else "asc")
     flash, request.app.state.flash = request.app.state.flash, None
     repo = _repo(request)
     all_rows = repo.list_all()
-    needle = q.strip()[:100]
-    matching = [
-        a
-        for a in all_rows
-        if (chosen is None or a.status == chosen) and (not needle or _matches(a, needle))
-    ]
+    needle = q.strip()[:QUERY_LIMIT]
+    entries = parse_query(needle)
+    matching = [a for a in all_rows if chosen is None or a.status == chosen]
+    if entries:
+        matching = search(matching, entries)
     matching = _sort_rows(matching, sort, direction)
     pages = max(1, -(-len(matching) // per_page))
     page = min(max(page, 1), pages)
@@ -132,7 +213,6 @@ async def tracker_page(
         "sort": sort,
         "direction": direction,
         "headers": headers,
-        "first_number": (page - 1) * per_page + 1,
         "flash": flash,
         "files_by_id": files_by_id,
         "counts": counts,

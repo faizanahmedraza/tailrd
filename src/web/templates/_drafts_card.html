@@ -17,7 +17,8 @@
         <tr class="app-row">
           <td class="cell-text" data-label="Job"><strong>{{ jd.role_title or "Untitled job" }}</strong>{% if jd.company %} <span class="muted">at {{ jd.company }}</span>{% endif %}</td>
           <td data-label="Stopped at">{% if not d.jd %}Company or title missing{% elif d.step == "options" %}Choosing options{% else %}Review and questions{% endif %}</td>
-          <td class="col-date" data-label="Saved">{{ d.updated_at.astimezone().strftime("%Y-%m-%d %H:%M") }}</td>
+          {% set saved_dt = d.updated_at.astimezone() %}
+          <td class="col-date" data-label="Saved"><time datetime="{{ saved_dt.isoformat() }}" data-local-time="datetime" title="{{ saved_dt.strftime('%d %b %Y, %H:%M').lstrip('0') }}"><span class="dt-date">{{ saved_dt.strftime('%d %b %Y').lstrip('0') }}</span><span class="dt-time">{{ saved_dt.strftime('%H:%M') }}</span></time></td>
           <td class="col-action" data-label="Actions">
             <form method="post" action="/jobs/{{ d.id }}/discard" data-confirm="Discard this draft?" class="row-actions">
               <a class="button sm primary" href="/jobs/{{ d.id }}{% if d.jd and d.step == 'options' %}/options{% endif %}">Resume</a>

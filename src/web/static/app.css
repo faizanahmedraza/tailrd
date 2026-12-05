@@ -607,7 +607,19 @@ tbody tr:first-child > td { border-top: 0; }
 .tracker-table { min-width: 760px; }
 .tracker-table thead th { position: sticky; top: 0; z-index: 1; background: var(--bg); white-space: nowrap; }
 .tracker-table td, .tracker-table th { overflow-wrap: normal; word-break: normal; vertical-align: middle; }
-.tracker-table .col-num, .tracker-table .col-date, .tracker-table .col-status, .tracker-table .col-toggle { width: 1%; white-space: nowrap; }
+.tracker-table .col-num, .tracker-table .col-status, .tracker-table .col-toggle { width: 1%; white-space: nowrap; }
+.tracker-table .col-date {
+  width: 7.5rem;
+  min-width: 7rem;
+  max-width: 8rem;
+  white-space: normal;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+}
+.tracker-table .col-date time { display: inline-flex; flex-direction: column; gap: 1px; }
+.tracker-table .col-date .dt-date { white-space: nowrap; }
+.tracker-table .col-date .dt-time { font-size: var(--fs-xs); color: var(--text-muted); white-space: nowrap; min-height: 1.2em; }
+.tracker-table .col-date .dt-time.is-due { color: var(--warning); font-weight: 500; }
 .tracker-table .col-num { color: var(--text-muted); }
 .tracker-table .cell-text { min-width: 11rem; max-width: 24rem; overflow-wrap: break-word; }
 .tracker-table .app-row { transition: background-color var(--dur) var(--ease); }
@@ -1284,6 +1296,8 @@ summary.profile-section-head h2 { margin: 0; }
   .tracker-table .cell-text { max-width: none; min-width: 0; }
   .tracker-table td[data-label] { position: relative; padding-left: 7.5rem; }
   .tracker-table td[data-label], .tracker-table td.col-action { width: 100%; }
+  .tracker-table .col-date { width: 100%; min-width: 0; max-width: none; }
+  .tracker-table .col-date time { flex-direction: row; flex-wrap: wrap; gap: 0 6px; align-items: baseline; }
   .tracker-table .col-toggle ~ td[data-label="Company"] { padding-right: 52px; }
   .tracker-table td[data-label]::before {
     content: attr(data-label);

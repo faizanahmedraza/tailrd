@@ -127,7 +127,8 @@
           <td class="cell-text" data-label="Company"><strong>{{ a.company }}</strong></td>
           <td class="cell-text" data-label="Role">{{ a.role }}{% if a.job_id %} <span class="muted">({{ a.job_id }})</span>{% endif %}</td>
           <td class="col-status" data-label="Status"><span class="badge {% if a.status in ('offer', 'interview') %}badge-success{% elif a.status == 'applied' %}badge-primary{% elif a.status == 'rejected' %}badge-danger{% else %}badge-muted{% endif %}">{{ a.status | capitalize }}</span></td>
-          <td class="col-date" data-label="Applied">{{ a.applied_on.isoformat() if a.applied_on else "-" }}</td>
+          {% set applied_dt = a.applied_moment.astimezone() if a.applied_moment else none %}
+          <td class="col-date" data-label="Applied">{% if applied_dt %}<time datetime="{{ applied_dt.isoformat() }}" data-local-time="datetime" title="{{ applied_dt.strftime('%d %b %Y, %H:%M').lstrip('0') }}"><span class="dt-date">{{ applied_dt.strftime('%d %b %Y').lstrip('0') }}</span><span class="dt-time">{{ applied_dt.strftime('%H:%M') }}</span></time>{% else %}-{% endif %}</td>
         </tr>
       {% endfor %}
       </tbody>

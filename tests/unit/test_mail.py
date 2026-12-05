@@ -123,6 +123,67 @@ def _add(
             "receipt",
         ),
         (
+            "Thank you for applying to Cohere!",
+            "Thank you for applying to the AI Engineer - Cybersecurity role at Cohere! "
+            "A member of our Talent team will review your application and be in touch if your qualifications "
+            "match the requirements of the role. Unfortunately, due to the high volume of interest we've been "
+            "receiving, we aren't able to personally respond to every candidate.",
+            "receipt",
+        ),
+        (
+            "Application received",
+            "Thank you for applying. Our team will review your application and reach out if your profile matches. "
+            "Unfortunately, due to high volume we cannot reply to every applicant. We wish you all the best in your job search.",
+            "receipt",
+        ),
+        (
+            "Indeed Application: Full-Stack Software Developer",
+            "Application submitted. Your items were sent to Prehensio. Recommended jobs for you — manage your job alerts.",
+            "receipt",
+        ),
+        (
+            "Application sent: DevOps Engineer",
+            "You've applied for DevOps Engineer at arculus. Subscribe to our newsletter or view recommended jobs.",
+            "receipt",
+        ),
+        (
+            "Your application at Cloover - Senior Software Engineer - Energy",
+            "Your application for Senior Software Engineer - Energy is in. We'll review your profile and be in touch with next steps shortly. Thanks for your interest in Cloover.",
+            "receipt",
+        ),
+        (
+            'Your Application for the Position "MLOps Engineer" (Job ID: 32265)',
+            "Hello, We are excited about your application for the open position of MLOps Engineer "
+            "at CARIAD SE. We are now reviewing your documents. We will then get in touch with you.",
+            "receipt",
+        ),
+        (
+            "Danke für deine Bewerbung bei Isar Aerospace SE - Senior DevOps Engineer",
+            "Hallo Faizan, vielen Dank für die Einreichung deiner Bewerbung als Senior DevOps "
+            "Engineer. Wir werden Deine Bewerbung ausführlich prüfen und Dir zeitnah eine "
+            "Rückmeldung geben.",
+            "receipt",
+        ),
+        (
+            "Eingang Ihrer Bewerbung für die Position bei Smart Systems Hub GmbH",
+            "Sehr geehrte(r) Raza, Sie haben erfolgreich Ihre Bewerbung für folgende Position "
+            "eingereicht: Python Software Engineer (m/w/d). In Kürze wird jemand Ihre "
+            "Qualifikationen überprüfen.",
+            "receipt",
+        ),
+        (
+            "Your application as DevOps Engineer – Linux & Robotics Platforms at arculus GmbH",
+            "Dear Faizan, Thank you for your application. We are carefully reviewing applications. "
+            "We will contact you as soon as possible.",
+            "receipt",
+        ),
+        (
+            "Your application as Senior Full-Stack Engineer - Core Engine",
+            "Dear Faizan, Thank you so much for applying and for your interest in joining us at "
+            "Taktile! Our team is carefully reviewing each submission.",
+            "receipt",
+        ),
+        (
             "Ihre Bewerbung als Software Engineer",
             "Vielen Dank für Ihre Bewerbung. Leider müssen wir Ihnen mitteilen, dass wir Ihre Bewerbung nicht weiter berücksichtigen können.",
             "rejection",
@@ -248,6 +309,268 @@ def test_match_uses_domain_job_id_and_role_tiebreak(tmp_path: Path) -> None:
     assert m4 is not None and m4.app.id == a3.id
 
 
+def test_generic_company_name_does_not_false_match_other_company(
+    tmp_path: Path, no_network: list[str]
+) -> None:
+    settings = Settings(_env_file=None, TAILRD_DATA_DIR=str(tmp_path / "data"))  # type: ignore[call-arg]
+    repo = TrackerRepo(settings.data_dir / "tailrd.db")
+    dev1 = _add(repo, "develop", "Founding Engineer", status="applied")
+    dev2 = _add(repo, "develop", "Platform Engineer", status="applied")
+    _add(
+        repo,
+        "HENSOLDT",
+        "Software Engineer / Full Stack Developer",
+        job_id="3679",
+        status="rejected",
+    )
+    assert dev1.id is not None and dev2.id is not None
+
+    # Email from HENSOLDT mentioning "Developer" and "Engineer" must NOT match "develop".
+    hensoldt_mail = _msg(
+        key="hensoldt-1",
+        folder="trash",
+        sender_name="HENSOLDT Career",
+        sender_address="career@hensoldt.net",
+        subject="Your application at HENSOLDT - 3679 Software Engineer / Full Stack Developer (w/m/d)",
+        body="Unfortunately, we have to inform you that we won't be able to invite you.",
+    )
+    res = scan(settings, source=_FakeSource([hensoldt_mail]), today=date(2026, 12, 5))
+    assert res.proposals == []
+    # Even if HENSOLDT wasn't in the tracker at all, "develop" still must not match "Developer".
+    m_only_dev, _ = best_match([dev1, dev2], hensoldt_mail)
+    assert m_only_dev is None
+
+    # An actual email sent by develop (sender domain or sender name) DOES still match.
+    real_dev_mail = _msg(
+        key="dev-1",
+        folder="primary",
+        sender_name="develop Recruiting",
+        sender_address="jobs@develop.com",
+        subject="Interview invitation - Founding Engineer",
+        body="We invite you to an interview next week.",
+    )
+    m_real, _ = best_match([dev1, dev2], real_dev_mail)
+    assert m_real is not None and m_real.app.id == dev1.id
+    assert no_network == []
+
+
+def test_draft_updates_from_ats_receipt_in_updates_tab(
+    tmp_path: Path, no_network: list[str]
+) -> None:
+    settings = Settings(_env_file=None, TAILRD_DATA_DIR=str(tmp_path / "data"))  # type: ignore[call-arg]
+    repo = TrackerRepo(settings.data_dir / "tailrd.db")
+    mistral = _add(repo, "Mistral", "Senior Applied AI Engineer", status="draft")
+    brose = _add(repo, "Brose-Gruppe", "Backend Entwickler", status="draft")
+    assert mistral.id is not None and brose.id is not None
+
+    src = _FakeSource(
+        [
+            _msg(
+                key="ats-1",
+                folder="updates",
+                sender_name="No Reply",
+                sender_address="no-reply@ashbyhq.com",
+                subject="Thank you!",
+                body="Thank you for your interest in joining Mistral. Your application for the AI role was submitted.",
+                day=date(2026, 12, 4),
+            ),
+            _msg(
+                key="ats-de",
+                folder="updates",
+                sender_name="Karriereportal",
+                sender_address="noreply@personio.de",
+                subject="Bestätigung",
+                body="Ihre Bewerbung als Backend Entwickler bei Brose ist bei uns eingegangen. Wir prüfen Ihre Bewerbung.",
+                day=date(2026, 12, 5),
+            ),
+        ]
+    )
+    res = scan(settings, source=src, today=date(2026, 12, 5), auto_apply=True)
+    assert "updates" in src.seen_folders
+    assert len(res.applied) == 2 and all(a.done for a in res.applied)
+    assert all(not a.proposal.misfiled for a in res.applied)
+    assert repo.get(mistral.id).status == "applied"  # type: ignore[union-attr]
+    assert repo.get(brose.id).status == "applied"  # type: ignore[union-attr]
+    assert no_network == []
+
+
+def test_draft_matches_portal_receipt_with_distinctive_body_company(
+    tmp_path: Path, no_network: list[str]
+) -> None:
+    settings = Settings(_env_file=None, TAILRD_DATA_DIR=str(tmp_path / "data"))  # type: ignore[call-arg]
+    repo = TrackerRepo(settings.data_dir / "tailrd.db")
+    arculus = _add(
+        repo,
+        "arculus",
+        "DevOps Engineer - Linux & Robotics Platforms (d/f/m)",
+        job_id="2892713",
+        status="draft",
+    )
+    cloover = _add(
+        repo,
+        "Cloover",
+        "Senior Software Engineer - Energy",
+        job_id="2902647",
+        status="draft",
+    )
+    assert arculus.id is not None and cloover.id is not None
+
+    src = _FakeSource(
+        [
+            _msg(
+                key="portal-1",
+                folder="all_mail",
+                sender_name="JOIN",
+                sender_address="noreply@join.com",
+                subject="Application received",
+                body="arculus GmbH has received your documents and will get back to you.",
+                day=date(2026, 12, 4),
+            ),
+            _msg(
+                key="portal-2",
+                folder="updates",
+                sender_name="Recruiting Portal",
+                sender_address="noreply@jobs.example.com",
+                subject="Bewerbungsbestätigung",
+                body="Cloover hat Ihre Unterlagen erhalten. Ihre Bewerbung wurde weitergeleitet.",
+                day=date(2026, 12, 5),
+            ),
+        ]
+    )
+    res = scan(
+        settings,
+        source=src,
+        folders=("primary", "updates", "all_mail", "spam", "trash"),
+        today=date(2026, 12, 5),
+        auto_apply=True,
+    )
+    assert len(res.applied) == 2 and all(a.done for a in res.applied)
+    assert repo.get(arculus.id).status == "applied"  # type: ignore[union-attr]
+    assert repo.get(cloover.id).status == "applied"  # type: ignore[union-attr]
+    assert no_network == []
+
+
+def test_ats_sender_local_part_names_the_company(tmp_path: Path) -> None:
+    repo = TrackerRepo(tmp_path / "tailrd.db")
+    siemens = _add(repo, "Siemens AG", "Software Engineer")
+    other = _add(repo, "Bosch", "Software Engineer")
+    mail = _msg(
+        sender_name="Workday",
+        sender_address="siemens@myworkday.com",
+        subject="Update on your application",
+        body="Unfortunately we will not be moving forward with your application.",
+    )
+    m, also = best_match([siemens, other], mail)
+    assert m is not None and m.app.id == siemens.id and also == []
+    assert "company in sender address" in m.reasons
+    # A generic ATS local part ("noreply") names nobody.
+    generic = mail.model_copy(update={"sender_address": "noreply@myworkday.com"})
+    assert best_match([siemens, other], generic)[0] is None
+
+
+def test_receipt_goes_to_the_role_it_names_at_a_company_with_two_applications(
+    tmp_path: Path, no_network: list[str]
+) -> None:
+    settings = Settings(_env_file=None, TAILRD_DATA_DIR=str(tmp_path / "data"))  # type: ignore[call-arg]
+    repo = TrackerRepo(settings.data_dir / "tailrd.db")
+    devops = _add(
+        repo,
+        "arculus",
+        "DevOps Engineer – Linux & Robotics Platforms (d/f/m)",
+        job_id="2892713",
+        status="draft",
+    )
+    _add(repo, "arculus", "Software Engineer Robotics (d/f/m)", job_id="2892585", status="applied")
+    receipt = _msg(
+        key="arculus-receipt", folder="trash", sender_name="arculus",
+        sender_address="arculus-jobs@m.personio.de",
+        subject="Your application as DevOps Engineer – Linux & Robotics Platforms (d/f/m) "
+        "at arculus GmbH",
+        body="Dear Faizan, Thank you for your application. We are carefully reviewing "
+        "applications. We will contact you as soon as possible.",
+        day=date(2026, 12, 5),
+    )  # fmt: skip
+    res = scan(settings, source=_FakeSource([receipt]), today=date(2026, 12, 5), auto_apply=True)
+    assert [(a.proposal.app_id, a.done) for a in res.applied] == [(devops.id, True)]
+    assert repo.get(devops.id).status == "applied"  # type: ignore[arg-type,union-attr]
+    assert no_network == []
+
+
+def test_tied_reply_goes_to_the_application_it_can_move(
+    tmp_path: Path, no_network: list[str]
+) -> None:
+    settings = Settings(_env_file=None, TAILRD_DATA_DIR=str(tmp_path / "data"))  # type: ignore[call-arg]
+    repo = TrackerRepo(settings.data_dir / "tailrd.db")
+    draft = _add(repo, "Gamma", "Frontend Engineer", status="draft")
+    _add(repo, "Gamma", "Mobile Engineer", status="applied")
+    mail = _msg(key="g", sender_address="hr@gamma.com", subject="Application received",
+                body="Thank you for applying.")  # fmt: skip
+    res = scan(settings, source=_FakeSource([mail]), today=date(2026, 12, 5), auto_apply=True)
+    # Still ambiguous, so it waits for review, but proposed for the draft it can move.
+    assert res.applied == []
+    assert [(p.app_id, p.proposed_status) for p in res.proposals] == [(draft.id, "applied")]
+    assert len(res.proposals[0].also_ids) == 1
+    assert no_network == []
+
+
+def test_job_board_receipt_without_company_matches_a_specific_role(tmp_path: Path) -> None:
+    repo = TrackerRepo(tmp_path / "tailrd.db")
+    handos = _add(
+        repo,
+        "Prehensio",
+        "Full-Stack Software Developer, HandOS Offline Platform (m/f/d)",
+        status="draft",
+    )
+    _add(repo, "Other", "Full-Stack Software Developer (m/f/d)", status="draft")
+    indeed = _msg(
+        sender_name="Indeed Apply", sender_address="indeedapply@indeed.com",
+        subject="Indeed Application: Full-Stack Software Developer, HandOS Offline Platform (m/f/d)",
+        body="Your application has been submitted. Good luck!",
+    )  # fmt: skip
+    m, also = best_match(repo.list_all(), indeed)
+    assert m is not None and m.app.id == handos.id and also == []
+    assert m.reasons == ["role in subject"]
+    # Only job boards and recruiting systems; a vague title or another sender matches nothing.
+    vague = indeed.model_copy(update={"subject": "Indeed Application: Software Developer"})
+    assert best_match(repo.list_all(), vague)[0] is None
+    direct = indeed.model_copy(update={"sender_address": "hr@unknown-company.com"})
+    assert best_match(repo.list_all(), direct)[0] is None
+
+
+def test_scan_does_not_repeat_proposals_for_one_application(
+    tmp_path: Path, no_network: list[str]
+) -> None:
+    settings = Settings(_env_file=None, TAILRD_DATA_DIR=str(tmp_path / "data"))  # type: ignore[call-arg]
+    repo = TrackerRepo(settings.data_dir / "tailrd.db")
+    acme = _add(repo, "Acme", "Backend Engineer", status="draft")
+    assert acme.id is not None
+    src = _FakeSource(
+        [
+            _msg(key="r1", sender_address="noreply@acme.com", subject="Application received",
+                 body="Thank you for applying.", day=date(2026, 12, 1)),
+            _msg(key="r2", folder="updates", sender_address="jobs@acme.com",
+                 subject="Application confirmation", body="We received your application.",
+                 day=date(2026, 12, 1)),
+            _msg(key="rej", sender_address="jobs@acme.com", subject="Your application",
+                 body="We regret to inform you that the position has been filled.",
+                 day=date(2026, 12, 3)),
+            _msg(key="late-receipt", sender_address="jobs@acme.com", subject="Application received",
+                 body="Thank you for applying.", day=date(2026, 12, 4)),
+        ]
+    )  # fmt: skip
+    res = scan(settings, source=src, folders=("primary", "updates"), today=date(2026, 12, 5))
+    assert res.replies == 4
+    # One receipt (draft -> applied), then the rejection; the duplicate and late receipts add nothing.
+    assert sorted((p.key, p.proposed_status) for p in res.proposals) == [
+        ("r1", "applied"),
+        ("rej", "rejected"),
+    ]
+    applied = apply_proposals(settings, res.proposals, today=date(2026, 12, 5))
+    assert all(a.done for a in applied)
+    assert repo.get(acme.id).status == "rejected"  # type: ignore[union-attr]
+    assert no_network == []
+
+
 def test_next_status_progression() -> None:
     assert next_status("draft", "receipt") == "applied"
     assert next_status("applied", "receipt") is None
@@ -293,6 +616,7 @@ class _FakeImap:
         self.selected: list[tuple[str, bool]] = []
         self.searches: list[tuple[str, tuple[str, ...]]] = []
         self.body_fetches: list[str] = []
+        self.body_specs: list[str] = []  # the FETCH item list of each body round trip
         self.current = ""
         self.logged_out = False
 
@@ -304,6 +628,7 @@ class _FakeImap:
     def list(self) -> tuple[str, Sequence[object]]:
         return "OK", [
             b'(\\HasNoChildren) "/" "INBOX"',
+            b'(\\HasNoChildren \\All) "/" "[Gmail]/All Mail"',
             b'(\\HasNoChildren \\Junk) "/" "[Gmail]/Spam"',
             b'(\\HasNoChildren \\Trash) "/" "[Gmail]/Papierkorb"',
         ]
@@ -324,6 +649,8 @@ class _FakeImap:
         if command == "FETCH":
             spec, fields = args[0], args[1]
             wanted = set(spec.split(","))
+            if "HEADER.FIELDS" not in fields:
+                self.body_specs.append(fields)
             out: list[object] = []
             for uid, raw in entries:
                 if uid not in wanted:
@@ -403,6 +730,59 @@ def test_gmail_imap_readonly_localized_folders_and_selective_bodies(no_network: 
     assert no_network == []
 
 
+def test_gmail_batches_partial_bodies_and_opens_inbox_once(no_network: list[str]) -> None:
+    big_offer = EmailMessage()
+    big_offer["From"] = "Acme HR <hr@acme.com>"
+    big_offer["Subject"] = "Your offer"
+    big_offer["Date"] = "Tue, 01 Dec 2026 10:00:00 +0000"
+    big_offer["Message-ID"] = "<offer@acme.com>"
+    big_offer.set_content("We are pleased to offer you the position.")
+    big_offer.add_attachment(
+        b"%PDF" + b"0" * 6_000_000, maintype="application", subtype="pdf", filename="offer.pdf"
+    )
+    inbox = [
+        (
+            str(n),
+            _raw_email(
+                sender="Acme HR <hr@acme.com>",
+                subject=f"Application update {n}",
+                body="Thank you for applying.",
+                message_id=f"<u{n}@acme.com>",
+            ),
+        )
+        for n in range(1, 31)
+    ]
+    inbox.append(("99", big_offer.as_bytes()))
+    fake = _FakeImap({"INBOX": inbox})
+    src = GmailImapSource("user@gmail.com", "pw", connect=lambda: fake)
+    msgs = src.fetch(("primary", "updates"), date(2026, 11, 1), relevant=lambda _m: True)
+
+    # Primary and Updates share INBOX: one SELECT, two category searches.
+    assert fake.selected == [("INBOX", True)]
+    assert [args[-1] for _, args in fake.searches] == ['"category:primary"', '"category:updates"']
+    # 31 bodies in 2 round trips, each asking only for the first bytes (never the attachment).
+    assert len(fake.body_specs) == 2
+    assert all(spec.startswith("(BODY.PEEK[]<0.") for spec in fake.body_specs)
+    # A >5 MB offer email is no longer skipped; the same email in Updates is not read twice.
+    assert len(msgs) == 31
+    offer = next(m for m in msgs if m.key == "offer@acme.com")
+    assert "pleased to offer you" in offer.body
+    assert no_network == []
+
+
+def test_gmail_refused_command_becomes_mail_error(no_network: list[str]) -> None:
+    class _Refusing(_FakeImap):
+        def uid(self, command: str, *args: str) -> tuple[str, Sequence[object]]:
+            raise imaplib.IMAP4.error("SEARCH not allowed")
+
+    fake = _Refusing({"INBOX": []})
+    src = GmailImapSource("user@gmail.com", "pw", connect=lambda: fake)
+    with pytest.raises(MailError, match="IMAP is enabled"):
+        src.fetch(("primary",), date(2026, 11, 1), relevant=lambda _m: True)
+    assert fake.logged_out
+    assert no_network == []
+
+
 def test_gmail_imap_auth_error_gives_actionable_message(no_network: list[str]) -> None:
     fake = _FakeImap({}, fail_login=True)
     src = GmailImapSource("user@gmail.com", "wrong", connect=lambda: fake)
@@ -416,6 +796,8 @@ def test_find_mailboxes_and_parsers() -> None:
     fake = _FakeImap({})
     assert find_mailboxes(fake) == {
         "primary": "INBOX",
+        "updates": "INBOX",
+        "all_mail": "[Gmail]/All Mail",
         "spam": "[Gmail]/Spam",
         "trash": "[Gmail]/Papierkorb",
     }
@@ -431,6 +813,17 @@ def test_find_mailboxes_and_parsers() -> None:
     naive_raw = raw.replace(b"+0000", b"-0000")
     naive_parsed = parse_header(naive_raw, "primary", "43")
     assert naive_parsed.received is not None and naive_parsed.received.tzinfo == UTC
+
+    # Multipart email with an empty/stub text/plain part falls back to text/html.
+    mp = EmailMessage()
+    mp["From"] = "No Reply <noreply@ashbyhq.com>"
+    mp["Subject"] = "Application received"
+    mp.set_content("View in browser")
+    mp.add_alternative(
+        "<html><body><p>Thank you for applying to arculus! We will review your application.</p></body></html>",
+        subtype="html",
+    )
+    assert "arculus" in body_text(mp.as_bytes())
 
 
 def test_scan_handles_mixed_naive_and_aware_dates(tmp_path: Path, no_network: list[str]) -> None:
@@ -595,6 +988,7 @@ def test_mail_web_ui_scan_apply_and_dismiss(
     assert "Check your Spam or Trash folder" in scanned.text
     assert "Acme" in scanned.text and "Beta" in scanned.text
     assert "Check Gmail (2)" in client.get("/tracker").text
+    assert "Replies not matched" not in scanned.text
 
     # Apply Acme, dismiss Beta.
     applied = client.post("/tracker/mail/decide", data={"keys": ["ui-1"], "decision": "apply"})
@@ -691,6 +1085,30 @@ def test_mail_auto_apply_status_override_and_rescan(
     )
     assert rescanned.status_code == 200
     assert repo.get(acme.id).status == "rejected"  # type: ignore[union-attr]
+    assert no_network == []
+
+
+def test_mail_web_ui_lists_replies_without_application(
+    client: TestClient, tmp_path: Path, no_network: list[str]
+) -> None:
+    repo = TrackerRepo(tmp_path / "data" / "tailrd.db")
+    _add(repo, "Acme", "AI Engineer", status="applied")
+    client.app.state.mail_source = _FakeSource(  # type: ignore[attr-defined]
+        [
+            _msg(
+                key="orphan-1",
+                sender_name="Zeta Careers",
+                sender_address="jobs@zeta-robotics.io",
+                subject="Interview invitation - Robotics Engineer",
+                body="We would like to invite you to an interview next week.",
+            )
+        ]
+    )
+    page = client.post("/tracker/mail/scan", data={"days": "30", "folders": ["primary"]})
+    assert page.status_code == 200
+    assert "1 employer reply matched no tracked application" in page.text
+    assert "Replies not matched to an application (1)" in page.text
+    assert "Interview invitation - Robotics Engineer" in page.text
     assert no_network == []
 
 
