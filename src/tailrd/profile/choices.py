@@ -44,4 +44,9 @@ DISABILITY = [
     "Yes, I have a disability",
     "Prefer not to say",
 ]
+VETERAN_STATUS = [
+    "I am not a protected veteran",
+    "I identify as one or more of the classifications of a protected veteran",
+    "Prefer not to say",
+]
 LANGUAGE_PREFERENCE = [("de", "German"), ("en", "English"), ("both", "Both")]

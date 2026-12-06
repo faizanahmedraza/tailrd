@@ -23,6 +23,7 @@ def sensitive_profile() -> Profile:
         ("personal.gender", "Non-binary"),
         ("personal.sexual_orientation", "Pansexual"),
         ("personal.disability", "Yes, I have a disability"),
+        ("personal.veteran_status", "I am not a protected veteran"),
         ("personal.photo_file", "photo.jpg"),
         ("personal.signature_file", "signature.png"),
         ("extras.salary_expectation", "99999 EUR"),
@@ -44,7 +45,7 @@ def test_ledger_contains_work_history_but_nothing_private() -> None:
     for secret in (
         "Lena Schneider", "lena.schneider@example.de", "2345678", "Lindenstraße", "80331",
         "1990", "31.01", "Ulm", "Liechtensteinerin", "verwitwet", "Non-binary", "Pansexual",
-        "Yes, I have a disability", "photo.jpg", "signature.png", "99999",
+        "Yes, I have a disability", "I am not a protected veteran", "photo.jpg", "signature.png", "99999",
     ):  # fmt: skip
         assert secret not in text, secret
 

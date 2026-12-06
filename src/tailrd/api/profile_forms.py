@@ -115,6 +115,7 @@ _KINDS: dict[str, tuple[CardField, ...]] = {
             options=_opts(ch.SEXUAL_ORIENTATION),
         ),
         CardField("disability", "Disability", "select", options=_opts(ch.DISABILITY)),
+        CardField("veteran_status", "Veteran status", "select", options=_opts(ch.VETERAN_STATUS)),
     ),
     "preferences": (
         CardField(

@@ -121,6 +121,7 @@ class Personal(TailrdModel):
     gender: str | None = None
     sexual_orientation: str | None = None
     disability: str | None = None
+    veteran_status: str | None = None
     photo_file: str | None = None  # file name inside data/profile/assets/
     signature_file: str | None = None
 
