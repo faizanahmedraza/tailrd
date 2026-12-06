@@ -42,7 +42,7 @@ async def roles_page(request: Request) -> Response:
     profile = service.store.load()
     flash, request.app.state.flash = request.app.state.flash, None
     suggestions = load_suggestions(settings.profile_dir) if profile else None
-    master_cvs = list_master_cvs(settings.output_dir)
+    master_cvs = list_master_cvs(settings.effective_output_dir)
     by_slug = {str(g["slug"]): g["files"] for g in master_cvs}
     matched_slugs: set[str] = set()
     role_files: list[object] = []
@@ -69,7 +69,7 @@ async def roles_page(request: Request) -> Response:
             "has_signature": bool(assets and assets.signature),
             "has_certifications": bool(profile and profile.certifications),
             "flash": flash,
-            "master_dir": str(settings.output_dir / MASTER_CV_DIR),
+            "master_dir": str(settings.effective_output_dir / MASTER_CV_DIR),
         },
     )
 
@@ -177,7 +177,7 @@ def roles_master_cv(
 
 @router.get("/roles/files/{slug}/{filename}")
 async def download_master_cv(request: Request, slug: str, filename: str) -> Response:
-    root = request.app.state.settings.output_dir / MASTER_CV_DIR
+    root = request.app.state.settings.effective_output_dir / MASTER_CV_DIR
     try:
         target = ensure_inside(root, root / slug / filename)
     except TailrdError as exc:

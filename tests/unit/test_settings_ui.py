@@ -121,6 +121,37 @@ def test_link_folder_is_saved_and_shown(client: TestClient, tmp_path: Path) -> N
     )
 
 
+def test_setting_clearing_and_reentering_link_dir_syncs_and_cleans_output(
+    client: TestClient, tmp_path: Path
+) -> None:
+    settings = client.app.state.settings  # type: ignore[attr-defined]
+    local_out = tmp_path / "local_out"
+    settings.output_dir = local_out
+    wsl_dest = tmp_path / "win_apps"
+
+    # 1. Existing file in local output/ is synced when link_dir is set, and local output/ is cleaned.
+    (local_out / "CoA").mkdir(parents=True)
+    (local_out / "CoA" / "CV.pdf").write_bytes(b"%PDF a")
+    r1 = client.post("/settings", data={"provider": "ollama", "link_dir": str(wsl_dest)})
+    assert r1.status_code == 200 and "Synced 1 file" in r1.text
+    assert (wsl_dest / "CoA" / "CV.pdf").read_bytes() == b"%PDF a"
+    assert not any(local_out.iterdir())
+
+    # 2. Removing link_dir switches back to local output/.
+    r2 = client.post("/settings", data={"provider": "ollama", "link_dir": ""})
+    assert r2.status_code == 200
+    assert settings.effective_output_dir == local_out
+    (local_out / "CoB").mkdir(parents=True)
+    (local_out / "CoB" / "CV.pdf").write_bytes(b"%PDF b")
+
+    # 3. Re-entering link_dir syncs CoB over, keeps CoA, and cleans local output/ again.
+    r3 = client.post("/settings", data={"provider": "ollama", "link_dir": str(wsl_dest)})
+    assert r3.status_code == 200 and "Synced 1 file" in r3.text
+    assert (wsl_dest / "CoA" / "CV.pdf").read_bytes() == b"%PDF a"
+    assert (wsl_dest / "CoB" / "CV.pdf").read_bytes() == b"%PDF b"
+    assert not any(local_out.iterdir())
+
+
 def test_cv_content_mode_is_a_setting(client: TestClient, tmp_path: Path) -> None:
     assert 'name="cv_mode" value="tailored" checked' in client.get("/settings").text
     done = client.post("/settings", data={"provider": "ollama", "cv_mode": "strict"})

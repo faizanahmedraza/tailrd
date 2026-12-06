@@ -280,15 +280,21 @@ def test_another_role_at_the_same_company_is_its_own_application(tmp_path: Path)
 
 def test_output_folder_is_copied_in_full_when_a_copy_folder_is_set(tmp_path: Path) -> None:
     s = settings_for(tmp_path)
-    s.link_dir = str(tmp_path / "copy")
+    dest = tmp_path / "copy"
+    # Seed an existing local file in output/ to verify it syncs over and local output/ is cleaned.
+    old_local = s.output_dir / "Earlier-Co" / "Role"
+    old_local.mkdir(parents=True)
+    (old_local / "CV.pdf").write_bytes(b"%PDF earlier")
+
+    s.link_dir = str(dest)
     profile, _ = save_profile(s, "cv_en.txt")
     res = run_application(s, profile, jd("jd_en.txt"), options(), None, now=lambda: CLOCK)
     assert res.link is not None and res.link.is_dir() and not res.link.is_symlink()
-    assert res.link == tmp_path / "copy" / res.files.archive_dir.relative_to(s.output_dir)
-    for path in s.output_dir.rglob("*"):
-        if path.is_file():
-            twin = tmp_path / "copy" / path.relative_to(s.output_dir)
-            assert twin.read_bytes() == path.read_bytes()
+    assert res.link == res.files.archive_dir
+    assert res.files.archive_dir.is_relative_to(dest)
+    # Earlier local output was synced over, new output written straight to dest, local output cleaned.
+    assert (dest / "Earlier-Co" / "Role" / "CV.pdf").read_bytes() == b"%PDF earlier"
+    assert not any(p.is_file() for p in s.output_dir.rglob("*"))
 
 
 def test_requests_sent_to_the_model_contain_no_personal_data(tmp_path: Path) -> None:

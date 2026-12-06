@@ -7,8 +7,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from tailrd.errors import ProfileValidationError
+from tailrd.errors import OutputPathError, ProfileValidationError
 from tailrd.fsutil import ensure_inside
+from tailrd.output.mirror import resolve_run_dir
 from tailrd.render.pdf import analyse_pdf
 
 Kind = Literal["same", "added", "removed"]
@@ -20,10 +21,29 @@ class DiffLine:
     text: str
 
 
-def cv_lines(output_dir: Path, run_dir: str, lang: str | None = None) -> list[str]:
+def cv_lines(
+    output_dir: Path, run_dir: str, lang: str | None = None, *, link_dir: str = ""
+) -> list[str]:
     """Text lines of the archived CV PDF of a run (one language if the run has two)."""
-    folder = ensure_inside(output_dir, Path(run_dir)) if run_dir else None
-    if folder is None or not folder.is_dir():
+    if not run_dir:
+        raise ProfileValidationError("The files of this application are no longer on disk.")
+    folder = resolve_run_dir(output_dir, link_dir, run_dir)
+    if folder is None:
+        # Check if the path escaped all allowed output roots (raises OutputPathError) vs missing dir.
+        raw = Path(run_dir)
+        roots = (
+            [Path(link_dir.strip()).expanduser(), output_dir] if link_dir.strip() else [output_dir]
+        )
+        inside_any = False
+        for root in roots:
+            try:
+                ensure_inside(root, raw)
+                inside_any = True
+                break
+            except OutputPathError:
+                continue
+        if not inside_any:
+            raise OutputPathError("The output path must stay inside the output folder.")
         raise ProfileValidationError("The files of this application are no longer on disk.")
     pdfs = sorted(
         p

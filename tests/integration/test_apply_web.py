@@ -479,27 +479,30 @@ def test_regenerating_updates_the_application_and_the_report_links_every_step(
     assert "no second entry was added" in again.text
 
 
-def test_generate_copies_the_whole_output_folder(client: TestClient, tmp_path: Path) -> None:
+def test_generate_writes_directly_to_wsl_destination_and_keeps_local_output_clean(
+    client: TestClient, tmp_path: Path
+) -> None:
     settings = client.app.state.settings  # type: ignore[attr-defined]
-    settings.link_dir = str(tmp_path / "copy")
+    dest = tmp_path / "copy"
+    settings.link_dir = str(dest)
     sid = start(client)
     r = client.post(
         f"/jobs/{sid}/generate",
         data={"language": "de", "date": "2026-11-07", "docx": "1"},
     )
     assert r.status_code == 200, r.text[:300]
-    assert (tmp_path / "out" / "Isarwerk-Software-GmbH" / "CV_Lena_Schneider.docx").is_file()
-    copy = tmp_path / "copy"
+    # Files go directly to the WSL destination; nothing is left in local output/.
+    assert (dest / "Isarwerk-Software-GmbH" / "CV_Lena_Schneider.docx").is_file()
     assert (
-        copy / "Isarwerk-Software-GmbH" / "CV_Lena_Schneider.pdf"
+        dest / "Isarwerk-Software-GmbH" / "CV_Lena_Schneider.pdf"
     ).stat().st_size > 1000  # real files, not empty links
-    mirrored = sorted(p.relative_to(copy) for p in copy.rglob("*") if p.is_file())
-    original = sorted(
-        p.relative_to(tmp_path / "out") for p in (tmp_path / "out").rglob("*") if p.is_file()
-    )
-    assert mirrored == original and not any(p.is_symlink() for p in copy.rglob("*"))
-    assert "Copy of the archive" in r.text
+    assert not any(p.is_file() for p in (tmp_path / "out").rglob("*"))
+    assert not any(p.is_symlink() for p in dest.rglob("*"))
+    assert "Saved directly to your output destination" in r.text
     assert "Drafts" not in client.get("/").text  # a finished job is no longer a draft
+    # Tracker still lists and serves the archived files from the WSL destination.
+    tracker_html = client.get("/tracker").text
+    assert "/tracker/1/files/" in tracker_html
 
 
 def test_strict_cv_mode_asks_the_model_only_for_the_letter(client: TestClient) -> None:

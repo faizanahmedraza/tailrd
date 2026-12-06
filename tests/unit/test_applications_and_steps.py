@@ -1,6 +1,6 @@
 import re
 from collections.abc import Iterator
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -110,6 +110,29 @@ def test_search_takes_several_entries_and_field_prefixes(client: TestClient) -> 
     page = client.get("/tracker", params={"q": " , ,"}).text
     assert rows(page) == 4
     assert 'data-live-search="tracker-results"' in page and 'id="tracker-results"' in page
+
+
+def test_search_by_hash_number_matches_the_id_exactly(client: TestClient) -> None:
+    repo = client.repo  # type: ignore[attr-defined]
+    for n in range(1, 13):
+        add(repo, n, f"Firm {n}", note="see #3" if n == 5 else "")
+
+    def ids(q: str) -> set[int]:
+        page = client.get("/tracker", params={"q": q, "per_page": 50}).text
+        return {int(m) for m in re.findall(r'<td class="col-num">(\d+)</td>', page)}
+
+    assert ids("#1") == {1}  # not 10, 11, 12 or "Firm 1"
+    assert ids("#3") == {3}  # not the note that mentions "#3"
+    assert ids("#2, #11") == {2, 11}
+    assert ids("#10-12") == {10, 11, 12}
+    assert ids("#12-10") == {10, 11, 12}
+    assert ids("#4 firm") == {4}
+    assert ids("#4 bosch") == set()
+    assert ids("#99") == set()
+    # A bare "#" is a number not typed yet: it filters nothing.
+    assert len(ids("#")) == 12
+    assert ids("# firm 4") == {4}
+    assert ids("#, #2") == {2}
 
 
 def test_updated_column_sorts_by_last_change(client: TestClient) -> None:
@@ -293,3 +316,36 @@ def test_open_drafts_are_listed_on_the_applications_page(client: TestClient) -> 
     client.post("/jobs/analyze", data={"text": DE})
     page = client.get("/tracker").text
     assert 'id="drafts-title"' in page and "Resume" in page
+
+
+def test_follow_up_reminders_can_be_done_snoozed_or_cleared(client: TestClient) -> None:
+    repo = client.repo  # type: ignore[attr-defined]
+    for n, company in enumerate(("Siemens", "Bosch", "Zeiss"), start=1):
+        add(repo, n, company)
+        repo.set_status(n, "applied", date(2026, 1, 1))  # reminder 2026-01-08, long due
+    page = client.get("/tracker").text
+    assert "Time to follow up" in page and "(3 applications)" in page
+    assert 'action="/tracker/1/follow-up"' in page and 'value="snooze"' in page
+
+    back = "/tracker?status=&q=&per_page=10&sort=added&dir=desc&page=1"
+    done = client.post("/tracker/1/follow-up", data={"action": "done", "back": back})
+    assert "Its reminder is removed" in done.text and "(2 applications)" in done.text
+    assert repo.get(1).follow_up_on is None and repo.get(1).status == "applied"
+
+    client.post("/tracker/2/follow-up", data={"action": "snooze"})
+    assert repo.get(2).follow_up_on == date.today() + timedelta(days=7)
+    assert "(1 application)" in client.get("/tracker").text
+
+    # Emptying "Remind me on" and saving removes the reminder too.
+    client.post("/tracker/3", data={"status": "applied", "notes": "", "follow_up": ""})
+    assert repo.get(3).follow_up_on is None
+    assert "Time to follow up" not in client.get("/tracker").text
+    assert client.post("/tracker/3/follow-up", data={"action": "nope"}).status_code == 400
+    assert repo.get(3).follow_up_on is None
+
+
+def test_first_move_to_applied_with_an_empty_reminder_still_plans_one(client: TestClient) -> None:
+    repo = client.repo  # type: ignore[attr-defined]
+    add(repo, 1, "Siemens")
+    client.post("/tracker/1", data={"status": "applied", "notes": "", "follow_up": ""})
+    assert repo.get(1).follow_up_on == date.today() + timedelta(days=7)

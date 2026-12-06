@@ -200,13 +200,13 @@
   </fieldset>
 
   <fieldset class="card">
-    <legend><strong>Copy of your output folder (optional, for WSL)</strong></legend>
+    <legend><strong>WSL / Windows output destination (optional)</strong></legend>
     <p class="hint" style="margin-top:0">
       {% if is_wsl %}You are running in WSL.{% else %}Useful when Tailrd runs in WSL.{% endif %}
-      Pick a folder and Tailrd copies the complete output folder there after every run, with the same structure: the upload-ready files and every application folder. Real files are copied, not links, so they open normally on Windows. Leave it empty for no copy. The originals stay in <code>{{ output_dir }}</code>.
+      When set, Tailrd uses this folder as your final output directory (nothing is saved to local <code>{{ local_output_dir | default(output_dir) }}</code>). Any existing files in local <code>{{ local_output_dir | default(output_dir) }}</code> are synced here automatically and local output is cleaned. Clear this field to save back in local <code>{{ local_output_dir | default(output_dir) }}</code>.
     </p>
-    <label for="link_dir" style="margin-top:4px">Folder for the copy</label>
-    <input id="link_dir" name="link_dir" type="text" value="{{ link_dir }}" maxlength="260" autocomplete="off" placeholder="{{ '/mnt/c/Users/you/Documents/Applications' if is_wsl else 'Leave empty for no copy' }}">
+    <label for="link_dir" style="margin-top:4px">Final output folder</label>
+    <input id="link_dir" name="link_dir" type="text" value="{{ link_dir }}" maxlength="260" autocomplete="off" placeholder="{{ '/mnt/c/Users/you/Documents/Applications' if is_wsl else 'Leave empty to use local output/' }}">
   </fieldset>
 
   <div class="actions">

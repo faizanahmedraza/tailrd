@@ -37,7 +37,7 @@ from tailrd.models.documents import (
 from tailrd.models.jd import JobDescription
 from tailrd.models.profile import Profile
 from tailrd.models.review import ReviewNote
-from tailrd.output.mirror import mirror_output
+from tailrd.output.mirror import sync_and_clean_output
 from tailrd.output.writer import DocFile, WrittenFiles, write_outputs
 from tailrd.profile.store import ProfileStore
 from tailrd.rag.evidence import EvidenceSelector, make_selector
@@ -450,14 +450,19 @@ def finalize_run(
                         "docx",
                     )
                 )  # fmt: skip
+    synced = sync_and_clean_output(
+        settings.link_dir, settings.output_dir, db_path=settings.data_dir / "tailrd.db"
+    )
+    if synced.warning:
+        warnings.append(synced.warning)
     files = write_outputs(
-        settings.output_dir, company=jd.company, full_name=profile.contact.full_name,
+        synced.active_dir, company=jd.company, full_name=profile.contact.full_name,
         docs=docs, analyses=reports, jd_text=jd.raw_text, role=jd.role_title,
         job_id="" if jd.job_id_generated else jd.job_id,
     )  # fmt: skip
-    linked = mirror_output(settings.link_dir, settings.output_dir, files.archive_dir)
-    if linked.warning:
-        warnings.append(linked.warning)
+    linked_folder = (
+        files.archive_dir if settings.link_dir.strip() and synced.warning is None else None
+    )
     repo = TrackerRepo(settings.data_dir / "tailrd.db")
     text_hash = jd_hash(jd.raw_text)
     existing = repo.find_existing(
@@ -478,7 +483,7 @@ def finalize_run(
             )
         )
     return RunResult(
-        files, runs, application, analyses, warnings, linked.folder, existing is not None, moment,
+        files, runs, application, analyses, warnings, linked_folder, existing is not None, moment,
         review.notes if review is not None else {},
     )  # fmt: skip
 
@@ -491,10 +496,13 @@ def summarize_run(result: RunResult, settings: Settings, options: ApplicationOpt
         for kind in (("cv", "letter") if r.letter_fit is not None else ("cv",))
         for fmt in formats
     ]
-    try:
-        folder = str(result.files.archive_dir.relative_to(settings.output_dir))
-    except ValueError:
-        folder = result.files.archive_dir.name
+    folder = result.files.archive_dir.name
+    for base in (settings.effective_output_dir, settings.output_dir):
+        try:
+            folder = str(result.files.archive_dir.relative_to(base))
+            break
+        except ValueError:
+            continue
     return RunSummary(
         application_id=result.application.id,
         output_folder=folder,

@@ -15,7 +15,12 @@ from tailrd.api.routes_profile import error_page, profile_service, redirect, ren
 from tailrd.config import DEFAULT_EXTRACT_MODELS, DEFAULT_WRITE_MODELS, Provider, Settings
 from tailrd.errors import ConfigError, ProfileValidationError, TailrdError
 from tailrd.llm.ollama import list_models
-from tailrd.output.mirror import is_wsl
+from tailrd.output.mirror import (
+    count_local_files,
+    is_wsl,
+    start_background_sync,
+    sync_and_clean_output,
+)
 from tailrd.paths import FONTS_DIR
 from tailrd.profile.ocr import ocr_available
 from tailrd.render.fonts import DOC_FONT_CHOICES, FONT_SIZE_CHOICES, LINE_SPACING_CHOICES
@@ -93,7 +98,8 @@ async def settings_page(request: Request) -> Response:
         "letter_layouts": request.app.state.registry.list("letter"),
         "chosen_letter_layout": s.default_letter_layout or "auto",
         "data_dir": str(s.data_dir),
-        "output_dir": str(s.output_dir),
+        "output_dir": str(s.effective_output_dir),
+        "local_output_dir": str(s.output_dir),
         "link_dir": s.link_dir,
         "is_wsl": is_wsl(),
         "job_search_enabled": s.job_search_enabled,
@@ -244,6 +250,26 @@ async def settings_save(
         s.default_letter_layout = chosen_letter
         s.link_dir = link_dir.strip()
         s.job_search_enabled = search_on
+        sync_note = ""
+        if s.link_dir:
+            if count_local_files(s.output_dir, limit=51) > 50:
+                start_background_sync(s.link_dir, s.output_dir, db_path=s.data_dir / "tailrd.db")
+                sync_note = (
+                    f" Syncing existing files from {s.output_dir} to {s.link_dir} in the background "
+                    f"(local {s.output_dir} will be cleaned once finished)."
+                )
+            else:
+                synced = sync_and_clean_output(
+                    s.link_dir, s.output_dir, db_path=s.data_dir / "tailrd.db"
+                )
+                if synced.warning:
+                    sync_note = f" Note: {synced.warning}"
+                elif synced.moved_files:
+                    sync_note = (
+                        f" Synced {synced.moved_files} file"
+                        f"{'' if synced.moved_files == 1 else 's'} from {s.output_dir} to "
+                        f"{synced.active_dir} and cleaned {s.output_dir}."
+                    )
         if g_key:
             s.gemini_api_key = SecretStr(g_key)
         if o_key:
@@ -267,7 +293,7 @@ async def settings_save(
         return error_page(request, exc, "/settings")
     set_flash(
         request,
-        f"Saved to .env and applied ({chosen_provider}, font: {chosen_font}, spacing: {chosen_spacing}, layout: {chosen_layout}). "
+        f"Saved to .env and applied ({chosen_provider}, font: {chosen_font}, spacing: {chosen_spacing}, layout: {chosen_layout}).{sync_note} "
         "Restart Tailrd if you also edited .env manually.",
     )
     return redirect("/settings")

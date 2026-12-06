@@ -50,7 +50,9 @@ async def demo_page(request: Request) -> Response:
 def run_demo_web(request: Request, job_lang: str = Form("de")) -> Response:
     base: Settings = request.app.state.settings
     demo_data, demo_out = _demo_dirs(base)
-    demo_settings = base.model_copy(update={"data_dir": demo_data, "output_dir": demo_out})
+    demo_settings = base.model_copy(
+        update={"data_dir": demo_data, "output_dir": demo_out, "link_dir": ""}
+    )
     store = ProfileStore(demo_settings.profile_dir)
     sample_profile = SAMPLES_DIR / "profile.sample.json"
     job_file = SAMPLES_DIR / ("jd_en.txt" if job_lang == "en" else "jd_de.txt")

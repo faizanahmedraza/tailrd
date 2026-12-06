@@ -3,8 +3,10 @@ from pathlib import Path
 import pytest
 
 from tailrd.errors import ProfileValidationError
-from tailrd.output.mirror import mirror_output
+from tailrd.models.application import Application
+from tailrd.output.mirror import mirror_output, resolve_run_dir, sync_and_clean_output
 from tailrd.settings_store import update_env_file
+from tailrd.tracker.repo import TrackerRepo
 
 
 def build_output(tmp_path: Path) -> tuple[Path, Path]:
@@ -67,3 +69,52 @@ def test_env_accepts_paths_with_spaces_and_rejects_unsafe_ones(tmp_path: Path) -
     for bad in ("x\nGEMINI_API_KEY=evil", "$(rm -rf)", "a # b", "`id`"):
         with pytest.raises(ProfileValidationError):
             update_env_file(env, {"TAILRD_LINK_DIR": bad})
+
+
+def test_sync_and_clean_moves_output_rebases_tracker_and_keeps_demo(tmp_path: Path) -> None:
+    out, run = build_output(tmp_path)
+    # Demo folder must stay isolated in local output/demo and never pollute Windows destination.
+    demo = out / "demo" / "Sample"
+    demo.mkdir(parents=True)
+    (demo / "CV.pdf").write_bytes(b"%PDF demo")
+
+    db_path = tmp_path / "tailrd.db"
+    repo = TrackerRepo(db_path)
+    app = repo.add(
+        Application(
+            company="Acme Ltd", role="Engineer", job_id="J1", jd_hash="h1", run_dir=str(run)
+        )
+    )
+    assert app.id is not None
+
+    wsl_dest = tmp_path / "wsl_win"
+    wsl_dest.mkdir()
+    (wsl_dest / "existing.txt").write_text("keep me", encoding="utf-8")
+
+    res = sync_and_clean_output(str(wsl_dest), out, db_path=db_path)
+    assert res.warning is None
+    assert res.active_dir == wsl_dest
+    assert res.moved_files == 3
+    # All non-demo files synced to Windows destination; existing Windows files untouched.
+    assert (wsl_dest / "CV_Jane.pdf").read_bytes() == b"%PDF upload"
+    assert (wsl_dest / "Acme-Ltd" / run.name / "CV.pdf").read_bytes() == b"%PDF cv"
+    assert (wsl_dest / "existing.txt").read_text(encoding="utf-8") == "keep me"
+    assert not (wsl_dest / "demo").exists()
+    # Local output is cleaned (only demo remains).
+    assert [p.name for p in out.iterdir()] == ["demo"]
+    # Tracker run_dir was rebased to the Windows destination and resolves safely.
+    updated = repo.get(app.id)
+    assert updated is not None and updated.run_dir == str(wsl_dest / "Acme-Ltd" / run.name)
+    assert (
+        resolve_run_dir(out, str(wsl_dest), updated.run_dir)
+        == (wsl_dest / "Acme-Ltd" / run.name).resolve()
+    )
+
+
+def test_sync_and_clean_unusable_destination_keeps_local_output_intact(tmp_path: Path) -> None:
+    out, run = build_output(tmp_path)
+    blocker = tmp_path / "file.txt"
+    blocker.write_text("x", encoding="utf-8")
+    res = sync_and_clean_output(str(blocker / "sub"), out)
+    assert res.active_dir == out and res.warning and "Could not use" in res.warning
+    assert (run / "CV.pdf").is_file()  # nothing deleted on failure

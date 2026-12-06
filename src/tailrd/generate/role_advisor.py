@@ -23,7 +23,7 @@ from tailrd.models.base import TailrdModel
 from tailrd.models.documents import ApplicationOptions, CvContent, Lang
 from tailrd.models.jd import JobDescription, Requirement, Seniority
 from tailrd.models.profile import Profile
-from tailrd.output.mirror import mirror_output
+from tailrd.output.mirror import sync_and_clean_output
 from tailrd.output.writer import _full_role_part, person_part
 from tailrd.pipeline import (
     MAX_PAGES,
@@ -240,13 +240,17 @@ def generate_master_cv(
     langs = languages_of(language)
     is_multi = len(langs) > 1
     person = person_part(profile.contact.full_name)
-    slug = role_slug(role)
-    out_dir = settings.output_dir / MASTER_CV_DIR / slug
-    ensure_inside(settings.output_dir, out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
-
     written: list[Path] = []
     warnings: list[str] = []
+    synced = sync_and_clean_output(
+        settings.link_dir, settings.output_dir, db_path=settings.data_dir / "tailrd.db"
+    )
+    if synced.warning:
+        warnings.append(synced.warning)
+    slug = role_slug(role)
+    out_dir = synced.active_dir / MASTER_CV_DIR / slug
+    ensure_inside(synced.active_dir, out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
     place = profile.preferences.default_place or profile.contact.address.city or ""
     prefer = layout_id or profile.preferences.preferred_layout
 
@@ -374,11 +378,6 @@ def generate_master_cv(
                 ensure_inside(out_dir, docx_path)
                 write_atomic(docx_path, docx_bytes)
                 written.append(docx_path)
-
-    if settings.link_dir:
-        linked = mirror_output(settings.link_dir, settings.output_dir, out_dir)
-        if linked.warning:
-            warnings.append(linked.warning)
 
     return MasterCvResult(
         role_title=role.title_en or role.title_de,

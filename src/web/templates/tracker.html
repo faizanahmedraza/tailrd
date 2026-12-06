@@ -20,22 +20,50 @@
 </div>
 {% if flash %}<p class="notice" role="status" data-toast="info">{{ flash }}</p>{% endif %}
 
+{% set query = {"status": chosen, "q": q, "per_page": per_page, "sort": sort, "dir": direction} %}
 {% if due %}
+{% set back = "/tracker?" ~ (query | urlencode) ~ "&page=" ~ page %}
 <details class="notice" role="status">
   <summary><strong>Time to follow up</strong> ({{ due | length }} {{ "application" if due | length == 1 else "applications" }})</summary>
-  <ul>{% for a in due %}<li>{{ a.company }}, {{ a.role }} (since {{ a.follow_up_on.isoformat() }})</li>{% endfor %}</ul>
+  <ul class="follow-up-list">
+    {% for a in due %}
+    <li>
+      <span><span class="muted">#{{ a.id }}</span> {{ a.company }}, {{ a.role }} <span class="muted">(since {{ a.follow_up_on.isoformat() }})</span></span>
+      <span class="follow-up-actions">
+        <form method="post" action="/tracker/{{ a.id }}/follow-up">
+          <input type="hidden" name="back" value="{{ back }}">
+          <button type="submit" name="action" value="done" class="sm" aria-label="Done: followed up with {{ a.company }}, {{ a.role }}. Removes the reminder.">Done</button>
+          <button type="submit" name="action" value="snooze" class="sm" aria-label="Snooze the reminder for {{ a.company }}, {{ a.role }} by {{ snooze_days }} days">Snooze {{ snooze_days }} days</button>
+        </form>
+      </span>
+    </li>
+    {% endfor %}
+  </ul>
 </details>
 {% endif %}
 
-{% set query = {"status": chosen, "q": q, "per_page": per_page, "sort": sort, "dir": direction} %}
 {{ drafts_card(drafts) }}
 <form method="get" action="/tracker" class="card tracker-toolbar" role="search" aria-label="Filter applications" data-tour="tracker" data-live-search="tracker-results">
   <input type="hidden" name="sort" value="{{ sort }}">
   <input type="hidden" name="dir" value="{{ direction }}">
   <div>
-    <label for="tracker-q" style="margin-top:0">Search</label>
-    <input id="tracker-q" name="q" type="search" value="{{ q }}" maxlength="300" placeholder="Company, role, reference or note" autocomplete="off" aria-describedby="tracker-q-hint" title="Separate several entries with commas, e.g. Siemens, Bosch. Narrow a word with company:, role:, ref:, note: or status:.">
-    <span id="tracker-q-hint" class="sr-only">Separate several entries with commas. Narrow a word with company:, role:, ref:, note: or status:. Results update as you type.</span>
+    <div class="label-row">
+      <label for="tracker-q" style="margin-top:0">Search</label>
+      <span class="help-tip" data-help-tip>
+        <button type="button" class="help-tip-btn" aria-label="How search works" aria-expanded="false" aria-controls="tracker-q-hint">?</button>
+        <span id="tracker-q-hint" class="help-tip-panel" role="note">
+          <strong>How search works</strong>
+          <span class="help-tip-list">
+            <span><code>Siemens, Bosch</code> finds either. Separate entries with commas.</span>
+            <span><code>bosch backend</code> needs every word to match.</span>
+            <span><code>#12</code> finds application 12; <code>#10-15</code> a range.</span>
+            <span><code>company:</code> <code>role:</code> <code>ref:</code> <code>note:</code> <code>status:</code> narrow a word to one field.</span>
+          </span>
+          Results update as you type.
+        </span>
+      </span>
+    </div>
+    <input id="tracker-q" name="q" type="search" value="{{ q }}" maxlength="300" placeholder="Company, role, reference, note or #number" autocomplete="off" aria-describedby="tracker-q-hint">
   </div>
   <div>
     <label for="status-filter" style="margin-top:0">Status</label>
@@ -56,7 +84,7 @@
   </div>
 </form>
 
-<div id="tracker-results" aria-live="polite" aria-busy="false">
+<div id="tracker-results" class="live-results" aria-live="polite" aria-busy="false">
 {% if rows %}
 <div class="card table-section">
   <div class="table-scroll" tabindex="0" role="region" aria-label="Applications table, scrollable">

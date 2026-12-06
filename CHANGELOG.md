@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.29.0 (2026-12-07)
+
+- WSL / Windows destination as final output directory (`TAILRD_LINK_DIR`):
+  - When `TAILRD_LINK_DIR` is set, Tailrd writes application outputs and Master CVs directly to that destination instead of duplicating them in local `output/`.
+  - Added `sync_and_clean_output()`, `start_background_sync()`, and `resolve_run_dir()` in `output/mirror.py`: setting or re-entering `TAILRD_LINK_DIR` syncs any existing non-demo files from local `output/`, rebases matching tracker `run_dir` paths in `data/tailrd.db`, and cleans local `output/` (running in a background thread for large folders so `tailrd serve` starts immediately). Clearing `TAILRD_LINK_DIR` switches back to local `output/`.
+  - Demo runs (`tailrd demo`, `/demo/run`) keep `link_dir=""` so demo files stay isolated in `output/demo/`.
+  - Updated tracker file serving, draft resume, CV diff, Master CV listing/downloads, and Settings/Report UI wording to use `effective_output_dir` and `resolve_run_dir()`.
+- Personal details:
+  - Added local-only **Veteran status** (`veteran_status`) to `Profile.personal`, `/profile`, and the edit card (included since `127a94b`).
+
 ## 0.28.0 (2026-12-05)
 
 - Applications tracker & Home UX:

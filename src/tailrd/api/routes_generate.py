@@ -401,7 +401,7 @@ async def report(request: Request, sid: str) -> Response:
         "archive_dir": str(run.files.archive_dir),
         "link": str(run.link) if run.link else "",
         "upload_ready": [p.name for p in run.files.upload_ready],
-        "output_dir": str(request.app.state.settings.output_dir.resolve()),
+        "output_dir": str(request.app.state.settings.effective_output_dir.resolve()),
         "company_dir": str(run.files.archive_dir.parent.resolve()),
     }
     return render_job_page(request, "jobs_report.html", ctx)

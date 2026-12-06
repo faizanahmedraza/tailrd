@@ -956,6 +956,38 @@ summary.profile-section-head h2 { margin: 0; }
 }
 .tracker-toolbar label { margin-top: 0; }
 .tracker-toolbar-actions { display: flex; gap: var(--s2); }
+.follow-up-list { padding-left: 0; list-style: none; }
+.follow-up-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); padding: 6px 0; }
+.follow-up-list li + li { border-top: var(--rule); }
+.follow-up-actions form { display: flex; gap: var(--s2); }
+/* A "?" next to a label: hover, focus or click shows the help panel below it. */
+.label-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.label-row > label { margin: 0; }
+.help-tip { position: relative; display: inline-flex; }
+.help-tip-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 18px; height: 18px; min-height: 0; padding: 0;
+  border: 1px solid var(--border-strong); border-radius: 50%;
+  background: var(--surface); color: var(--text-muted);
+  font: 600 11px/1 var(--font-sans, inherit); cursor: help;
+}
+.help-tip-btn:hover, .help-tip-btn[aria-expanded="true"] { border-color: var(--primary); color: var(--primary); }
+.help-tip-panel {
+  display: none; position: absolute; z-index: 20; top: calc(100% + 8px); left: -8px;
+  width: max-content; max-width: min(340px, 80vw); padding: var(--s3);
+  border: 1px solid var(--border-strong); border-radius: var(--radius);
+  background: var(--surface); color: var(--text);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.12);
+  font-size: var(--fs-sm); font-weight: 400; line-height: 1.5;
+  pointer-events: none;
+}
+.help-tip-btn[aria-expanded="true"] + .help-tip-panel { pointer-events: auto; }
+.help-tip-panel > strong { display: block; margin-bottom: 4px; }
+.help-tip-list { display: grid; gap: 4px; margin: 0 0 6px; }
+.help-tip-list code { font-size: 0.95em; }
+.help-tip-btn:hover + .help-tip-panel,
+.help-tip-btn:focus-visible + .help-tip-panel,
+.help-tip-btn[aria-expanded="true"] + .help-tip-panel { display: block; }
 .tracker-edit {
   display: grid;
   grid-template-columns: minmax(130px, 180px) minmax(130px, 180px) minmax(200px, 1fr) auto;
@@ -1005,6 +1037,21 @@ summary.profile-section-head h2 { margin: 0; }
   animation: tailrd-spin 0.8s linear infinite;
 }
 @keyframes tailrd-spin { to { transform: rotate(360deg); } }
+/* Live results (Applications search): while new results load, the old list fades and a spinner
+   shows over it. Both wait a moment, so a fast answer never flickers. */
+.live-results { position: relative; }
+.live-results > * { transition: opacity 0.15s ease 0.12s; }
+.live-results[aria-busy="true"] > * { opacity: 0.4; pointer-events: none; }
+.live-results::after {
+  content: ""; position: absolute; z-index: 5; left: 50%; top: min(50%, 140px);
+  width: 28px; height: 28px; margin: -14px 0 0 -14px;
+  border: 3px solid var(--border); border-top-color: var(--primary); border-radius: 50%;
+  background: var(--surface); box-shadow: 0 0 0 6px var(--surface);
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity 0.15s ease 0.12s, visibility 0s linear 0.27s;
+  animation: tailrd-spin 0.8s linear infinite;
+}
+.live-results[aria-busy="true"]::after { opacity: 1; visibility: visible; transition-delay: 0.12s, 0.12s; }
 
 /* ---------- Toasts ---------- */
 .toast-tray {
@@ -1344,6 +1391,7 @@ summary.profile-section-head h2 { margin: 0; }
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .spinner { border-top-color: var(--primary); }
+  .live-results::after { border-color: var(--primary); border-right-color: var(--border); }
 }
 
 /* Print: never the dark theme, no chrome. */

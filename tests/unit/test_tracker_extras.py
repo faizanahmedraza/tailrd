@@ -237,7 +237,10 @@ def test_page_reminders_csv_and_compare(client: TestClient, tmp_path: Path) -> N
     one = _add(repo, "Acme", _run_with_cv(out, "Acme", ["Skills", "Java <b>"]))
     two = _add(repo, "Beta", _run_with_cv(out, "Beta", ["Skills", "Python"]))
     saved = client.post(f"/tracker/{one.id}", data={"status": "applied", "follow_up": "2020-01-01"})
-    assert "Time to follow up" in saved.text and "Acme, Dev (since 2020-01-01)" in saved.text
+    assert (
+        "Time to follow up" in saved.text
+        and 'Acme, Dev <span class="muted">(since 2020-01-01)' in saved.text
+    )
     assert (
         client.post(f"/tracker/{one.id}", data={"status": "applied", "follow_up": "x"}).status_code
         == 400

@@ -86,9 +86,14 @@ class TrackerRepo:
         applied_at: datetime | None = None,
         follow_up_on: date | None = None,
         run_dir: str | None = None,
+        clear_follow_up: bool = False,
     ) -> None:
+        """Change the given fields; None keeps a field as it is. clear_follow_up removes the
+        reminder (follow_up_on would set a new one)."""
         sets: list[str] = []
         values: list[object] = []
+        if clear_follow_up and follow_up_on is None:
+            sets.append("follow_up_on = NULL")
         for column, value in (
             ("status", status),
             ("notes", notes),
@@ -118,8 +123,11 @@ class TrackerRepo:
         notes: str | None = None,
         follow_up_on: date | None = None,
         applied_at: datetime | None = None,
+        *,
+        clear_follow_up: bool = False,
     ) -> Application | None:
-        """Change the status. Moving to "applied" records the date/time once and plans a follow-up."""
+        """Change the status. Moving to "applied" records the date/time once and plans a follow-up.
+        clear_follow_up removes an existing reminder instead of keeping it."""
         current = self.get(app_id)
         if current is None:
             return None
@@ -133,7 +141,7 @@ class TrackerRepo:
                 chosen_applied_at = datetime.now(UTC)
         follow_up = follow_up_on or (
             today + timedelta(days=FOLLOW_UP_DAYS)
-            if first_time and not current.follow_up_on
+            if first_time and not current.follow_up_on and not clear_follow_up
             else None
         )
         self.update(
@@ -143,7 +151,15 @@ class TrackerRepo:
             applied_on=applied_on,
             applied_at=chosen_applied_at,
             follow_up_on=follow_up,
+            clear_follow_up=clear_follow_up,
         )
+        return self.get(app_id)
+
+    def set_follow_up(self, app_id: int, follow_up_on: date | None) -> Application | None:
+        """Move the reminder to a date, or remove it with None. The status stays."""
+        if self.get(app_id) is None:
+            return None
+        self.update(app_id, follow_up_on=follow_up_on, clear_follow_up=follow_up_on is None)
         return self.get(app_id)
 
     def due(self, today: date) -> list[Application]:

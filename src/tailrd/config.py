@@ -175,6 +175,12 @@ class Settings(BaseSettings):
         return bool(self.gmail_address.strip() and self.gmail_app_password.get_secret_value())
 
     @property
+    def effective_output_dir(self) -> Path:
+        """Active output folder: TAILRD_LINK_DIR when set, otherwise TAILRD_OUTPUT_DIR."""
+        raw = self.link_dir.strip()
+        return Path(raw).expanduser() if raw else self.output_dir
+
+    @property
     def profile_dir(self) -> Path:
         """Folder of the active profile (data/profile unless the user switched to another one)."""
         return ProfileRegistry(self.data_dir).active_dir()

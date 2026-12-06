@@ -280,6 +280,19 @@
   }
 
   // Click delegation for sample loaders, clipboard copy, PDF tabs, and diff toggles
+  function closeHelpTips() {
+    document.querySelectorAll('.help-tip-btn[aria-expanded="true"]').forEach((b) => b.setAttribute("aria-expanded", "false"));
+  }
+  document.addEventListener("click", (ev) => {
+    if (ev.target instanceof Element && ev.target.closest("[data-help-tip]")) return;
+    closeHelpTips();
+  });
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key !== "Escape") return;
+    const open = document.querySelector('.help-tip-btn[aria-expanded="true"]');
+    if (open instanceof HTMLElement) { closeHelpTips(); open.focus(); }
+  });
+
   document.addEventListener("click", async (ev) => {
     const target = ev.target instanceof Element ? ev.target.closest("button, [role=tab]") : null;
     if (!target) return;
@@ -335,6 +348,14 @@
         target.removeAttribute("aria-busy");
         target.textContent = original;
       }
+      return;
+    }
+
+    // 0b2. Pin open (or close) a "?" help panel next to a label
+    if (target.classList.contains("help-tip-btn")) {
+      const open = target.getAttribute("aria-expanded") !== "true";
+      closeHelpTips();
+      target.setAttribute("aria-expanded", open ? "true" : "false");
       return;
     }
 
@@ -852,6 +873,8 @@
 
     const run = async () => {
       window.clearTimeout(timer);
+      // A search of only "#" is a number not typed yet: leave the list as it is.
+      if (box && /^[\s#,;|]*#[\s#,;|]*$/.test(box.value)) return;
       const url = urlFor();
       if (url === lastUrl) return;
       lastUrl = url;
@@ -889,6 +912,8 @@
     form.addEventListener("change", (ev) => {
       if (ev.target instanceof HTMLSelectElement) run();
     });
+    // The clear "x" inside a search box: some browsers send only this event, not "input".
+    if (box) box.addEventListener("search", () => { if (box.value === "") run(); });
     form.addEventListener("submit", (ev) => {
       ev.preventDefault();
       run();

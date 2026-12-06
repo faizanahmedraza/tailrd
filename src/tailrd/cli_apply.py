@@ -111,7 +111,7 @@ def print_report(result: RunResult, jd: JobDescription) -> None:
         typer.echo(f"  {path}")
     typer.echo(f"Archive (job text, analysis, PDFs): {result.files.archive_dir}")
     if result.link is not None:
-        typer.echo(f"Copy of the output folder: {result.link}")
+        typer.echo(f"Saved to output destination: {result.link}")
     typer.echo(f"Tracker: draft entry #{result.application.id}")
 
 
@@ -279,7 +279,11 @@ def demo(
     """Run the sample profile against a sample job in both languages. Your own data stays untouched."""
     base = get_settings()
     settings = base.model_copy(
-        update={"data_dir": base.data_dir / "demo", "output_dir": base.output_dir / "demo"}
+        update={
+            "data_dir": base.data_dir / "demo",
+            "output_dir": base.output_dir / "demo",
+            "link_dir": "",
+        }
     )
     store = ProfileStore(settings.profile_dir)
     sample_profile = SAMPLES_DIR / "profile.sample.json"

@@ -37,6 +37,7 @@ from tailrd.errors import (
 from tailrd.jd.drafts import DraftStore
 from tailrd.llm.base import LlmClient
 from tailrd.logging_setup import get_logger
+from tailrd.output.mirror import start_background_sync
 from tailrd.paths import FONTS_DIR, WEB_STATIC_DIR, WEB_TEMPLATES_DIR
 from tailrd.profile.registry import ProfileRegistry
 from tailrd.profile.store import ProfileStore
@@ -74,6 +75,11 @@ def _profile_info(settings: Settings) -> dict[str, object]:
 
 def create_app(settings: Settings | None = None, llm: LlmClient | None = None) -> FastAPI:
     settings = settings or get_settings()
+    if settings.link_dir.strip():
+        # Never block server startup on large WSL /mnt/c copies; sync existing files in background.
+        start_background_sync(
+            settings.link_dir, settings.output_dir, db_path=settings.data_dir / "tailrd.db"
+        )
     app = FastAPI(title="Tailrd", version=__version__, docs_url=None, redoc_url=None)
     app.state.settings = settings
     app.state.token = _load_or_create_token(settings.data_dir)

@@ -112,8 +112,8 @@ def diff(
         raise ProfileValidationError("One of these application numbers does not exist.")
     marks = {"same": "  ", "added": "+ ", "removed": "- "}
     for line in diff_lines(
-        cv_lines(settings.output_dir, first.run_dir, lang),
-        cv_lines(settings.output_dir, second.run_dir, lang),
+        cv_lines(settings.output_dir, first.run_dir, lang, link_dir=settings.link_dir),
+        cv_lines(settings.output_dir, second.run_dir, lang, link_dir=settings.link_dir),
     ):
         typer.echo(marks[line.kind] + line.text)
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 import secrets
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import get_args
 from urllib.parse import urlencode
@@ -20,9 +20,10 @@ from tailrd.jd.dupes import jd_hash
 from tailrd.jd.extractor import extract_jd
 from tailrd.jd.slug import role_key
 from tailrd.models.application import Application, Status
+from tailrd.output.mirror import resolve_run_dir
 from tailrd.tracker.compare import cv_lines, diff_lines
 from tailrd.tracker.export import from_csv, to_csv
-from tailrd.tracker.repo import TrackerRepo
+from tailrd.tracker.repo import FOLLOW_UP_DAYS, TrackerRepo
 
 router = APIRouter()
 MAX_IMPORT_BYTES = 2 * 1024 * 1024
@@ -38,14 +39,9 @@ def _repo(request: Request) -> TrackerRepo:
     return TrackerRepo(request.app.state.settings.data_dir / "tailrd.db")
 
 
-def _app_files(output_dir: Path, app: Application) -> list[str]:
-    if not app.run_dir:
-        return []
-    try:
-        folder = ensure_inside(output_dir, Path(app.run_dir))
-    except OutputPathError:
-        return []
-    if not folder.is_dir():
+def _app_files(output_dir: Path, link_dir: str, app: Application) -> list[str]:
+    folder = resolve_run_dir(output_dir, link_dir, app.run_dir)
+    if folder is None:
         return []
     return sorted(p.name for p in folder.iterdir() if p.is_file() and p.suffix in TRACKER_MEDIA)
 
@@ -103,17 +99,28 @@ _FIELD_ALIASES: dict[str, str] = {
     "status": "status",
 }  # fmt: skip
 _ENTRY_SPLIT = re.compile(r"[,;|\n]+")
+# "#12" picks application 12 exactly, "#10-15" the numbers 10 to 15 (the # column).
+_NUMBER = re.compile(r"#(\d{1,9})(?:-#?(\d{1,9}))?")
 
 
 def parse_query(text: str) -> list[list[tuple[str, str]]]:
     """Search entries, split at commas (or ; and |): an application matches when it fits any
     entry, and fits an entry when it holds every (field, word) of it ("" field = anywhere).
-    "Siemens, Bosch backend" -> [[("", "siemens")], [("", "bosch"), ("", "backend")]]."""
+    "Siemens, Bosch backend" -> [[("", "siemens")], [("", "bosch"), ("", "backend")]].
+    "#12" and "#10-15" become ("#", "12-12") and ("#", "10-15"): an exact number range."""
     entries: list[list[tuple[str, str]]] = []
     for chunk in _ENTRY_SPLIT.split(text.casefold()):
         terms: list[tuple[str, str]] = []
         field = ""
         for word in chunk.split():
+            if not word.strip("#"):  # a bare "#" is a number still being typed: no filter
+                continue
+            number = _NUMBER.fullmatch(word)
+            if number:
+                low, high = number.group(1), number.group(2) or number.group(1)
+                terms.append(("#", f"{min(int(low), int(high))}-{max(int(low), int(high))}"))
+                field = ""
+                continue
             name, colon, rest = word.partition(":")
             if colon and name in _FIELD_ALIASES:
                 field = _FIELD_ALIASES[name]
@@ -134,6 +141,7 @@ def _haystacks(app: Application) -> dict[str, str]:
         "ref": app.job_id.casefold(),
         "note": app.notes.casefold(),
         "status": app.status,
+        "#": str(app.id or ""),
     }
     # A plain word looks at what names the application first ("main"); notes only as a fallback.
     fields["main"] = " ".join(
@@ -144,7 +152,14 @@ def _haystacks(app: Application) -> dict[str, str]:
 
 
 def _fits(hay: dict[str, str], terms: list[tuple[str, str]], anywhere: str) -> bool:
-    return all(word in hay[field or anywhere] for field, word in terms)
+    for field, word in terms:
+        if field == "#":
+            low, _, high = word.partition("-")
+            if not hay["#"] or not int(low) <= int(hay["#"]) <= int(high):
+                return False
+        elif word not in hay[field or anywhere]:
+            return False
+    return True
 
 
 def search(apps: list[Application], entries: list[list[tuple[str, str]]]) -> list[Application]:
@@ -195,14 +210,15 @@ async def tracker_page(
         link["dir"] = "asc" if not active or direction == "desc" else "desc"
         state = ("ascending" if direction == "asc" else "descending") if active else "none"
         headers[key] = {"label": label, "url": "/tracker?" + urlencode(link), "state": state}
-    out_dir = request.app.state.settings.output_dir
-    files_by_id = {a.id: _app_files(out_dir, a) for a in rows if a.id is not None}
+    s = request.app.state.settings
+    files_by_id = {a.id: _app_files(s.output_dir, s.link_dir, a) for a in rows if a.id is not None}
     counts = {s: sum(1 for a in all_rows if a.status == s) for s in STATUSES}
     ctx = {
         "rows": rows,
         "all_rows": all_rows,
         "total": len(matching),
         "due": repo.due(date.today()),
+        "snooze_days": FOLLOW_UP_DAYS,
         "statuses": STATUSES,
         "chosen": chosen or "",
         "q": needle,
@@ -234,9 +250,11 @@ def tracker_resume(request: Request, app_id: int) -> Response:
     for record in store.list_all():
         if jd_hash(record.shown.raw_text) == app.jd_hash:
             return redirect(f"/jobs/{record.id}/options")
-    out_dir = request.app.state.settings.output_dir
+    s = request.app.state.settings
+    folder = resolve_run_dir(s.output_dir, s.link_dir, app.run_dir)
     try:
-        folder = ensure_inside(out_dir, Path(app.run_dir))
+        if folder is None:
+            raise OSError("missing run folder")
         text = (folder / "jd.txt").read_text(encoding="utf-8")
     except (OutputPathError, OSError):
         return error_page(
@@ -266,9 +284,11 @@ async def tracker_file(request: Request, app_id: int, filename: str) -> Response
     app = _repo(request).get(app_id)
     if app is None or not app.run_dir or "/" in filename or "\\" in filename:
         return Response(status_code=404)
-    out_dir = request.app.state.settings.output_dir
+    s = request.app.state.settings
+    folder = resolve_run_dir(s.output_dir, s.link_dir, app.run_dir)
+    if folder is None:
+        return Response(status_code=404)
     try:
-        folder = ensure_inside(out_dir, Path(app.run_dir))
         target = ensure_inside(folder, folder / filename)
     except OutputPathError:
         return Response(status_code=404)
@@ -372,14 +392,39 @@ async def tracker_compare(request: Request, a: int, b: int, lang: str = "") -> R
     try:
         if first is None or second is None:
             raise ProfileValidationError("One of these applications does not exist.")
-        out = request.app.state.settings.output_dir
+        s = request.app.state.settings
         lines = diff_lines(
-            cv_lines(out, first.run_dir, lang or None), cv_lines(out, second.run_dir, lang or None)
+            cv_lines(s.output_dir, first.run_dir, lang or None, link_dir=s.link_dir),
+            cv_lines(s.output_dir, second.run_dir, lang or None, link_dir=s.link_dir),
         )
     except TailrdError as exc:
         return error_page(request, exc, "/tracker")
     ctx = {"first": first, "second": second, "lines": lines, "lang": lang}
     return render_page(request, "tracker_compare.html", ctx)
+
+
+@router.post("/tracker/{app_id}/follow-up")
+async def tracker_follow_up(
+    request: Request,
+    app_id: int,
+    action: str = Form(...),
+    back: str = Form(""),
+) -> Response:
+    """Done removes the reminder; Snooze moves it a week from today. The status stays."""
+    if action not in ("done", "snooze"):
+        return error_page(request, ProfileValidationError("Unknown reminder action."), "/tracker")
+    later = date.today() + timedelta(days=FOLLOW_UP_DAYS) if action == "snooze" else None
+    updated = _repo(request).set_follow_up(app_id, later)
+    if updated is None:
+        return error_page(
+            request, ProfileValidationError("That application does not exist."), "/tracker"
+        )
+    name = f"{updated.company}, {updated.role}"
+    if later is None:
+        set_flash(request, f"Followed up: {name}. Its reminder is removed.")
+    else:
+        set_flash(request, f"Snoozed: {name}. You will be reminded on {later.isoformat()}.")
+    return redirect(back if back.startswith("/tracker?") else "/tracker")
 
 
 @router.post("/tracker/{app_id}")
@@ -403,14 +448,18 @@ async def tracker_update(
         return error_page(
             request, ProfileValidationError("Choose one of the listed statuses."), "/tracker"
         )
-    updated = _repo(
-        request
-    ).set_status(
+    repo = _repo(request)
+    current = repo.get(app_id)
+    # An emptied "Remind me on" box removes the reminder. One that was empty already stays
+    # empty, so the first move to "applied" still plans the usual follow-up.
+    clear = follow_up_on is None and current is not None and current.follow_up_on is not None
+    updated = repo.set_status(
         app_id,
         status,  # type: ignore[arg-type]
         date.today(),
         notes.strip()[:2000],
         follow_up_on,
+        clear_follow_up=clear,
     )
     if updated is None:
         return error_page(
