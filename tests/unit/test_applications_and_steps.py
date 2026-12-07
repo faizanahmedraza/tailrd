@@ -327,9 +327,10 @@ def test_follow_up_reminders_can_be_done_snoozed_or_cleared(client: TestClient) 
     assert "Time to follow up" in page and "(3 applications)" in page
     assert 'action="/tracker/1/follow-up"' in page and 'value="snooze"' in page
 
-    back = "/tracker?status=&q=&per_page=10&sort=added&dir=desc&page=1"
+    back = "/tracker?status=&q=&per_page=10&sort=added&dir=desc&page=1&fu=1"
     done = client.post("/tracker/1/follow-up", data={"action": "done", "back": back})
     assert "Its reminder is removed" in done.text and "(2 applications)" in done.text
+    assert 'id="follow-up" class="notice" role="status" open' in done.text  # panel stays open
     assert repo.get(1).follow_up_on is None and repo.get(1).status == "applied"
 
     client.post("/tracker/2/follow-up", data={"action": "snooze"})
@@ -342,6 +343,33 @@ def test_follow_up_reminders_can_be_done_snoozed_or_cleared(client: TestClient) 
     assert "Time to follow up" not in client.get("/tracker").text
     assert client.post("/tracker/3/follow-up", data={"action": "nope"}).status_code == 400
     assert repo.get(3).follow_up_on is None
+
+
+def test_follow_up_bulk_actions_and_filter_links(client: TestClient) -> None:
+    repo = client.repo  # type: ignore[attr-defined]
+    for n, company in enumerate(("Siemens", "Bosch", "Zeiss", "SAP", "Otto"), start=1):
+        add(repo, n, company)
+        repo.set_status(n, "applied", date(2026, 1, 1))
+    repo.set_follow_up(4, date.today() + timedelta(days=30))  # not due: must stay untouched
+    page = client.get("/tracker").text
+    assert "Snooze all 7 days" in page and "Done all" in page
+    assert "q=%231-3%2C+%235" in page or "q=%231-3%2C%20%235" in page  # "#1-3, #5"
+    assert 'href="/tracker?q=%232&amp;per_page=10&amp;fu=1"' in page
+
+    only = client.get("/tracker", params={"q": "#1-3, #5"}).text
+    assert rows(only) == 4 and "<strong>SAP</strong>" not in only
+
+    client.post("/tracker/follow-up/all", data={"action": "snooze", "ids": [1, 2, 4]})
+    tomorrow_week = date.today() + timedelta(days=7)
+    assert repo.get(1).follow_up_on == tomorrow_week == repo.get(2).follow_up_on
+    assert repo.get(4).follow_up_on == date.today() + timedelta(days=30)  # was not due
+    assert repo.get(3).follow_up_on is not None and repo.get(3).follow_up_on < date.today()
+
+    done = client.post("/tracker/follow-up/all", data={"action": "done", "ids": [3, 5]})
+    assert "Followed up on 2 applications" in done.text
+    assert repo.get(3).follow_up_on is None and repo.get(5).follow_up_on is None
+    assert "Time to follow up" not in client.get("/tracker").text
+    assert client.post("/tracker/follow-up/all", data={"action": "nope"}).status_code == 400
 
 
 def test_first_move_to_applied_with_an_empty_reminder_still_plans_one(client: TestClient) -> None:

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.30.0 (2026-12-07)
+
+- Follow-up reminders on `/tracker`:
+  - Added **Done all** and **Snooze all 7 days** to the "Time to follow up" panel (`POST /tracker/follow-up/all`). They only change the listed applications that are still due, and Done all asks for confirmation.
+  - Restyled the panel with a summary bar (count, "Show them in the table") and compact pill buttons with icons, including the per-row Done and Snooze.
+  - The panel stays open and in view after any Done or Snooze.
+  - Each `#id` in the panel, and "Show them in the table", fills the search with exactly those applications (for example `#1-3, #5`).
+  - Clicking a desktop follow-up notification now opens the Applications table with only the due application(s) instead of the whole list.
+- Take the tour and Demo & Guide:
+  - The tour has 13 steps (new: Roles, tracker search, Gmail/CSV/reminder actions, Desktop notifications) and repositions its highlight once per frame on scroll and resize.
+  - The Guide page has 8 steps and now covers Roles, Job search, multiple profiles, tracker search, reminders, Gmail check, CSV and notifications.
+
 ## 0.29.0 (2026-12-07)
 
 - WSL / Windows destination as final output directory (`TAILRD_LINK_DIR`):

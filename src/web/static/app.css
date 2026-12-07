@@ -514,7 +514,7 @@ button:disabled, button[aria-busy=true] { opacity: 0.7; cursor: wait; transform:
 .card-tools { display: inline-flex; align-items: center; gap: var(--s1); }
 .card-tools form { margin: 0; }
 @media (pointer: coarse) {
-  button.sm, .button.sm, .icon-btn { min-height: 44px; }
+  button.sm, .button.sm, .icon-btn, .fu-btn, .fu-btn.sm { min-height: 44px; }
   .icon-btn { width: 44px; height: 44px; }
 }
 
@@ -960,6 +960,36 @@ summary.profile-section-head h2 { margin: 0; }
 .follow-up-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); padding: 6px 0; }
 .follow-up-list li + li { border-top: var(--rule); }
 .follow-up-actions form { display: flex; gap: var(--s2); }
+.follow-up-bulk {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2);
+  margin: var(--s2) 0; padding: var(--s2) var(--s3);
+  background: color-mix(in srgb, var(--primary) 10%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--primary) 35%, var(--border));
+  border-radius: 8px;
+}
+.fu-bulk-info { display: flex; align-items: center; gap: var(--s2); font-size: var(--fs-sm); }
+.fu-count {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 26px; padding: 0 6px;
+  border-radius: 999px; background: var(--primary); color: var(--on-primary);
+  font-weight: 700; font-size: var(--fs-sm); font-variant-numeric: tabular-nums;
+}
+.fu-bulk-text { display: flex; flex-direction: column; line-height: 1.25; }
+.fu-show { font-size: var(--fs-xs); font-weight: 500; }
+.fu-bulk-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.fu-btn {
+  display: inline-flex; align-items: center; gap: 5px; border-radius: 999px; padding: 4px 12px; min-height: 30px;
+  font-size: var(--fs-sm); font-weight: 600; cursor: pointer;
+  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease), transform var(--dur) var(--ease);
+}
+.fu-btn.sm { padding: 3px 10px; min-height: 28px; font-size: var(--fs-xs); }
+.fu-btn svg { flex: none; width: 14px; height: 14px; }
+.fu-btn.sm svg { width: 12px; height: 12px; }
+.fu-btn-done { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.fu-btn-done:hover { border-color: var(--primary); box-shadow: 0 2px 8px color-mix(in srgb, var(--primary) 40%, transparent); transform: translateY(-1px); }
+.fu-btn-snooze { background: var(--surface); border-color: var(--primary); color: var(--primary); }
+.fu-btn-snooze:hover { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 12%, var(--surface)); transform: translateY(-1px); }
+.fu-btn:active { transform: translateY(0); }
+@media (prefers-reduced-motion: reduce) { .fu-btn, .fu-btn:hover { transition: none; transform: none; } }
 /* A "?" next to a label: hover, focus or click shows the help panel below it. */
 .label-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
 .label-row > label { margin: 0; }

@@ -8,7 +8,7 @@
     <span class="kicker">Tracker</span>
     <h1>Applications</h1>
   </div>
-  <div class="actions">
+  <div class="actions" data-tour="tracker-actions">
     <a class="button sm" href="/tracker/mail">Check Gmail{% if mail_pending %} ({{ mail_pending }}){% endif %}</a>
     <a class="button sm" href="/tracker/export.csv">Export applications (CSV)</a>
     <form method="post" action="/tracker/import" enctype="multipart/form-data" class="inline" data-busy="Importing your applications...">
@@ -22,18 +22,43 @@
 
 {% set query = {"status": chosen, "q": q, "per_page": per_page, "sort": sort, "dir": direction} %}
 {% if due %}
-{% set back = "/tracker?" ~ (query | urlencode) ~ "&page=" ~ page %}
-<details class="notice" role="status">
+{% set back = "/tracker?" ~ (query | urlencode) ~ "&page=" ~ page ~ "&fu=1" %}
+<details id="follow-up" class="notice" role="status"{% if follow_up_open %} open{% endif %}>
   <summary><strong>Time to follow up</strong> ({{ due | length }} {{ "application" if due | length == 1 else "applications" }})</summary>
+  {% if due | length > 1 %}
+  <div class="follow-up-bulk" role="group" aria-label="Actions for all {{ due | length }} due reminders">
+    <div class="fu-bulk-info">
+      <span class="fu-count" aria-hidden="true">{{ due | length }}</span>
+      <span class="fu-bulk-text">
+        <strong>{{ due | length }} reminders due</strong>
+        {% if due_show_url %}<a href="{{ due_show_url }}" class="fu-show">Show them in the table <span aria-hidden="true">&rarr;</span></a>{% endif %}
+      </span>
+    </div>
+    <div class="fu-bulk-actions">
+      <form method="post" action="/tracker/follow-up/all" data-confirm="Mark all {{ due | length }} as followed up? Their reminders are removed.">
+        <input type="hidden" name="back" value="{{ back }}">
+        <input type="hidden" name="action" value="done">
+        {% for id in due_ids %}<input type="hidden" name="ids" value="{{ id }}">{% endfor %}
+        <button type="submit" class="fu-btn fu-btn-done" data-confirm-label="Done all" aria-label="Done all: followed up with all {{ due | length }} applications. Removes their reminders."><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M4.5 10.5l3.5 3.5 7.5-8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Done all</button>
+      </form>
+      <form method="post" action="/tracker/follow-up/all">
+        <input type="hidden" name="back" value="{{ back }}">
+        <input type="hidden" name="action" value="snooze">
+        {% for id in due_ids %}<input type="hidden" name="ids" value="{{ id }}">{% endfor %}
+        <button type="submit" class="fu-btn fu-btn-snooze" aria-label="Snooze the reminders of all {{ due | length }} applications by {{ snooze_days }} days"><svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 6v4.2l2.8 1.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Snooze all {{ snooze_days }} days</button>
+      </form>
+    </div>
+  </div>
+  {% endif %}
   <ul class="follow-up-list">
     {% for a in due %}
     <li>
-      <span><span class="muted">#{{ a.id }}</span> {{ a.company }}, {{ a.role }} <span class="muted">(since {{ a.follow_up_on.isoformat() }})</span></span>
+      <span><a class="muted" href="/tracker?{{ {'q': '#' ~ a.id, 'per_page': per_page, 'fu': 1} | urlencode }}" title="Show only this application">#{{ a.id }}</a> {{ a.company }}, {{ a.role }} <span class="muted">(since {{ a.follow_up_on.isoformat() }})</span></span>
       <span class="follow-up-actions">
         <form method="post" action="/tracker/{{ a.id }}/follow-up">
           <input type="hidden" name="back" value="{{ back }}">
-          <button type="submit" name="action" value="done" class="sm" aria-label="Done: followed up with {{ a.company }}, {{ a.role }}. Removes the reminder.">Done</button>
-          <button type="submit" name="action" value="snooze" class="sm" aria-label="Snooze the reminder for {{ a.company }}, {{ a.role }} by {{ snooze_days }} days">Snooze {{ snooze_days }} days</button>
+          <button type="submit" name="action" value="done" class="fu-btn fu-btn-done sm" aria-label="Done: followed up with {{ a.company }}, {{ a.role }}. Removes the reminder."><svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><path d="M4.5 10.5l3.5 3.5 7.5-8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Done</button>
+          <button type="submit" name="action" value="snooze" class="fu-btn fu-btn-snooze sm" aria-label="Snooze the reminder for {{ a.company }}, {{ a.role }} by {{ snooze_days }} days"><svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true"><circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 6v4.2l2.8 1.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Snooze {{ snooze_days }} days</button>
         </form>
       </span>
     </li>

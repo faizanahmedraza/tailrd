@@ -21,6 +21,19 @@
   const isEnabled = () => isSupported() && permission() === "granted" && readPref() !== "off";
   const canPrompt = () => isSupported() && permission() === "default" && readPref() !== "off";
 
+  // "3, 7, 8, 9" -> "#3, #7-9": the tracker search syntax, so a click shows only those rows.
+  function trackerUrl(ids) {
+    const nums = Array.from(new Set(ids.map(Number).filter(Number.isInteger))).sort((a, b) => a - b);
+    const runs = [];
+    nums.forEach((n) => {
+      const last = runs[runs.length - 1];
+      if (last && n === last[1] + 1) last[1] = n;
+      else runs.push([n, n]);
+    });
+    const q = runs.map(([lo, hi]) => (lo === hi ? "#" + lo : "#" + lo + "-" + hi)).join(", ");
+    return q && q.length <= 300 ? "/tracker?q=" + encodeURIComponent(q) : "/tracker";
+  }
+
   function notify(title, options = {}) {
     if (!isEnabled() && !options.force) return null;
     if (!isSupported() || permission() !== "granted") return null;
@@ -31,7 +44,7 @@
       });
       n.onclick = () => {
         try { window.focus(); } catch (_) {}
-        if (options.url && window.location.pathname !== options.url) {
+        if (options.url && window.location.pathname + window.location.search !== options.url) {
           window.location.href = options.url;
         }
         try { n.close(); } catch (_) {}
@@ -87,14 +100,14 @@
         notify("Follow-up due: " + a.company, {
           body: a.role + when,
           tag: "tailrd-due-" + a.id,
-          url: "/tracker",
+          url: trackerUrl([a.id]),
         });
       } else {
         const preview = unseen.slice(0, 3).map((a) => a.company).join(", ") + (unseen.length > 3 ? ", ..." : "");
         notify(unseen.length + " follow-up reminders due", {
           body: preview,
           tag: "tailrd-due-batch",
-          url: "/tracker",
+          url: trackerUrl(unseen.map((a) => a.id)),
         });
       }
     } catch (_) { /* retry on next tick */ }

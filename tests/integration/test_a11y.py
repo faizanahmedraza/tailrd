@@ -227,7 +227,7 @@ def test_tour_walks_across_pages_and_ends_with_escape(base_url: str) -> None:
         page.locator("[data-tour-start]").first.click()
         card = page.locator(".tour-card")
         card.wait_for()
-        assert "Step 1 of 10" in (card.text_content() or "")
+        assert "Step 1 of 13" in (card.text_content() or "")
         assert card.get_attribute("role") == "dialog"
         for _ in range(5):
             page.locator("[data-tour-next]").click()

@@ -272,9 +272,9 @@ def test_due_followup_reminder_fires_once_per_day_and_links_to_tracker(tmp_path:
         page.wait_for_timeout(200)
         assert page.evaluate("window.__TAILRD_NOTIFY_SPY.calls.length") == 1
 
-        # Clicking the notification navigates to /tracker
+        # Clicking the notification opens the tracker filtered to that application (#1)
         page.evaluate("() => { window.__TAILRD_NOTIFY_SPY.calls[0].onclick(); }")
-        page.wait_for_url("**/tracker")
+        page.wait_for_url("**/tracker?q=%231")
 
         # Navigating to another page on the same day also stays silent
         page.goto(base_url + "/settings")

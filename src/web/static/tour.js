@@ -5,11 +5,11 @@
   const STEPS = [
     {
       path: "/", target: null, title: "Welcome to Tailrd",
-      text: "This tour shows the places you will use, in about a minute. Leave it any time with Esc or Skip tour.",
+      text: "This tour shows the places you will use, in about two minutes. Leave it any time with Esc or Skip tour.",
     },
     {
       path: "/", target: "nav", title: "Everything is one click away",
-      text: "Home, New job, Profile, Applications and Settings. The badge on the right names the AI model and says whether it runs on this computer.",
+      text: "Home, Roles, Profile, Applications and Settings. Job search appears here once you turn it on in Settings. The badge on the right names the AI model and says whether it runs on this computer; with several profiles, a switcher shows next to it.",
     },
     {
       path: "/", target: "home-profile", title: "1. Your profile comes first",
@@ -32,12 +32,24 @@
       text: "Job description, review and questions, options, then the fit report with your PDFs. Unfinished jobs are kept as drafts, so you can come back later.",
     },
     {
-      path: "/tracker", target: "tracker", title: "Applications",
-      text: "Every job you generate is listed here. Set its status, a reminder date and a note, export the list, or compare two CVs.",
+      path: "/roles", target: "roles-main", title: "Best-fit roles and Master CV",
+      text: "Tailrd reads your profile and suggests the roles that fit you best, with the gaps to watch. For any of them it can write a Master CV in German and English.",
+    },
+    {
+      path: "/tracker", target: "tracker", title: "Find any application fast",
+      text: "Every job you generate is listed here. Results update as you type: separate names with commas, use #12 or #10-15 for numbers, or company: and status: to pick a field.",
+    },
+    {
+      path: "/tracker", target: "tracker-actions", title: "Check Gmail, export and import",
+      text: "Check Gmail looks for employer replies (read-only) and proposes status changes you confirm. Export or import your list as CSV. When a follow-up is due, a Time to follow up panel appears above the table with Done and Snooze, one at a time or all at once.",
     },
     {
       path: "/settings", target: "settings-ai", title: "Choose your AI model",
-      text: "Use Ollama on this computer, or paste an API key for Gemini, OpenAI or Anthropic. Keys are saved in .env and never shown again.",
+      text: "Use Ollama on this computer, or paste an API key for Gemini, OpenAI or Anthropic. Keys are saved in .env and never shown again. Gmail check and Job search are optional and set up further down.",
+    },
+    {
+      path: "/settings", target: "settings-notify", title: "Desktop notifications",
+      text: "Turn these on to get a browser notification when a long task finishes in a background tab or a follow-up is due. Clicking a reminder opens the Applications table with only those applications.",
     },
     {
       path: "/demo", target: "demo-run", title: "Try it with made-up data",
@@ -60,10 +72,18 @@
   let layer = null;
   let current = -1;
   let opener = null;
+  let frame = 0;
+
+  // Scroll and resize fire many times per frame; reposition once per frame.
+  function schedulePlace() {
+    if (frame) return;
+    frame = window.requestAnimationFrame(() => { frame = 0; place(); });
+  }
 
   function end() {
     state.clear();
     current = -1;
+    if (frame) { window.cancelAnimationFrame(frame); frame = 0; }
     if (layer) {
       layer.backdrop.remove();
       layer.spot.remove();
@@ -71,8 +91,8 @@
       layer = null;
     }
     document.removeEventListener("keydown", onKey, true);
-    window.removeEventListener("resize", place);
-    window.removeEventListener("scroll", place, true);
+    window.removeEventListener("resize", schedulePlace);
+    window.removeEventListener("scroll", schedulePlace, true);
     if (opener && document.contains(opener)) opener.focus();
   }
 
@@ -101,8 +121,8 @@
     card.setAttribute("aria-describedby", "tour-text");
     document.body.append(backdrop, spot, card);
     document.addEventListener("keydown", onKey, true);
-    window.addEventListener("resize", place);
-    window.addEventListener("scroll", place, true);
+    window.addEventListener("resize", schedulePlace);
+    window.addEventListener("scroll", schedulePlace, true);
     return { backdrop, spot, card };
   }
 

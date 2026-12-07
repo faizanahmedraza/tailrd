@@ -134,6 +134,24 @@ def parse_query(text: str) -> list[list[tuple[str, str]]]:
     return entries
 
 
+def _back_to_panel(back: str) -> str:
+    """Return to the same table view with the follow-up panel still open and in view."""
+    target = back if back.startswith("/tracker?") else "/tracker?fu=1"
+    return target + "#follow-up"
+
+
+def id_query(ids: list[int]) -> str:
+    """Search text that lists exactly these applications: [3, 7, 8, 9] -> "#3, #7-9"."""
+    runs: list[list[int]] = []
+    for n in sorted(set(ids)):
+        if runs and n == runs[-1][1] + 1:
+            runs[-1][1] = n
+        else:
+            runs.append([n, n])
+    text = ", ".join(f"#{lo}" if lo == hi else f"#{lo}-{hi}" for lo, hi in runs)
+    return text if len(text) <= QUERY_LIMIT else ""
+
+
 def _haystacks(app: Application) -> dict[str, str]:
     fields = {
         "company": app.company.casefold(),
@@ -185,6 +203,7 @@ async def tracker_page(
     per_page: int = 10,
     sort: str = "added",
     order: str = Query("", alias="dir"),
+    fu: str = "",
 ) -> Response:
     chosen: Status | None = status if status in STATUSES else None  # type: ignore[assignment]
     per_page = per_page if per_page in PER_PAGE_CHOICES else PER_PAGE_CHOICES[0]
@@ -213,11 +232,19 @@ async def tracker_page(
     s = request.app.state.settings
     files_by_id = {a.id: _app_files(s.output_dir, s.link_dir, a) for a in rows if a.id is not None}
     counts = {s: sum(1 for a in all_rows if a.status == s) for s in STATUSES}
+    due = repo.due(date.today())
+    due_ids = [a.id for a in due if a.id is not None]
+    due_query = id_query(due_ids)
     ctx = {
         "rows": rows,
         "all_rows": all_rows,
         "total": len(matching),
-        "due": repo.due(date.today()),
+        "due": due,
+        "due_ids": due_ids,
+        "follow_up_open": fu == "1",
+        "due_show_url": "/tracker?" + urlencode({"q": due_query, "per_page": per_page, "fu": 1})
+        if due_query
+        else "",
         "snooze_days": FOLLOW_UP_DAYS,
         "statuses": STATUSES,
         "chosen": chosen or "",
@@ -403,6 +430,34 @@ async def tracker_compare(request: Request, a: int, b: int, lang: str = "") -> R
     return render_page(request, "tracker_compare.html", ctx)
 
 
+@router.post("/tracker/follow-up/all")
+async def tracker_follow_up_all(
+    request: Request,
+    action: str = Form(...),
+    ids: list[int] = Form(default=[]),
+    back: str = Form(""),
+) -> Response:
+    """Done or Snooze for every listed application that is still due (others are left alone)."""
+    if action not in ("done", "snooze"):
+        return error_page(request, ProfileValidationError("Unknown reminder action."), "/tracker")
+    repo = _repo(request)
+    wanted = set(ids)
+    chosen = [a for a in repo.due(date.today()) if a.id in wanted]
+    later = date.today() + timedelta(days=FOLLOW_UP_DAYS) if action == "snooze" else None
+    for a in chosen:
+        if a.id is not None:
+            repo.set_follow_up(a.id, later)
+    n = len(chosen)
+    noun = "application" if n == 1 else "applications"
+    if n == 0:
+        set_flash(request, "Nothing to update: these reminders were already handled.")
+    elif later is None:
+        set_flash(request, f"Followed up on {n} {noun}. Their reminders are removed.")
+    else:
+        set_flash(request, f"Snoozed {n} {noun}. You will be reminded on {later.isoformat()}.")
+    return redirect(_back_to_panel(back))
+
+
 @router.post("/tracker/{app_id}/follow-up")
 async def tracker_follow_up(
     request: Request,
@@ -424,7 +479,7 @@ async def tracker_follow_up(
         set_flash(request, f"Followed up: {name}. Its reminder is removed.")
     else:
         set_flash(request, f"Snoozed: {name}. You will be reminded on {later.isoformat()}.")
-    return redirect(back if back.startswith("/tracker?") else "/tracker")
+    return redirect(_back_to_panel(back))
 
 
 @router.post("/tracker/{app_id}")
