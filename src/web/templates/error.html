@@ -5,9 +5,11 @@
   <div class="page-head">
     <span class="kicker">Something needs attention</span>
     <h1 id="err-heading">That did not work</h1>
+    {# The pop-up below fades after a few seconds; the reason stays here, under the heading. #}
+    <p class="lede" data-error-message>{{ message }}</p>
   </div>
   <p class="alert" role="alert" data-toast="error">{{ message }}</p>
-  <p class="muted">Nothing was saved. Go back, fix it, and try again. If it keeps happening, check the model settings or run <code>tailrd doctor</code> in a terminal.</p>
+  <p class="muted">{{ hint }}</p>
   {% if error_detail %}
   <details class="error-debug" open>
     <summary>Root Error Details (dev)</summary>
@@ -30,7 +32,7 @@
   {% endif %}
   <div class="actions">
     <a class="button primary" href="{{ back }}">Back and try again</a>
-    <a class="button" href="/settings">Switch AI model</a>
+    {% if show_ai_settings %}<a class="button" href="/settings">Switch AI model</a>{% endif %}
     <a class="button" href="/">Home</a>
   </div>
 </section>

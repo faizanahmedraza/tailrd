@@ -140,7 +140,10 @@ def download_page(
                     body = _read_limited(resp, max_bytes)
                     encoding = resp.encoding or "utf-8"
             except httpx.TimeoutException as exc:
-                raise JdFetchError(f"The page took too long to answer. {_PASTE}") from exc
+                raise JdFetchError(
+                    "The website did not answer in time. Some career sites only open in a normal "
+                    f"browser and ignore programs like Tailrd. {_PASTE}"
+                ) from exc
             except httpx.HTTPError as exc:
                 raise JdFetchError(f"The page could not be opened. {_PASTE}") from exc
             return DownloadedPage(body.decode(encoding, errors="replace"), current, ctype)

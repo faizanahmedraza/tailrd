@@ -14,9 +14,11 @@
   {% endif %}
 </div>
 {% if run.warnings %}
-<div class="notice" role="status"><strong>Please check before you send anything:</strong>
+{# A few notes stay open; a long list starts folded so it does not push the report down. #}
+<details class="notice" role="status" data-report-warnings{% if run.warnings | length <= 3 %} open{% endif %}>
+  <summary><strong>Please check before you send anything</strong> ({{ run.warnings | length }} {{ "note" if run.warnings | length == 1 else "notes" }})</summary>
   <ul>{% for w in run.warnings %}<li>{{ w }}</li>{% endfor %}</ul>
-</div>
+</details>
 {% endif %}
 
 {% if similar_apps %}

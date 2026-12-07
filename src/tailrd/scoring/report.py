@@ -5,7 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date
 
-from tailrd.generate.humanizer import Flag
 from tailrd.llm.prompt_loader import load_prompt
 from tailrd.models.analysis import Analysis
 from tailrd.models.documents import CvContent, Lang
@@ -37,7 +36,6 @@ class ReportInput:
     warnings: list[str] = field(default_factory=list)
     replaced: list[str] = field(default_factory=list)
     changes: list[tuple[str, str]] = field(default_factory=list)
-    flags: list[Flag] = field(default_factory=list)
 
 
 def build_analysis(inp: ReportInput) -> tuple[Analysis, AtsDetail]:
@@ -152,8 +150,6 @@ def render_markdown(inp: ReportInput, analysis: Analysis, detail: AtsDetail) -> 
             "- Wording changes by the style check:",
             *[f"  - {b!r} became {c!r}" for b, c in inp.changes],
         ]
-    if inp.flags:
-        lines += ["- Style points still open:", *[f"  - {f.describe()}" for f in inp.flags]]
     if inp.warnings:
         lines += ["", "### Notes", *_bullets(inp.warnings)]
     lines += ["", f"> {DISCLAIMER}", ""]

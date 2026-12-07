@@ -140,7 +140,8 @@ def test_timeout_gives_clear_error() -> None:
     def handler(req: httpx.Request) -> httpx.Response:
         raise httpx.ReadTimeout("slow")
 
-    with pytest.raises(JdFetchError, match="too long"):
+    # Some career sites ignore anything that is not a real browser; say so and what works instead.
+    with pytest.raises(JdFetchError, match=r"only open in a normal browser.*Paste the job text"):
         fetch_page("https://jobs.example.com/j", client=client_for(handler), resolver=resolver)
 
 

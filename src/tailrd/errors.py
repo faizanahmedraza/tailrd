@@ -139,6 +139,16 @@ def format_error_detail_terminal(exc: BaseException) -> str:
     return "\n".join(lines)
 
 
+GENERAL_HINT = (
+    "Nothing was saved. Go back, fix it, and try again. If it keeps happening, check the model "
+    "settings or run tailrd doctor in a terminal."
+)
+LINK_HINT = (
+    "Nothing was saved. Open the job in your browser, copy the job text (Ctrl+A, then Ctrl+C) "
+    "and paste it into the job text box instead of the link."
+)
+
+
 def error_context(
     is_dev: bool,
     exc: BaseException,
@@ -151,8 +161,12 @@ def error_context(
         if message is not None
         else (exc.user_message if isinstance(exc, TailrdError) else str(exc) or "Unexpected error.")
     )
+    # A job link that cannot be read has nothing to do with the AI model: say what works instead.
+    link_problem = isinstance(exc, JdFetchError)
     return {
         "message": msg,
         "back": back,
+        "hint": LINK_HINT if link_problem else GENERAL_HINT,
+        "show_ai_settings": not link_problem,
         "error_detail": extract_error_detail(exc) if is_dev else None,
     }

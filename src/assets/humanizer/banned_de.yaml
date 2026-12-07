@@ -1,27 +1,62 @@
 # Floskeln, die nach Vorlage oder KI klingen. Groß-/Kleinschreibung egal, reguläre Ausdrücke.
-- {pattern: "hiermit bewerbe ich mich", reason: "Standardeinstieg"}
-- {pattern: "mit großem interesse (?:habe ich|las ich|bin ich)", reason: "Standardeinstieg"}
-- {pattern: "wie ich ihrer (?:stellenanzeige|anzeige|ausschreibung) entnehmen konnte", reason: "Standardeinstieg"}
-- {pattern: "auf ihre (?:stellenanzeige|anzeige|ausschreibung) bin ich", reason: "Standardeinstieg"}
-- {pattern: "\\bteam[- ]?player\\b", reason: "Floskel"}
-- {pattern: "\\bteamfähig(?:keit)?\\b", reason: "Floskel"}
-- {pattern: "\\bhoch[- ]?motiviert\\b", reason: "Floskel"}
-- {pattern: "\\bengagiert und motiviert\\b", reason: "Floskel"}
-- {pattern: "\\bbelastbar(?:keit)?\\b", reason: "Floskel"}
+# Der Grund wird dem Modell bei der Überarbeitung gezeigt; er sagt daher, was stattdessen gilt.
+
+# Standardeinstiege
+- {pattern: "hiermit bewerbe ich mich", reason: "Standardeinstieg; mit etwas Konkretem aus der Ausschreibung beginnen"}
+- {pattern: "mit großem interesse (?:habe ich|las ich|bin ich|verfolge ich)", reason: "Standardeinstieg; mit etwas Konkretem aus der Ausschreibung beginnen"}
+- {pattern: "wie ich ihrer (?:stellenanzeige|anzeige|ausschreibung) entnehmen konnte", reason: "Standardeinstieg; mit etwas Konkretem aus der Ausschreibung beginnen"}
+- {pattern: "auf ihre (?:stellenanzeige|anzeige|ausschreibung) bin ich", reason: "Standardeinstieg; mit etwas Konkretem aus der Ausschreibung beginnen"}
+- {pattern: "\\bin der heutigen (?:schnelllebigen|digitalen|dynamischen|modernen)", reason: "Floskel; sagen, was das Unternehmen konkret tut"}
+- {pattern: "\\bin zeiten (?:der|von) (?:digitalisierung|wandel|ki)\\b", reason: "Floskel; sagen, was das Unternehmen konkret tut"}
+
+# Selbstlob ohne Beleg
+- {pattern: "\\bteam[- ]?player\\b", reason: "Floskel; ein Beispiel für Zusammenarbeit nennen"}
+- {pattern: "\\bteamfähig(?:keit|e|en|er|es|em)?\\b", reason: "Floskel; ein Beispiel für Zusammenarbeit nennen"}
+- {pattern: "\\bhoch[- ]?motiviert(?:e|en|er|es|em)?\\b", reason: "Floskel; mit Belegen zeigen"}
+- {pattern: "\\bengagiert und motiviert\\b", reason: "Floskel; mit Belegen zeigen"}
+- {pattern: "\\bbelastbar(?:keit|e|en|er|es|em)?\\b", reason: "Floskel; mit Belegen zeigen"}
 - {pattern: "\\bflexibel und belastbar\\b", reason: "Floskel"}
-- {pattern: "\\bdynamisch(?:e|en|er|es)?\\b", reason: "Floskel"}
-- {pattern: "\\binnovativ(?:e|en|er|es)?\\b", reason: "Floskel"}
-- {pattern: "\\bganzheitlich(?:e|en|er|es)?\\b", reason: "Schlagwort"}
+- {pattern: "\\b(?:lösungs|ziel|ergebnis|kunden|detail)orientiert(?:e|en|er|es|em)?\\b", reason: "Floskel; ein Beispiel nennen"}
+- {pattern: "\\bproaktiv(?:e|en|er|es|em)?\\b", reason: "Schlagwort; sagen, was Sie selbst angestoßen haben"}
+- {pattern: "\\bhands[- ]on[- ]mentalität\\b", reason: "Schlagwort"}
+- {pattern: "\\b(?:ausgeprägte|hohe|starke) (?:kommunikationsstärke|kommunikationsfähigkeit|einsatzbereitschaft|lernbereitschaft)\\b", reason: "Floskel; mit Belegen zeigen"}
+- {pattern: "\\bzeichne mich (?:durch|aus)\\b", reason: "Floskel; die Tat selbst nennen"}
+- {pattern: "\\bverfüge über\\b", reason: "Amtsdeutsch; 'habe' oder ein Verb der Tätigkeit nutzen"}
+- {pattern: "\\bich bin (?:fest )?(?:davon )?überzeugt,? dass (?:ich|meine)", reason: "leere Behauptung; den Beleg nennen"}
+- {pattern: "\\bich bin mir sicher,? dass (?:ich|meine)", reason: "leere Behauptung; den Beleg nennen"}
+- {pattern: "\\b(?:perfekt|ideal|optimal) (?:zu|für) (?:ihr|ihnen|die stelle|diese stelle|diese position)", reason: "leere Behauptung; die Passung mit einer Tatsache zeigen"}
+- {pattern: "\\b(?:wertvolle )?bereicherung für ihr(?:\\s+\\w+)?\\b", reason: "Floskel; sagen, was Sie konkret beitragen"}
+- {pattern: "\\bihr (?:team|unternehmen) (?:tatkräftig )?(?:zu )?(?:bereichern|unterstützen)\\b", reason: "Floskel; sagen, woran Sie arbeiten würden"}
+- {pattern: "\\btatkräftig(?:e|en|er|es|em)?\\b", reason: "Floskel"}
+- {pattern: "\\bmehrwert (?:bieten|schaffen|liefern|generieren)\\b", reason: "Schlagwort; das Ergebnis nennen"}
+- {pattern: "\\bleidenschaft (?:für|ist)\\b", reason: "Floskel; mit einer Tat zeigen"}
+- {pattern: "\\bleidenschaftlich(?:e|en|er|es|em)?\\b", reason: "Floskel; mit einer Tat zeigen"}
+- {pattern: "\\bmit herzblut\\b", reason: "Floskel"}
+- {pattern: "\\bich brenne für\\b", reason: "Floskel"}
+- {pattern: "\\bmit (?:großer )?begeisterung\\b", reason: "Floskel; Interesse über ein konkretes Detail zeigen"}
+- {pattern: "\\bspannende[n]? (?:herausforderung|aufgabe)", reason: "Floskel; die Aufgabe konkret benennen"}
+
+# Schlagwörter und KI-typische Wörter
+- {pattern: "\\bdynamisch(?:e|en|er|es|em)?\\b", reason: "Floskel"}
+- {pattern: "\\binnovativ(?:e|en|er|es|em)?\\b", reason: "Floskel; die Neuerung benennen"}
+- {pattern: "\\bganzheitlich(?:e|en|er|es|em)?\\b", reason: "Schlagwort"}
 - {pattern: "\\bsynergie[n]?\\b", reason: "Schlagwort"}
-- {pattern: "\\bzeichne mich (?:durch|aus)\\b", reason: "Floskel"}
-- {pattern: "\\bverfüge über\\b", reason: "Amtsdeutsch"}
-- {pattern: "\\bich bin überzeugt,? dass (?:ich|meine)", reason: "leere Behauptung"}
-- {pattern: "\\b(?:perfekt|ideal|optimal) (?:zu|für) (?:ihr|ihnen|die stelle)", reason: "Floskel"}
-- {pattern: "\\bspannende[n]? herausforderung", reason: "Floskel"}
-- {pattern: "\\brenommiert(?:e|en|er|es)?\\b", reason: "Floskel"}
-- {pattern: "\\bnamhaft(?:e|en|er|es)?\\b", reason: "Floskel"}
-- {pattern: "\\bin der heutigen (?:schnelllebigen|digitalen|dynamischen)", reason: "Floskel"}
-- {pattern: "\\bunter beweis (?:zu )?stellen\\b", reason: "Floskel"}
-- {pattern: "\\bich freue mich auf die möglichkeit\\b", reason: "Standardschluss"}
-- {pattern: "über eine einladung zu einem (?:persönlichen )?(?:vorstellungs)?gespräch freue ich mich", reason: "Standardschluss"}
-- {pattern: "\\bleidenschaft für\\b", reason: "Floskel"}
+- {pattern: "\\brenommiert(?:e|en|er|es|em)?\\b", reason: "Floskel"}
+- {pattern: "\\bnamhaft(?:e|en|er|es|em)?\\b", reason: "Floskel"}
+- {pattern: "\\bnahtlos(?:e|en|er|es|em)?\\b", reason: "KI-typisches Wort; sagen, was funktioniert hat"}
+- {pattern: "\\bwegweisend(?:e|en|er|es|em)?\\b", reason: "KI-typisches Wort"}
+- {pattern: "\\bbahnbrechend(?:e|en|er|es|em)?\\b", reason: "KI-typisches Wort"}
+- {pattern: "\\btiefgreifend(?:e|en|er|es|em)?\\b", reason: "KI-typisches Wort"}
+- {pattern: "\\bvielschichtig(?:e|en|er|es|em)?\\b", reason: "KI-typisches Wort"}
+- {pattern: "\\bmeine (?:berufliche )?reise\\b", reason: "KI-typische Wendung; die konkreten Stationen nennen"}
+- {pattern: "\\b(?:digitale[n]?|technologische[n]?|sich wandelnde[n]?) landschaft\\b", reason: "KI-typische Wendung; Markt oder Fachgebiet nennen"}
+- {pattern: "\\bein(?:zu)?tauchen in\\b", reason: "KI-typische Wendung"}
+- {pattern: "\\bunter beweis (?:zu )?stellen\\b", reason: "Floskel; 'zeigen'"}
+- {pattern: "\\bnicht nur\\b[^.!?]{1,80}\\bsondern auch\\b", reason: "KI-typische Konstruktion; zwei klare Aussagen machen"}
+- {pattern: "(?:^|(?<=[.!?]\\s))(?:des weiteren|ferner|abschließend|letztendlich)\\b", reason: "steifer Übergang; weglassen oder 'auch' nutzen"}
+
+# Standardschlüsse
+- {pattern: "\\bich freue mich auf die möglichkeit\\b", reason: "Standardschluss; einen konkreten nächsten Schritt anbieten"}
+- {pattern: "über eine einladung zu einem (?:persönlichen )?(?:vorstellungs)?gespräch (?:freue ich mich|würde ich mich)", reason: "Standardschluss; einen konkreten nächsten Schritt anbieten"}
+- {pattern: "\\bfür rückfragen stehe ich (?:ihnen )?(?:jederzeit )?(?:gerne? )?zur verfügung\\b", reason: "Standardschluss"}
+- {pattern: "\\bvielen dank für (?:ihre zeit|ihre aufmerksamkeit|die berücksichtigung)\\b", reason: "Standardschluss"}

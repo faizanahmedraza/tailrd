@@ -413,7 +413,7 @@ def finalize_run(
             provider=llm.provider if llm else "none", is_local=llm.is_local if llm else True,
             writer=r.cv.source, replaced=r.cv.replaced,
             warnings=[*r.cv.warnings, *(r.letter.warnings if r.letter else [])],
-            changes=r.letter.changes if r.letter else [], flags=r.letter.flags if r.letter else [],
+            changes=r.letter.changes if r.letter else [],
         )  # fmt: skip
         analysis, detail = build_analysis(inp)
         analyses[r.lang] = analysis

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.31.0 (2026-12-08)
+
+- Humanizer & anti-cliché checks for CVs and cover letters:
+  - Expanded EN/DE banned-phrase and AI-cliché lists (`src/assets/humanizer/banned_en.yaml`, `banned_de.yaml`) with per-rule `cv` scoping so technical words stay allowed in CVs.
+  - Added `scan_cv()` in `src/tailrd/generate/humanizer.py` and integrated style-flag checking into `cv_writer.py`'s repair loop (`CvRun` asks the model to reword flagged stock phrases and emits per-line style notes via `Flag.message()`).
+  - Surfaced per-sentence style notes directly in run warnings for both CV and cover letter (removing duplicate style-point listing from `analysis.md`) and tightened the letter sentence-rewriter prompt.
+- Writing & review prompts:
+  - Updated `cv_write.md`, `letter_write.md`, `answer_write.md`, `answer_suggest.md`, and the review-panel critic prompts (`review_ats.md`, `review_hiring_manager.md`, `review_recruiter.md`) to steer away from AI/template clichés, prefer concrete verbs and examples, and catch generic/AI-sounding phrasing.
+- Error page & report UX:
+  - Improved `JdFetchError` handling (`src/tailrd/jd/fetcher.py`, `src/tailrd/errors.py`, `src/web/templates/error.html`): clearer timeout guidance, persistent error reason under the page heading (`data-error-message`), and link-specific copy-paste hint that hides the unrelated "Switch AI model" button on fetch errors.
+  - Made the report warnings banner (`src/web/templates/jobs_report.html`) a collapsible `<details>` block that stays open for 3 or fewer notes and starts folded for longer lists.
+
 ## 0.30.0 (2026-12-07)
 
 - Follow-up reminders on `/tracker`:

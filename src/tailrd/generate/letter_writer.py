@@ -357,8 +357,6 @@ def write_letter(
         return wrap(paragraphs, "template", flags, repaired)
     for c in constraints:
         warnings.append(f"The letter should still: {c}.")
-    if flags:
-        warnings.append(
-            f"{len(flags)} style points could not be fixed automatically; see the report."
-        )
+    # One note per style point the model kept, so the person can find the sentence and change it.
+    warnings += [f.message("Cover letter") for f in flags]
     return wrap(paragraphs, "llm", flags, repaired, subject_role=draft.subject_role)

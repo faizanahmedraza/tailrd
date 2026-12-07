@@ -12,7 +12,13 @@ from pydantic import ValidationError
 from tailrd.api.main import create_app
 from tailrd.cli_common import handle_errors
 from tailrd.config import Settings, get_settings
-from tailrd.errors import ConfigError, TailrdError, error_context, format_error_detail_terminal
+from tailrd.errors import (
+    ConfigError,
+    JdFetchError,
+    TailrdError,
+    error_context,
+    format_error_detail_terminal,
+)
 
 
 def test_app_env_defaults_and_aliases(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -67,6 +73,13 @@ def test_error_context_respects_is_dev() -> None:
     assert dev_ctx["error_detail"] is not None
     assert dev_ctx["error_detail"].error_type == "ConfigError"
     assert dev_ctx["error_detail"].detail == "GEMINI_API_KEY empty"
+
+
+def test_a_job_link_problem_advises_pasting_the_text_not_the_model_settings() -> None:
+    link = error_context(False, JdFetchError("The website did not answer in time."), "/jobs/new")
+    assert "paste it into the job text box" in link["hint"] and not link["show_ai_settings"]
+    other = error_context(False, ConfigError("Missing key."), "/settings")
+    assert "model settings" in other["hint"] and other["show_ai_settings"]
 
 
 def test_cli_handle_errors_dev_vs_prod(

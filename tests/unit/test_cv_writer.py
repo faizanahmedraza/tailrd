@@ -123,6 +123,47 @@ def test_unsupported_summary_is_replaced_by_profile_summary() -> None:
     assert r.cv.summary == EN_PROFILE.summary and "summary" in r.replaced
 
 
+AI_BULLET = "Spearheaded weekly Power BI sales dashboards for 12 store managers."
+
+
+def test_stock_phrases_in_the_cv_are_sent_back_for_a_rewrite() -> None:
+    replies = iter([draft_json(AI_BULLET), draft_json()])
+    llm = FakeLlmClient(lambda _r: next(replies))
+    r = write_cv(EN_PROFILE, EN_JD, llm, "en", today=TODAY)
+    assert r.repaired == 1 and r.flags == [] and r.warnings == []
+    assert exp_bullets(r.cv)[0][0].startswith("Built weekly Power BI")
+    note = llm.requests[1].user
+    assert "sounds like a template or an AI" in note and "Spearheaded" in note
+    assert AI_BULLET in note and "previous answer contained claims" not in note
+
+
+def test_stubborn_stock_phrase_stays_and_is_reported() -> None:
+    llm = FakeLlmClient(lambda _r: draft_json(AI_BULLET))
+    r = write_cv(EN_PROFILE, EN_JD, llm, "en", today=TODAY)
+    assert r.repaired == 2 and len(llm.requests) == 3 and r.replaced == []
+    assert [f.text for f in r.flags] == ["Spearheaded"]
+    assert r.flags[0].describe().startswith(f'Data Analyst at BrightMart Ltd: "{AI_BULLET}"')
+    assert (
+        f'CV, Data Analyst at BrightMart Ltd: "{AI_BULLET}" Replace "Spearheaded" '
+        "(AI-sounding word; use 'led' or 'started')." in r.warnings
+    )
+
+
+def test_style_check_leaves_the_candidates_own_wording_alone() -> None:
+    profile = EN_PROFILE.model_copy(deep=True)
+    profile.experience[0].bullets[0].text = AI_BULLET
+    r = write_cv(profile, EN_JD, None, "en", today=TODAY)
+    assert r.source == "rules" and r.flags == []
+    assert AI_BULLET in [b for bullets in exp_bullets(r.cv) for b in bullets]
+
+
+def test_cv_check_skips_words_with_a_plain_technical_meaning() -> None:
+    from tailrd.generate.humanizer import scan_phrases
+
+    line = ["Orchestrated container deployments on Kubernetes."]
+    assert scan_phrases(line, "en") and not scan_phrases(line, "en", cv=True)
+
+
 def test_no_llm_uses_candidates_own_wording_ordered_by_relevance() -> None:
     r = write_cv(EN_PROFILE, EN_JD, None, "en", today=TODAY)
     assert r.source == "rules" and any("No AI model" in w for w in r.warnings)

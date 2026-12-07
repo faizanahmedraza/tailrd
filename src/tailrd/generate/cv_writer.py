@@ -18,6 +18,7 @@ from tailrd.errors import (
     VerificationError,
 )
 from tailrd.gaps.detector import experience_years
+from tailrd.generate.humanizer import Flag, scan_cv
 from tailrd.generate.verifier import Issue, verify_cv
 from tailrd.lang.labels import labels, level_label
 from tailrd.lang.names import language_label
@@ -90,6 +91,7 @@ class CvResult:
     warnings: list[str] = field(default_factory=list)
     repaired: int = 0  # how many repair rounds were needed
     replaced: list[str] = field(default_factory=list)  # lines swapped for the original wording
+    flags: list[Flag] = field(default_factory=list)  # style points that remain
 
 
 def _ym(d: PartialDate | None) -> str | None:
@@ -579,7 +581,11 @@ def assemble_cv(
 
 
 def cv_request(
-    jd: JobDescription, ledger: Ledger, lang: Lang, problems: list[Issue] | None
+    jd: JobDescription,
+    ledger: Ledger,
+    lang: Lang,
+    problems: list[Issue] | None,
+    style: list[Flag] | None = None,
 ) -> LlmRequest:
     prompt = load_prompt("cv_write")
     language = "German" if lang == "de" else "English"
@@ -600,6 +606,12 @@ def cv_request(
             "Your previous answer contained claims that the facts do not support. Fix them. "
             "Remove or reword each one so it only uses the facts:\n"
             + "\n".join(f"- {p.describe()}" for p in problems[:12])
+        )
+    if style:
+        parts.append(
+            "Your previous answer used wording that sounds like a template or an AI. Write these "
+            "lines again in plain, specific words, keeping every fact, and do not use the flagged "
+            "phrases anywhere:\n" + "\n".join(f"- {f.describe()}" for f in style[:12])
         )
     return LlmRequest(system=prompt.text, user="\n\n".join(parts), task="write", temperature=0.3)
 
@@ -667,14 +679,17 @@ class CvRun:
     draft: CvDraft | None = None
     cv: CvContent | None = None
     issues: list[Issue] = field(default_factory=list)
+    style: list[Flag] = field(default_factory=list)  # stock phrases in what the model wrote
     repaired: int = 0
 
-    def attempt(self, problems: list[Issue] | None) -> CvDraft | None:
+    def attempt(
+        self, problems: list[Issue] | None, style: list[Flag] | None = None
+    ) -> CvDraft | None:
         if self.llm is None:
             return None
         try:
             return self.llm.complete_json(
-                cv_request(self.jd, self.sent, self.lang, problems), CvDraft
+                cv_request(self.jd, self.sent, self.lang, problems, style), CvDraft
             )
         except (LlmUnavailableError, LlmSchemaError, ConfigError) as exc:
             log.warning("CV draft failed: %s", exc.detail or exc.user_message)
@@ -698,6 +713,8 @@ class CvRun:
             include_certifications=self.include_certifications,
         )
         self.issues = verify_cv(self.cv, self.ledger)
+        # Only the model's wording is checked for style; the candidate's own wording is left alone.
+        self.style = scan_cv(self.cv, self.lang) if self.source == "llm" else []
 
 
 def cv_start(
@@ -744,15 +761,16 @@ def cv_start(
 
 
 def cv_needs_repair(run: CvRun) -> bool:
-    return bool(run.issues) and run.source == "llm" and run.repaired < run.max_repairs
+    return bool(run.issues or run.style) and run.source == "llm" and run.repaired < run.max_repairs
 
 
 def cv_repair(run: CvRun) -> bool:
-    """Ask the model once more with the unsupported claims. False when it gave no answer."""
+    """Ask the model once more with the unsupported claims and the stock phrases. False when it
+    gave no answer."""
     run.repaired += 1
     if run.on_progress:
-        run.on_progress("Checking facts")
-    retry = run.attempt(run.issues)
+        run.on_progress("Checking facts" if run.issues else "Checking wording")
+    retry = run.attempt(run.issues, run.style)
     if retry is None:
         return False
     run.build(retry)
@@ -783,6 +801,10 @@ def cv_finish(run: CvRun) -> CvResult:
         run.warnings.append(
             f"{len(replaced)} generated lines were not supported by your facts and were replaced."
         )
+        # Replaced lines are the candidate's own wording now; check what is left.
+        run.style = scan_cv(cv, run.lang) if run.source == "llm" else []
+    # One note per phrase the model kept, so the person can find the line and change it.
+    run.warnings += [f.message("CV") for f in run.style]
 
     if (
         run.source == "rules"
@@ -792,7 +814,9 @@ def cv_finish(run: CvRun) -> CvResult:
         run.warnings.append(
             "Your own wording is in German; without an AI model it is not translated."
         )
-    return CvResult(cv, run.ledger, run.source, run.warnings, run.repaired, replaced)
+    return CvResult(
+        cv, run.ledger, run.source, run.warnings, run.repaired, replaced, list(run.style)
+    )
 
 
 def write_cv(

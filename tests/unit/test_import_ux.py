@@ -86,6 +86,8 @@ def test_messages_are_marked_for_the_toast_tray(client: TestClient) -> None:
     assert 'id="toast-tray"' in page
     bad = client.post("/profile/import", data={})
     assert bad.status_code == 400 and 'data-toast="error"' in bad.text
+    # The pop-up fades, so the error page also keeps the reason under its heading.
+    assert "data-error-message" in bad.text
     client.post("/profile/delete", data={"path": "experience.0"})
     assert client.get("/tracker/compare", params={"a": 1, "b": 2}).status_code == 400
 

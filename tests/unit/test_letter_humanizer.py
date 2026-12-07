@@ -127,6 +127,22 @@ def test_stubborn_phrase_is_rewritten_sentence_by_sentence() -> None:
     assert "passionate" not in " ".join(r.letter.paragraphs) and r.flags == []
 
 
+def test_a_style_point_left_open_names_the_paragraph_and_the_sentence() -> None:
+    closing = "I look forward to hearing from you."
+    stubborn = [*GOOD[:3], GOOD[3] + " " + closing]
+
+    def handler(req: LlmRequest) -> str:  # the model also gives no sentence rewrite
+        return '{"items": []}' if "rewrite single sentences" in req.system else reply(stubborn)
+
+    llm = FakeLlmClient(handler)
+    r = write_letter(EN_PROFILE, EN_JD, llm, "en", max_repairs=0)
+    assert [f.text for f in r.flags] == ["I look forward to hearing from you"]
+    assert (
+        f'Cover letter, paragraph 4: "{closing}" Replace "I look forward to hearing from you" '
+        "(stock closing; end with a specific next step)." in r.warnings
+    )
+
+
 def test_fabricated_number_stops_the_run() -> None:
     bad = [GOOD[0], GOOD[1].replace("12 store managers", "400 store managers"), *GOOD[2:]]
     with pytest.raises(VerificationError, match="400") as err:
@@ -233,6 +249,28 @@ def test_scan_flags_structure_and_german_cliches() -> None:
     assert {f.text.lower() for f in de} >= {"hiermit bewerbe ich mich", "teamplayer"}
     clean_de = "Ich habe bei Rheinwerk die Antwortzeit einer Abfrage von 1,8 s auf 0,4 s gesenkt."
     assert scan_phrases([clean_de], "de") == []
+
+
+def test_scan_catches_ai_tells_and_inflected_german_cliches() -> None:
+    en = scan_phrases(
+        [
+            "I'm thrilled to apply. Moreover, I spearheaded a pipeline and leveraged Python. "
+            "It's not just about code. I would be a valuable asset."
+        ],
+        "en",
+    )
+    found = {f.text.lower() for f in en}
+    assert {"i'm thrilled", "moreover", "spearheaded", "leveraged", "valuable asset"} <= found
+    de = scan_phrases(
+        [
+            "Als hochmotivierter, lösungsorientierter Entwickler wäre ich eine Bereicherung für Ihr Team."
+        ],
+        "de",
+    )
+    assert {"hochmotivierter", "lösungsorientierter"} <= {f.text.lower() for f in de}
+    # a transition word mid-sentence is fine; only a sentence opener is flagged
+    assert scan_phrases(["The report was, moreover, used weekly."], "en") == []
+    assert scan_phrases(["Zudem habe ich Tests geschrieben."], "de") == []
 
 
 def test_scan_flags_repetitive_rhythm_and_starts() -> None:

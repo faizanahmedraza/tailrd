@@ -1,37 +1,99 @@
 # Phrases that sound like a template or an AI. Matched case-insensitively as regular expressions.
-- {pattern: "i am writing to (?:express|apply|submit|you)", reason: "stock opening"}
-- {pattern: "i would like to express my (?:interest|enthusiasm)", reason: "stock opening"}
-- {pattern: "(?:passionate|dedicated|motivated|dynamic|driven) (?:team player|individual|professional)", reason: "cliche"}
-- {pattern: "\\bteam[- ]player\\b", reason: "cliche"}
-- {pattern: "\\bhard[- ]?working\\b", reason: "cliche"}
-- {pattern: "\\bresults?[- ]driven\\b", reason: "cliche"}
-- {pattern: "\\bdetail[- ]oriented\\b", reason: "cliche"}
+# The reason is shown to the model when it repairs a draft, so it says what to do instead.
+# `cv: false` keeps a pattern out of the CV check, where the word has a plain technical meaning.
+
+# Stock openings
+- {pattern: "i am writing to (?:express|apply|submit|you)", reason: "stock opening; start with something concrete from the posting"}
+- {pattern: "\\bi(?: am|['’]m) (?:writing|reaching out) (?:to|because|regarding)\\b", reason: "stock opening; start with something concrete from the posting"}
+- {pattern: "i would like to express my (?:interest|enthusiasm)", reason: "stock opening; start with something concrete from the posting"}
+- {pattern: "\\bplease (?:accept|find) (?:this letter|my application|attached)\\b", reason: "stock opening; start with something concrete from the posting"}
+- {pattern: "\\bin today['’]?s (?:fast|ever|competitive|digital|dynamic|rapidly)", reason: "cliche opening; say what the company or role actually does"}
+- {pattern: "\\bwhen i (?:came across|saw|discovered) (?:your|the) (?:posting|job|opening|role|position|advert)", reason: "stock opening; start with the work itself"}
+
+# Empty enthusiasm and self-praise
+- {pattern: "\\bi(?: am|['’]m) (?:truly |very |really |so |particularly |especially |incredibly )?(?:excited|thrilled|delighted|eager)\\b", reason: "stock enthusiasm; show interest through a concrete detail instead"}
+- {pattern: "\\bpassionate\\b", reason: "cliche; show it with something you did"}
+- {pattern: "\\bpassion for\\b", reason: "cliche; show it with something you did"}
+- {pattern: "\\b(?:highly|extremely|self[- ])motivated\\b", reason: "cliche; let the evidence show it"}
+- {pattern: "(?:dedicated|motivated|dynamic|driven|seasoned|versatile) (?:team player|individual|professional|candidate)", reason: "cliche; describe the work, not yourself"}
+- {pattern: "\\bteam[- ]player\\b", reason: "cliche; name something you did with other people"}
+- {pattern: "\\bhard[- ]?working\\b", reason: "cliche; let the evidence show it"}
+- {pattern: "\\bresults?[- ]driven\\b", reason: "cliche; give the result instead"}
+- {pattern: "\\b(?:detail|goal|solution|customer|data)[- ]oriented\\b", reason: "cliche; give an example instead"}
 - {pattern: "\\bself[- ]starter\\b", reason: "cliche"}
 - {pattern: "\\bgo[- ]getter\\b", reason: "cliche"}
-- {pattern: "\\bproven track record\\b", reason: "cliche"}
-- {pattern: "\\b(?:perfect|ideal|great) fit\\b", reason: "cliche"}
-- {pattern: "\\bideal candidate\\b", reason: "cliche"}
+- {pattern: "\\bstrong work ethic\\b", reason: "cliche"}
+- {pattern: "\\bkeen eye for\\b", reason: "cliche; give an example instead"}
+- {pattern: "\\bproven track record\\b", reason: "cliche; give the record itself"}
+- {pattern: "\\bwealth of (?:experience|knowledge)\\b", reason: "cliche; say what the experience is"}
+- {pattern: "\\b(?:perfect|ideal|great|strong|natural) (?:fit|match)\\b", reason: "empty claim; show the fit with a fact"}
+- {pattern: "\\bideal candidate\\b", reason: "empty claim; show the fit with a fact"}
+- {pattern: "\\b(?:uniquely|well)[- ](?:positioned|qualified|suited|equipped)\\b", reason: "empty claim; show the fit with a fact"}
+- {pattern: "\\bi am confident (?:that )?(?:i|my)", reason: "empty claim; state the evidence instead"}
+- {pattern: "\\bi (?:firmly |truly )?believe (?:that )?(?:i|my) (?:would|could|can|will|am|skills|experience|background)", reason: "empty claim; state the evidence instead"}
+- {pattern: "\\b(?:valuable|great|strong) (?:asset|addition)\\b", reason: "empty claim; say what you would do"}
+- {pattern: "\\bcontribute to (?:your|the company['’]?s?|the team['’]?s?) (?:continued |ongoing |future )?success\\b", reason: "vague; say what you would work on"}
+- {pattern: "\\bhit the ground running\\b", reason: "cliche"}
+- {pattern: "\\bwear(?:ing)? many hats\\b", reason: "cliche"}
+- {pattern: "\\bthink outside (?:of )?the box\\b", reason: "cliche"}
 - {pattern: "\\bunique opportunity\\b", reason: "cliche"}
 - {pattern: "\\bfast[- ]paced\\b", reason: "cliche"}
-- {pattern: "\\bin today'?s (?:fast|ever|competitive|digital|dynamic)", reason: "cliche opening"}
-- {pattern: "\\bthink outside (?:of )?the box\\b", reason: "cliche"}
-- {pattern: "\\bsynerg(?:y|ies)\\b", reason: "buzzword"}
-- {pattern: "\\bcutting[- ]edge\\b", reason: "buzzword"}
+- {pattern: "\\bever[- ](?:evolving|changing|growing)\\b", reason: "cliche"}
+- {pattern: "\\bmake a (?:real |meaningful |significant |tangible |lasting )?(?:difference|impact)\\b", reason: "vague; name the impact"}
+- {pattern: "\\b(?:meaningful|tangible|measurable|significant) (?:impact|results|change|contributions?)\\b", reason: "vague; give the actual result"}
+
+# Words and phrases that read as machine-written
+- {pattern: "\\bsynerg(?:y|ies|istic)\\b", reason: "buzzword"}
+- {pattern: "\\bcutting[- ]edge\\b", reason: "buzzword; name the technology"}
+- {pattern: "\\bstate[- ]of[- ]the[- ]art\\b", reason: "buzzword; name the technology"}
 - {pattern: "\\bworld[- ]class\\b", reason: "buzzword"}
+- {pattern: "\\bbest[- ]in[- ]class\\b", reason: "buzzword"}
 - {pattern: "\\bgame[- ]chang(?:er|ing)\\b", reason: "buzzword"}
-- {pattern: "\\bseamless(?:ly)?\\b", reason: "AI-sounding word"}
-- {pattern: "\\bdelve\\b", reason: "AI-sounding word"}
+- {pattern: "\\bseamless(?:ly)?\\b", reason: "AI-sounding word; say what actually worked"}
+- {pattern: "\\bdelv(?:e|es|ed|ing)\\b", reason: "AI-sounding word; use 'look into' or 'work on'"}
 - {pattern: "\\btapestry\\b", reason: "AI-sounding word"}
-- {pattern: "\\btestament to\\b", reason: "AI-sounding phrase"}
-- {pattern: "\\bspearhead(?:ed|ing)?\\b", reason: "AI-sounding word"}
-- {pattern: "\\bit is worth noting\\b", reason: "AI-sounding phrase"}
-- {pattern: "\\bin the realm of\\b", reason: "AI-sounding phrase"}
-- {pattern: "\\bnavigat(?:e|ing) the (?:complex|landscape)", reason: "AI-sounding phrase"}
-- {pattern: "\\bi am (?:excited|thrilled|delighted) to (?:apply|submit|join)", reason: "stock phrase"}
-- {pattern: "\\bi am confident that (?:i|my)", reason: "empty claim"}
+- {pattern: "\\btestament to\\b", reason: "AI-sounding phrase; state the fact plainly"}
+- {pattern: "\\bspearhead(?:ed|ing|s)?\\b", reason: "AI-sounding word; use 'led' or 'started'"}
+- {pattern: "\\borchestrat(?:e|ed|es|ing)\\b", reason: "AI-sounding word; use 'ran', 'organised' or 'coordinated'", cv: false}
+- {pattern: "\\bchampion(?:ed|ing)\\b", reason: "AI-sounding word; use 'pushed for' or 'led'"}
+- {pattern: "\\bfoster(?:ed|ing|s)?\\b", reason: "AI-sounding word; use 'built' or 'encouraged'"}
+- {pattern: "\\bshowcas(?:e|ed|es|ing)\\b", reason: "AI-sounding word; use 'show'"}
+- {pattern: "\\bhon(?:ed|ing) my\\b", reason: "AI-sounding phrase; say what you learned"}
+- {pattern: "\\bunderscor(?:e|es|ed|ing)\\b", reason: "AI-sounding word; use 'show'"}
+- {pattern: "\\bpivotal\\b", reason: "AI-sounding word; use 'key' or say why it mattered"}
+- {pattern: "\\bmeticulous(?:ly)?\\b", reason: "AI-sounding word; use 'careful'"}
+- {pattern: "\\bintricate\\b", reason: "AI-sounding word; use 'complex' or describe it"}
+- {pattern: "\\btransformative\\b", reason: "AI-sounding word"}
+- {pattern: "\\binvaluable\\b", reason: "AI-sounding word; say what it gave you"}
+- {pattern: "\\bholistic\\b", reason: "buzzword"}
+- {pattern: "\\bvibrant\\b", reason: "AI-sounding word"}
+- {pattern: "\\bbustling\\b", reason: "AI-sounding word"}
+- {pattern: "\\bcommendable\\b", reason: "AI-sounding word"}
+- {pattern: "\\bendeavou?rs?\\b", reason: "AI-sounding word; use 'work' or 'project'"}
+- {pattern: "\\bembark(?:ed|ing)? on\\b", reason: "AI-sounding phrase; use 'start'"}
+- {pattern: "\\b(?:my|this|the) journey\\b", reason: "AI-sounding phrase; describe the actual steps"}
+- {pattern: "\\b(?:digital|tech|technology|technological|evolving|competitive|business) landscape\\b", reason: "AI-sounding phrase; name the market or field"}
+- {pattern: "\\bin the realm of\\b", reason: "AI-sounding phrase; use 'in'"}
+- {pattern: "\\bnavigat(?:e|ing) the (?:complex|complexities|landscape|challenges)", reason: "AI-sounding phrase; name the problem"}
+- {pattern: "\\bunlock(?:ing)? (?:the )?(?:full )?potential\\b", reason: "AI-sounding phrase"}
+- {pattern: "\\bharness(?:ing)? the power\\b", reason: "AI-sounding phrase"}
+- {pattern: "\\bempower(?:s|ed|ing)?\\b", reason: "buzzword; say what people could do afterwards"}
+- {pattern: "\\belevat(?:e|es|ed|ing)\\b", reason: "buzzword; use 'improve' and say how"}
+- {pattern: "\\bresonat(?:e|es|ed|ing) with\\b", reason: "AI-sounding phrase; say what specifically interests you"}
+- {pattern: "\\balign(?:s|ed)? (?:perfectly |closely |seamlessly |well |strongly )?with my\\b", reason: "AI-sounding phrase; connect a specific need to a specific fact"}
+- {pattern: "\\bleverag(?:e|es|ed|ing)\\b", reason: "buzzword; use 'use'"}
+- {pattern: "\\butili[sz](?:e|es|ed|ing|ation)\\b", reason: "wordy; use 'use'"}
+- {pattern: "\\bit is worth noting\\b", reason: "AI-sounding phrase; just say it"}
+- {pattern: "\\bit['’]?s (?:important|crucial|essential) to note\\b", reason: "AI-sounding phrase; just say it"}
+- {pattern: "\\b(?:it['’]?s|this is|that['’]?s|it is) not (?:just|only|merely) (?:about )?", reason: "AI-sounding 'not just X, but Y' construction; say the point directly"}
+- {pattern: "\\bnot only\\b[^.!?]{1,80}\\bbut also\\b", reason: "AI-sounding 'not only ... but also' construction; use two plain statements"}
+- {pattern: "(?:^|(?<=[.!?]\\s))(?:moreover|furthermore|additionally|notably|importantly|ultimately|in essence)\\b", reason: "stiff transition; drop it or use 'also' or 'and'"}
+- {pattern: "\\bin conclusion\\b", reason: "essay phrase; just close"}
 - {pattern: "\\brest assured\\b", reason: "stock phrase"}
-- {pattern: "thank you for (?:taking the time|your time and consideration|considering my)", reason: "stock closing"}
-- {pattern: "\\bi look forward to hearing from you\\b", reason: "stock closing"}
-- {pattern: "\\bpassion for\\b", reason: "cliche"}
-- {pattern: "\\bleverag(?:e|ed|ing) my\\b", reason: "buzzword"}
-- {pattern: "\\bwealth of experience\\b", reason: "cliche"}
+
+# Stock closings
+- {pattern: "thank you for (?:taking the time|your time and consideration|considering my|your consideration)", reason: "stock closing; end with a specific next step"}
+- {pattern: "\\bi look forward to (?:hearing from you|the opportunity|discussing)\\b", reason: "stock closing; end with a specific next step"}
+- {pattern: "\\bplease (?:do not|don['’]t) hesitate to\\b", reason: "stock closing"}
+- {pattern: "\\bat your (?:earliest )?convenience\\b", reason: "stock closing"}
+- {pattern: "\\bwould welcome the (?:opportunity|chance) to (?:discuss|further discuss)\\b", reason: "stock closing; end with a specific next step"}

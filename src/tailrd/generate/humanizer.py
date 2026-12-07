@@ -14,7 +14,7 @@ from tailrd.errors import ConfigError, LlmSchemaError, LlmUnavailableError
 from tailrd.llm.base import LlmClient, LlmRequest
 from tailrd.llm.payload import Ledger
 from tailrd.models.base import TailrdModel
-from tailrd.models.documents import Lang
+from tailrd.models.documents import CvContent, Lang
 from tailrd.paths import HUMANIZER_DIR
 
 MIN_WORDS = 250
@@ -31,13 +31,30 @@ class Flag:
     text: str
     reason: str
     paragraph: int = -1  # index of the paragraph, -1 if it concerns the whole text
+    where: str = ""  # CV only: the job or project the line belongs to, or "summary"
+    line: str = ""  # the whole sentence or CV line the phrase is in
 
     def describe(self) -> str:
-        return f"{self.reason}: {self.text!r}" if self.text else self.reason
+        """For the model: what to fix, with the line when the model has to find it again."""
+        found = f"{self.reason}: {self.text!r}" if self.text else self.reason
+        if self.where:
+            return (
+                f'{self.where}: "{self.line}": {found}' if self.line else f"{self.where}: {found}"
+            )
+        return found
+
+    def message(self, doc: str) -> str:
+        """For the person: which document, where in it, the sentence, and what to change."""
+        place = self.where or (f"paragraph {self.paragraph + 1}" if self.paragraph >= 0 else "")
+        head = f"{doc}, {place}" if place else doc
+        if self.rule == "phrase" and self.text:
+            said = f' "{self.line}"' if self.line else ""
+            return f'{head}:{said} Replace "{self.text}" ({self.reason}).'
+        return f"{head}: {self.describe()}."
 
 
 @lru_cache
-def _rules(lang: Lang) -> list[tuple[re.Pattern[str], str]]:
+def _rules(lang: Lang, cv: bool = False) -> list[tuple[re.Pattern[str], str]]:
     path = HUMANIZER_DIR / f"banned_{lang}.yaml"
     try:
         items = yaml.safe_load(path.read_text(encoding="utf-8")) or []
@@ -45,7 +62,11 @@ def _rules(lang: Lang) -> list[tuple[re.Pattern[str], str]]:
         raise ConfigError(
             f"The writing-style list {path.name} could not be read.", detail=str(exc)
         ) from exc
-    return [(re.compile(i["pattern"], re.IGNORECASE), i["reason"]) for i in items]
+    return [
+        (re.compile(i["pattern"], re.IGNORECASE), i["reason"])
+        for i in items
+        if not cv or i.get("cv", True)
+    ]
 
 
 def words(paragraphs: list[str]) -> int:
@@ -74,13 +95,35 @@ def fix_dashes(paragraphs: list[str]) -> list[str]:
     return out
 
 
-def scan_phrases(paragraphs: list[str], lang: Lang) -> list[Flag]:
+def scan_phrases(paragraphs: list[str], lang: Lang, *, cv: bool = False) -> list[Flag]:
+    """Stock phrases per paragraph. `cv` leaves out words with a plain technical meaning."""
     flags = []
     for i, p in enumerate(paragraphs):
-        for pattern, reason in _rules(lang):
+        sents = sentences(p)
+        for pattern, reason in _rules(lang, cv):
             for m in pattern.finditer(p):
-                flags.append(Flag("phrase", m.group(0), reason, i))
+                found = m.group(0)
+                line = next((x for x in sents if found.lower() in x.lower()), "")
+                flags.append(Flag("phrase", found, reason, i, line=line))
     return flags
+
+
+def scan_cv(cv: CvContent, lang: Lang) -> list[Flag]:
+    """Stock phrases in the lines the model writes: the summary and the job and project bullets."""
+    lines: list[tuple[str, str]] = []
+    if cv.summary:
+        lines.append(("summary", cv.summary))
+    for section in cv.sections:
+        if section.key not in ("experience", "projects"):
+            continue
+        for item in section.items:
+            label = " at ".join(p for p in (item.title, item.subtitle) if p) or section.key
+            lines += [(label, b) for b in item.bullets]
+    return [
+        Flag(f.rule, f.text, f.reason, where=label, line=line)
+        for label, line in lines
+        for f in scan_phrases([line], lang, cv=True)
+    ]
 
 
 def scan_structure(paragraphs: list[str], lang: Lang) -> list[Flag]:
@@ -150,9 +193,16 @@ def rewrite_flagged_sentences(
     reasons = "; ".join(sorted({f.reason for f in flags}))
     req = LlmRequest(
         system=(
-            f"You rewrite single sentences of a cover letter in {language} so they sound like a real person. "
-            "Keep the meaning and every fact exactly. Do not add facts, numbers, tools, or names. "
-            "Remove stock phrases and buzzwords; use plain, direct wording. One sentence in, one sentence out."
+            f"You rewrite single sentences of a cover letter in {language} so they sound like a real person "
+            "wrote them, not a template or an AI. Keep the meaning and every fact exactly: every number, "
+            "tool, employer, company and role name stays as it is. Do not add facts, numbers, tools, or names. "
+            "Remove the flagged stock phrase or buzzword and say the same thing in plain, direct words, "
+            "the way the candidate would say it to a colleague. Prefer a concrete verb over an adjective. "
+            "Do not swap one cliché for another, and do not use 'not only ... but also', 'Moreover', "
+            "'Furthermore', long dashes, or a trailing '..., ensuring ...' clause. Keep each sentence about "
+            "as long as the original. "
+            + ("Keep the formal 'Sie'. " if lang == "de" else "")
+            + "One sentence in, one sentence out."
         ),
         user=f"Problems to fix: {reasons}.\nCandidate facts (for reference only):\n{ledger.render()}\n\n"
         f"Sentences:\n{listing}",
