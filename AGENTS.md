@@ -1,0 +1,128 @@
+# Tailrd Agent Instructions (`AGENTS.md`)
+
+Canonical instructions for AI coding agents and automation assistants working in or operating **Tailrd** — a local-first, privacy-first Python app (`FastAPI` + `Typer` + `Playwright`) that turns one master profile and a job description into tailored, human-sounding DE/EN CVs & cover letters (PDF + DOCX), a deterministic ATS/fit report, interview prep, and an application tracker.
+
+---
+
+## 1. Job Search & Application Automation (Progressive Disclosure)
+
+When the user asks you to find jobs, or to tailor, submit or track a job application, **read and follow the dedicated skill**: [`.agents/skills/tailor-application/SKILL.md`](./.agents/skills/tailor-application/SKILL.md). Session preferences (search engine, review panel, submission mode, uploads, follow-up days) come from `./scripts/hooks/run_python.sh scripts/hooks/policy.py automation` (`.agents/policy.json` merged with the git-ignored `.agents/policy.local.json`).
+
+**Non-negotiable automation rules (always active):**
+1. **Zero fabrication:** Never invent experience, employers, degrees, dates, skills, metrics or screening answers. Surface gaps as questions to the user.
+2. **Profile-first:** Pick the active Tailrd profile automatically and say which one (`profile_summary` / `tailrd profile summary`, plus `tailrd search prefs`). Reuse everything in it and only ask for missing details. No profile yet: ask the user to create one in the web UI, or to give you their CV so you can import it (`tailrd profile import <file> --yes`).
+3. **Humanized, professional tone:** Always let Tailrd's humanizer (`src/assets/humanizer/banned_*.yaml`) and verifier run. Cover letters stay 250–350 words of natural prose (no bullets, no generic AI openers, <=2 em-dashes / 0 preferred), purely DE or EN.
+4. **Credits & language scope:** Search for jobs with your own web search by default; use Tailrd's built-in search (`search_jobs` / `tailrd search run`) only when the user allows spending `.env` credits. Skip companies already in the tracker (`tracker_check_companies` / `tailrd tracker check`). If the profile lists a second language, ask once whether to include roles in it, and never above the user's level (learning B1 → up to B1/B2, never C1/C2 unless the profile states it). Ask once per session before the 3-reviewer AI panel (`--review` / `review=True`, 3 extra AI calls per language).
+5. **Portal filling & submission:** Tailrd itself never submits. A browser-capable agent fills the portal from `tailrd profile portal-fields --json`, uploads the tailored CV/letter PDFs and matching additional documents staged with `tailrd tracker stage-files <app_id>` (on by default; `allow_file_uploads: false` turns it off), then cleans them with `tailrd tracker stage-files --clean`. Ask once which mode the user wants unless preset: **`review`** waits for explicit approval before Submit; **`autopilot`** submits on its own. Both stop **only** for logins/2FA, CAPTCHAs/anti-bot checks (never bypass) or required questions the profile cannot answer (never fabricate).
+6. **Track everything:** Mark every submitted application `applied` (`tracker_set_status` / `tailrd tracker set <id> applied`), which sets a follow-up reminder, and tell the user the date.
+7. **Privacy & consent:** Never read or echo `.env` (API keys / Gmail App Password) or raw `data/`/`output/` files directly; interact through Tailrd CLI/MCP tools only. Contact details from `portal-fields` go into the employer's form only. Keep `GuardedLlmClient` and MCP outputs strictly PII-free. Ask explicit consent before saving new answers to the user's profile.
+
+---
+
+## 2. Repository Architecture
+
+Single local process (`127.0.0.1:8000`): FastAPI serves the JSON API and Jinja2 UI; the Typer CLI and optional MCP server call the same service layer.
+
+```text
+src/
+  tailrd/                 Python package (mypy --strict)
+    api/                  FastAPI routes & security/CSRF middleware
+    cli*.py               Typer CLI entry points
+    pipeline.py           Single orchestrator (intake -> gaps -> generate -> render -> score -> write)
+    apply.py              High-level apply helpers
+    config.py             pydantic-settings config (.env + defaults)
+    errors.py             TailrdError taxonomy (user_message + log detail)
+    profile/              CV parsing, profile store, diffs, answers, photo/signature assets
+    jd/                   SSRF-guarded URL fetcher, JD extractor, job ID slugger
+    gaps/                 Deterministic requirement-vs-profile gap detector & questions
+    generate/             cv_writer, letter_writer, humanizer, verifier, page fitter
+    lang/                 Leaf module: language detection, labels, dates, DE/EN closings
+    llm/                  GuardedLlmClient, adapters, retries, allow-list payload.py, versioned prompts/
+    render/               Data-driven template engine, Playwright Chromium PDF, DOCX, font embedding
+    scoring/              Deterministic ATS scorer, recommendation, interview estimate, prep, report
+    output/               Safe path sanitization & atomic archive/root writes
+    tracker/              SQLite application tracker (data/tailrd.db)
+    mail/                 Read-only IMAP Gmail scanner (DE/EN rules, never sent to LLM)
+    search/               Optional keyless boards & verified remote-AI job search
+    mcp_server/           Optional [mcp] stdio server with privacy output guard
+    rag/                  Optional [rag] local vector/keyword search over user facts
+    graph/                Optional [graph] LangGraph resumable workflow
+    review/               Built-in + optional [crew] 3-reviewer second-opinion panel
+    models/               Leaf module: Pydantic v2 models (extra="forbid")
+  templates/              Data-driven document layouts (cv/*, letter/*) — manifest.json + HTML/CSS
+  web/                    Web UI Jinja2 templates & static assets (separate from src/templates/)
+  assets/                 Embedded fonts + humanizer banned-phrase YAML lists
+tests/                    unit/, integration/, golden/, fixtures/ (synthetic people ONLY)
+docs/                     Source of truth: PRD.md, Architecture.md, Rules.md, Design.md, Tasks.md, Memory.md
+scripts/                  check.sh, check.ps1, scripts/hooks/ (policy-driven guardrails)
+samples/                  Synthetic sample profile & DE/EN JDs for demos
+```
+
+### Architectural Invariants
+- **Dependency direction:** `api` / `cli` / `mcp_server` → `pipeline` → domain modules → `models` / `errors`. Domain modules never import `api` or `cli`. `lang/` and `models/` are leaf modules.
+- **One privacy boundary:** Every LLM call (including MCP, LangGraph, CrewAI) MUST go through `tailrd.llm` (`GuardedLlmClient`) with `llm/payload.py`. Direct provider/framework LLM imports are banned by Ruff `TID251`.
+- **Deterministic scoring & verification:** Scores are plain Python code. Every generated CV and cover letter passes `generate/verifier.py` before rendering.
+- **Data-driven layouts:** Adding a layout under `src/templates/` requires no Python changes.
+
+---
+
+## 3. Exact Build, Setup & Verification Commands
+
+### Setup
+```bash
+# Linux / macOS
+python3 -m venv .venv && .venv/bin/python -m pip install -e ".[dev]"
+cp .env.example .env && .venv/bin/python -m playwright install chromium && .venv/bin/tailrd doctor
+```
+Optional extras: `.venv/bin/python -m pip install -e ".[mcp,rag,graph]"` (install `.[crew]` only in a separate venv).
+
+### Full Quality Check (Run Before Finishing Any Code Change)
+```bash
+./scripts/check.sh          # Linux / macOS (ruff check, ruff format --check, mypy src, pytest)
+.\scripts\check.ps1         # Windows PowerShell
+```
+
+### Individual Safe Commands
+```bash
+.venv/bin/ruff check src tests scripts
+.venv/bin/ruff format --check src tests scripts
+.venv/bin/mypy src
+.venv/bin/pytest
+.venv/bin/pytest tests/golden --update-golden   # Intentional layout changes only; review diff
+.venv/bin/tailrd doctor
+.venv/bin/tailrd demo --no-ai                   # Synthetic demo (touches only output/demo/)
+.venv/bin/pip-audit
+```
+
+---
+
+## 4. Coding, Security & Git Conventions
+
+- **Python 3.11+**, `mypy --strict` clean on `src/`, no `Any` without a one-line justification comment; Pydantic v2 with `extra="forbid"`.
+- **Ruff** (`line-length = 100`, rules `E, F, I, B, UP, SIM, N, S, PTH, RUF, TID`).
+- **Errors:** Subclass `TailrdError` (`user_message` + log `detail`). Catch specific exceptions; never `except Exception: pass`.
+- **Prompts:** Versioned files in `src/tailrd/llm/prompts/`, never inline strings.
+- **Security & privacy:** Bind UI to `127.0.0.1`; CSRF on mutating routes; Jinja2 autoescape on (no `|safe` on user strings); never log PII/keys/JD text at `INFO+`; photo, signature, name, contact, birth data, nationality, and marital status never enter LLM payloads or MCP outputs; tests use synthetic fixtures, `FakeLlmClient`, and `no_network`.
+- **Windows:** ASCII console/log strings; UTF-8 file I/O.
+- **Docs & Git:** Keep `docs/` (`Tasks.md`, `Memory.md`) in sync. Allowed push branches (`.githooks/pre-push`): `main`, `dev-*`, `fix-*`, `feat-*`, `release-*`, `chore-*`, `ai-*`. Conventional Commits, imperative, <=72 chars.
+
+---
+
+## 5. Off-Limits Directories & Files
+
+| Path | Policy |
+|------|--------|
+| `.env` (and `.env.*` except `.env.example`) | **Strictly off-limits.** Contains API keys and Gmail App Password. |
+| `data/` | **Strictly off-limits** to direct agent access. Contains real user profiles, CVs, photos, signatures, `tailrd.db`, drafts, logs. Use `tailrd` CLI / MCP only. |
+| `output/` (except synthetic `output/demo/`) | **Off-limits** for reading PII or committing. |
+| `.venv/`, `.mypy_cache/`, `.ruff_cache/`, `.pytest_cache/`, `.hypothesis/` | **Do not edit.** |
+| `.claude/settings.local.json`, `.agents/policy.local.json` | Git-ignored machine-local overrides. |
+
+---
+
+## 6. Guardrails, Policy & Multi-Agent Config
+
+- **Declarative policy:** `.agents/policy.json` (customize locally via git-ignored `.agents/policy.local.json`).
+- **Lifecycle hooks:** `scripts/hooks/guard_command.py` (`PreToolUse`) & `scripts/hooks/post_edit_check.py` (`PostToolUse`: Ruff format + lint/`TID251` + JSON/YAML validation + secret scan).
+- **Tool configs:** `.agents/hooks.json` + `.geminiignore` (Antigravity/Gemini), `.claude/settings.json` (Claude Code), `.codex/hooks.json` + `.codex/config.toml` (Codex; reads `AGENTS.md` natively), `.cursor/hooks.json` + `.cursor/rules/tailrd.mdc` + `.cursorignore` (Cursor; Grok Build's Agents Window uses the same hooks), `.github/copilot-instructions.md` (Copilot). Muse Code reads `AGENTS.md`.
+- **MCP server configs:** `.mcp.json` (Claude Code), `.codex/config.toml` (Codex), `.cursor/mcp.json` (Cursor), `.vscode/mcp.json` (VS Code / Copilot) start `tailrd` via `scripts/hooks/run_mcp.sh` (needs `pip install -e ".[mcp]"`) and the Playwright browser `playwright` (needs Node.js) for portal filling.

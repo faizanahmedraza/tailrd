@@ -112,9 +112,14 @@ def test_english_run_with_ai_writes_both_documents_and_archive(tmp_path: Path) -
     res = run_application(
         s, profile, jd("jd_en.txt"), options(), llm, now=lambda: CLOCK, on_progress=events.append
     )
-    tag = "Northwind-Analytics-Ltd_Senior-Data-Analyst-Retail-Insights_NA-2026-0417"
+    role = "Senior-Data-Analyst-Retail-Insights"
     assert names(res.files.archive) == sorted(
-        [f"CV_{tag}.pdf", f"CoverLetter_{tag}.pdf", "analysis.md", "jd.txt"]
+        [
+            f"Alex_Morgan_CV_{role}.pdf",
+            f"Alex_Morgan_CoverLetter_{role}.pdf",
+            "analysis.md",
+            "jd.txt",
+        ]
     )
     assert names(res.files.upload_ready) == ["CV_Alex_Morgan.pdf", "CoverLetter_Alex_Morgan.pdf"]
     assert events == [
@@ -560,7 +565,8 @@ def test_every_layout_gets_a_word_file_with_the_same_pictures(tmp_path: Path, la
         (s.output_dir / "Isarwerk-Software-GmbH" / "CV_Lena_Schneider.pdf").read_bytes()
     )
     media = [n for n in _docx_parts(path) if n.startswith("word/media/")]
-    assert len(media) == pdf.images  # ATS-Safe has none; the others photo and signature
+    assert pdf.images == (0 if layout == "ats_safe" else 2)  # ATS-Safe drops pictures
+    assert len(media) == pdf.images
     text = _docx_text(path)
     for word in ("Lena Schneider", "Berufserfahrung", "Kenntnisse", "Note: 1,9"):
         assert word in text, word
@@ -722,43 +728,3 @@ def test_photo_and_signature_work_on_an_english_cv_and_letter(tmp_path: Path) ->
     assert (
         cv.images == 2 and letter.images == 1
     )  # photo and signature on the CV, signature on the letter
-
-
-@pytest.mark.parametrize(
-    "layout",
-    [
-        "academic_compact",
-        "minimal_centered",
-        "executive_banner",
-        "dark_sidebar",
-        "modern_two_column",
-    ],
-)
-def test_every_layout_but_ats_safe_accepts_photo_and_signature(tmp_path: Path, layout: str) -> None:
-    s = settings_for(tmp_path)
-    profile, _ = save_profile(s, "cv_en.txt")
-    run_application(
-        s, profile, jd("jd_en.txt"), options(layout=layout, include_photo=True, include_signature=True),
-        None, now=lambda: CLOCK,
-    )  # fmt: skip
-    assert (
-        analyse_pdf(
-            (s.output_dir / "Northwind-Analytics-Ltd" / "CV_Alex_Morgan.pdf").read_bytes()
-        ).images
-        == 2
-    )
-
-
-def test_ats_safe_stays_free_of_images(tmp_path: Path) -> None:
-    s = settings_for(tmp_path)
-    profile, _ = save_profile(s, "cv_en.txt")
-    run_application(
-        s, profile, jd("jd_en.txt"), options(layout="ats_safe", include_photo=True, include_signature=True),
-        None, now=lambda: CLOCK,
-    )  # fmt: skip
-    assert (
-        analyse_pdf(
-            (s.output_dir / "Northwind-Analytics-Ltd" / "CV_Alex_Morgan.pdf").read_bytes()
-        ).images
-        == 0
-    )

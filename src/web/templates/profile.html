@@ -83,10 +83,12 @@
 </div>
 
 {% for section in sections %}
+<div class="profile-section-wrap{% if section.add_path %} has-add{% endif %}">
+{# The Add link sits beside the summary, not inside it: a link in a <summary> is a control inside a control. #}
+{% if section.add_path %}<a class="button sm profile-section-add" href="/profile/add/{{ section.add_path }}" aria-label="Add to {{ section.title | lower }}">Add<span class="add-suffix">&nbsp;to {{ section.title | lower }}</span></a>{% endif %}
 <details class="profile-section" open data-profile-section="{{ section.key }}">
   <summary class="card-head profile-section-head">
     <h2 id="s-{{ section.key }}">{{ section.title }}</h2>
-    {% if section.add_path %}<a class="button sm" href="/profile/add/{{ section.add_path }}" onclick="event.stopPropagation()">Add to {{ section.title | lower }}</a>{% endif %}
   </summary>
   {% if section.item_label and section.cards %}
   {% set first = section.cards[0] %}
@@ -127,6 +129,7 @@
   {% endfor %}
   {% endif %}
 </details>
+</div>
 {% endfor %}
 
 <h2 class="kicker" style="margin:var(--s8) 0 var(--s3)">Tools</h2>

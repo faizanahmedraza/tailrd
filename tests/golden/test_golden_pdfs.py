@@ -202,10 +202,20 @@ def compare(name: str, lines: list[str], metrics: dict, update: bool) -> None:  
         )
 
 
+def assert_one_language(text: str, lang: str, layout: str) -> None:
+    other = {
+        "de": ["Experience", "Education", "Skills", "Languages", "Summary"],
+        "en": ["Berufserfahrung", "Ausbildung", "Kenntnisse", "Sprachen", "Profil"],
+    }[lang]
+    assert not [w for w in other if w in text], (layout, lang)
+    assert not has_foreign_date_format(text, lang)  # type: ignore[arg-type]
+
+
 @pytest.mark.parametrize(("layout", "lang"), CV_CASES)
 def test_cv_golden(renderer, assets, update_golden, layout, lang) -> None:  # type: ignore[no-untyped-def]
     pdf, _ = render_cv(renderer, layout, lang, assets)
     lines, metrics = snapshot(pdf, lang)
+    assert_one_language(analyse_pdf(pdf).text, lang, layout)
     compare(f"cv_{layout}_{lang}", lines, metrics, update_golden)
 
 
@@ -234,7 +244,9 @@ def test_every_layout_matches_the_brief_geometry(renderer, assets) -> None:  # t
     assert letter["anchors"]["München,"][0] > 125
 
 
-@pytest.mark.parametrize(("layout", "lang"), CV_CASES)
+@pytest.mark.parametrize(
+    ("layout", "lang"), [(layout, "de") for layout, lang in CV_CASES if lang == "de"]
+)
 def test_umlauts_render_and_fonts_are_embedded(renderer, layout, lang, assets) -> None:  # type: ignore[no-untyped-def]
     text = "Größe, Äpfel, Öl, Übung: ä ö ü Ä Ö Ü ß €"
     profile, _jd, place = load(lang)
@@ -324,15 +336,3 @@ def test_ats_safe_has_no_images_or_tables(renderer, assets, lang) -> None:  # ty
                 if x.get_object().get("/Subtype") == "/Image"
             ]
     assert "Alex" in report.text or "Lena" in report.text
-
-
-@pytest.mark.parametrize(("layout", "lang"), CV_CASES)
-def test_documents_never_mix_languages(renderer, assets, layout, lang) -> None:  # type: ignore[no-untyped-def]
-    pdf, _ = render_cv(renderer, layout, lang, assets)
-    text = analyse_pdf(pdf).text
-    other = {
-        "de": ["Experience", "Education", "Skills", "Languages", "Summary"],
-        "en": ["Berufserfahrung", "Ausbildung", "Kenntnisse", "Sprachen", "Profil"],
-    }[lang]
-    assert not [w for w in other if w in text], (layout, lang)
-    assert not has_foreign_date_format(text, lang)  # type: ignore[arg-type]

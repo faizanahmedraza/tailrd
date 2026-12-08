@@ -904,6 +904,14 @@ summary.profile-section-head {
 summary.profile-section-head::before { top: 18px; }
 details.profile-section[open] > summary.profile-section-head::before { top: 15px; }
 summary.profile-section-head h2 { margin: 0; }
+.profile-section-wrap { position: relative; }
+/* The Add link lives outside <summary> (no nested controls) and is placed in its row. */
+.profile-section-add { position: absolute; top: var(--s1); right: 0; z-index: 1; gap: 0; }
+.profile-section-wrap.has-add summary.profile-section-head { padding-right: 14rem; }
+@media (max-width: 560px) {
+  .profile-section-add .add-suffix { display: none; }
+  .profile-section-wrap.has-add summary.profile-section-head { padding-right: 5rem; }
+}
 [data-profile-section] > .card { margin: 0; padding: var(--s2) 0 var(--s3); }
 [data-profile-section] > .card .card-head { margin-bottom: var(--s1); align-items: center; }
 [data-profile-section] > .card h3 { font-size: var(--fs-base); }

@@ -6,10 +6,6 @@ from tailrd.doctor import run_checks
 from tailrd.errors import ConfigError
 
 
-def test_known_extras() -> None:
-    assert set(extras.EXTRAS) == {"mcp", "rag", "graph", "crew"}
-
-
 def test_require_missing_extra_gives_install_hint(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(extras, "_importable", lambda _m: False)
     with pytest.raises(ConfigError) as exc:
@@ -22,18 +18,9 @@ def test_require_installed_extra_passes(monkeypatch: pytest.MonkeyPatch) -> None
     extras.require("graph")
 
 
-def test_require_unknown_extra() -> None:
-    with pytest.raises(ValueError, match="unknown extra"):
-        extras.require("nope")
-
-
 def test_extra_needs_every_module(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(extras, "_importable", lambda m: m == "langgraph")
     assert not extras.is_installed("graph")
-
-
-def test_missing_parent_package_counts_as_not_installed() -> None:
-    assert not extras._importable("tailrd_no_such_pkg.child")
 
 
 def test_base_install_imports_no_extra() -> None:

@@ -87,7 +87,10 @@ def test_no_serious_or_critical_axe_findings(base_url: str, theme: str) -> None:
             assert result.response["passes"], f"axe did not run on {path}"
             for v in result.response["violations"]:
                 if v["impact"] in ("serious", "critical"):
-                    problems.append(f"{theme} {path}: {v['id']} ({v['impact']}) {v['help']}")
+                    problems.append(
+                        f"{theme} {path}: {v['id']} ({v['impact']}) {v['help']}: "
+                        + ", ".join(str(n.get("target")) for n in v.get("nodes", [])[:3])
+                    )
         browser.close()
     assert not problems, "\n".join(problems)
 
@@ -207,7 +210,10 @@ def test_filled_profile_has_no_axe_findings_and_fits_a_phone(profile_url: str, t
             page.goto(profile_url + path)
             for v in axe_module.Axe().run(page).response["violations"]:
                 if v["impact"] in ("serious", "critical"):
-                    problems.append(f"{theme} {path}: {v['id']} ({v['impact']}) {v['help']}")
+                    problems.append(
+                        f"{theme} {path}: {v['id']} ({v['impact']}) {v['help']}: "
+                        + ", ".join(str(n.get("target")) for n in v.get("nodes", [])[:3])
+                    )
         page.set_viewport_size({"width": 320, "height": 800})
         page.goto(profile_url + "/profile")
         sizes = page.evaluate("[document.documentElement.scrollWidth, window.innerWidth]")

@@ -1,0 +1,14 @@
+# Project-level Codex config (loaded when you trust this project). Hooks live in hooks.json.
+
+# Live results: the default cache can list job postings that have already closed.
+web_search = "live"
+
+# Tailrd's privacy-guarded MCP server (needs: pip install -e ".[mcp]").
+[mcp_servers.tailrd]
+command = "bash"
+args = ["-c", "exec \"$(git rev-parse --show-toplevel)/scripts/hooks/run_mcp.sh\""]
+
+# Browser for filling employer portals; uploads stay limited to this project folder.
+[mcp_servers.playwright]
+command = "npx"
+args = ["-y", "@playwright/mcp@latest", "--browser", "chromium"]

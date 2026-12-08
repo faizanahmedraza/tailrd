@@ -30,6 +30,7 @@ class ProfileStore:
         self.index_path = profile_dir / "index.db"  # local search index (RAG), rebuilt on demand
         self.source_dir = profile_dir / "source"
         self.assets_dir = profile_dir / "assets"
+        self.documents_dir = profile_dir / "documents"
 
     def exists(self) -> bool:
         return self.profile_path.is_file()
@@ -66,5 +67,5 @@ class ProfileStore:
             raise ProfileValidationError("Wiping the profile needs explicit confirmation.")
         for path in (self.profile_path, self.answers_path, self.index_path):
             path.unlink(missing_ok=True)
-        for folder in (self.source_dir, self.assets_dir):
+        for folder in (self.source_dir, self.assets_dir, self.documents_dir):
             shutil.rmtree(folder, ignore_errors=True)

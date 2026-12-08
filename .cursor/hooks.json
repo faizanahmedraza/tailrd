@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "hooks": {
+    "beforeShellExecution": [
+      {
+        "command": "scripts/hooks/run_python.sh scripts/hooks/guard_command.py"
+      }
+    ],
+    "beforeReadFile": [
+      {
+        "command": "scripts/hooks/run_python.sh scripts/hooks/guard_command.py"
+      }
+    ],
+    "afterFileEdit": [
+      {
+        "command": "scripts/hooks/run_python.sh scripts/hooks/post_edit_check.py"
+      }
+    ]
+  }
+}

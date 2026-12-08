@@ -145,7 +145,7 @@ Several at once: `pip install -e ".[mcp,rag,graph]"`. `crew` cannot be installed
 
 ### Use Tailrd from an MCP client
 
-Install the `mcp` extra, set up Tailrd as usual (profile imported, AI model in `.env`), then add Tailrd to your client. Tailrd reads `.env` and `data/` from its own folder, so the command changes into that folder first. Replace `/home/you/tailrd` with your Tailrd folder.
+Install the `mcp` extra (`pip install -e ".[mcp]"`), set up Tailrd as usual (profile imported, AI model in `.env`), then open the repo in a supported client or register it globally. Project-level MCP configs are already included in `.mcp.json` (Claude Code and portable clients), `.cursor/mcp.json` (Cursor) and `.vscode/mcp.json` (VS Code / GitHub Copilot) using `scripts/hooks/run_mcp.sh` (switch to `scripts/hooks/run_mcp.cmd` on native Windows without Git Bash/WSL). For global setups, Tailrd reads `.env` and `data/` from its own folder, so the command changes into that folder first — replace `/home/you/tailrd` with your Tailrd folder.
 
 The client's AI model only orchestrates: Tailrd's own configured model writes the documents. Tool results pass the same privacy filter as AI requests, so the client never sees your name, contact details, birth data, photo or signature. Saving an answer to your profile asks you to confirm first; clients that cannot ask keep the answer for that job only. There are no delete tools.
 
@@ -184,6 +184,104 @@ claude mcp add tailrd -- bash -c "cd /home/you/tailrd && exec .venv/bin/tailrd m
 Add `"-d", "Ubuntu"` at the start of `args` if Tailrd is not in your default WSL distribution. With Tailrd installed on Windows itself, use `"command": "cmd.exe"` and `"args": ["/c", "cd /d C:\\path\\to\\tailrd && .venv\\Scripts\\tailrd.exe mcp"]`.
 
 Then ask, for example: "Use Tailrd to tailor my CV for this job: <link or text>". The `tailor_for_job` prompt walks through the steps: analyse the job, answer the questions, preview what is sent, generate. Other tools: fit report, tracker (list, due follow-ups, set status), layouts, and job search when it is enabled in Settings.
+
+## Automate with AI coding agents
+
+This repository ships ready-to-use agent instructions, skills, MCP configs and safety guardrails so you can run Tailrd from **Claude Code**, **OpenAI Codex**, **Antigravity (`agy`) & Gemini CLI**, **Cursor**, **GitHub Copilot / Copilot CLI**, **Grok Build**, or **Muse Code**.
+
+### Quick start: apply for jobs with an AI agent
+
+1. **Install Tailrd** as in [Setup](#setup), plus the agent connection:
+   `pip install -e ".[mcp]"` (inside `.venv`). Install [Node.js](https://nodejs.org) so the agent
+   can use a browser for job portals.
+2. **Create your profile** (once). Either open the web UI with `tailrd serve` and go to
+   http://127.0.0.1:8000, or import your CV: `tailrd profile import my_cv.pdf --yes`. Add
+   certificates or transcripts you want uploaded too: `tailrd profile docs --add transcript.pdf`.
+   No profile yet? The agent will ask you for your CV and import it for you.
+3. **Optional: fix your choices** so the agent doesn't ask, in `.agents/policy.local.json`:
+   `{"automation": {"submission_mode": "review", "review_panel": "off"}}`
+   (`submission_mode`: `review` = you approve each Submit, `autopilot` = it submits itself).
+4. **Open the Tailrd folder in your agent** and do its one-time step:
+
+   | Agent | How to start | One-time step |
+   |---|---|---|
+   | **Claude Code** | `cd tailrd` then `claude` | Approve the project MCP servers `tailrd` and `playwright` when asked |
+   | **Codex** | `cd tailrd` then `codex` | Trust the project, then type `/hooks` and trust the Tailrd hooks (again after they change) |
+   | **Cursor** | Open the folder | Trust the workspace and turn on the `tailrd` and `playwright` servers under Settings → MCP |
+   | **Antigravity** | Open the folder in the IDE, or `agy` in it | Add `tailrd` and `playwright` to `~/.gemini/config/mcp_config.json` ([example](#browser-automation-with-playwright-mcp)) |
+   | **Grok Build** | Open the folder in the Agents Window | Trust the workspace; add the two servers from `.cursor/mcp.json` if they are not picked up |
+   | **Copilot (VS Code)** | Open the folder, Copilot Chat in Agent mode | Start the `tailrd` and `playwright` servers from `.vscode/mcp.json` |
+   | **Copilot CLI, Muse Code** | Start it in the folder | Add the `tailrd` and `playwright` servers in its MCP settings |
+
+5. **Ask in plain words**, for example:
+   - *"Find 5 data analyst jobs in Berlin or remote that fit my Tailrd profile."*
+   - *"Tailor my CV and cover letter for <job link> and apply. Let me review before you submit."*
+   - *"Which applications need a follow-up?"*
+6. **Answer its questions.** It asks only for what your profile doesn't say, once about roles in
+   your second language and the 3-reviewer panel, and once whether to submit or wait for you.
+   It stops for logins, CAPTCHAs and questions it can't answer truthfully: do those, then tell
+   it to continue.
+7. **Follow up.** Every submitted application is in the tracker (`tailrd tracker list`, or
+   Applications in the web UI) with a reminder after 7 days: `tailrd tracker due`.
+
+**How safe each agent is:** Claude Code, Codex, Cursor, Antigravity and Grok Build's Agents
+Window run Tailrd's hooks, which block `.env`, `data/`, `output/` and destructive commands
+whatever the AI decides. Copilot and Muse Code only get the instructions, so prefer `review`
+mode there. Hooks run `scripts/hooks/*.sh`: on Windows use WSL (or Git Bash for Claude Code).
+In Claude Code the browser and Tailrd tools are pre-approved except `search_jobs`, which spends
+your `.env` credits. Codex cannot ask from a hook, so it refuses edits to guardrail files and
+tells you to make them yourself.
+
+### How the automation works
+
+1. **Profile-first job search without spending credits:** The agent picks your active Tailrd profile and tells you which one (no profile yet: create one in the web UI or hand the agent your CV to import). It reuses every fact in the privacy-filtered summary (`profile_summary` / `tailrd profile summary` + `tailrd search prefs`) and only asks for what is missing. It searches with **its own web search** by default and uses Tailrd's built-in search (which spends `.env` credits) only if you allow it. Companies already in your tracker are skipped (`tailrd tracker check` / MCP `tracker_check_companies`, which ignores case and legal forms like GmbH or Inc.). If your profile lists a second language (e.g. German A2, learning B1) it asks once whether to include roles in it, never above your level (up to B1/B2, never C1/C2). It asks once per session before the optional **3-reviewer AI panel** (`--review`, 3 extra AI calls per language).
+2. **Truthful, humanized tailoring:** The agent passes your chosen job URL or description into Tailrd (`tailrd mcp` or `.venv/bin/tailrd`), surfaces any gap questions to you (never inventing facts), asks consent before saving new answers to your profile, and generates ATS-ready, human-sounding DE/EN PDF + DOCX documents plus a fit report and interview prep.
+3. **Portal filling, uploads and submission (`review` or `autopilot`):** Tailrd itself never submits forms. A browser-capable agent fills the portal from `tailrd profile portal-fields --json`, stages and uploads your tailored CV, cover letter and matching **additional documents** (`tailrd profile docs --add <file>` or `TAILRD_EXTRA_DOCS_DIR` in Settings) with `tailrd tracker stage-files <id>`, then removes the staged copies. It asks once whether you want to **review** before Submit or let it submit on **autopilot**; both stop only for logins/2FA, CAPTCHAs/anti-bot checks or required questions your profile cannot answer.
+4. **Everything tracked:** Each submitted application is marked `applied` in the tracker, which sets a follow-up reminder (7 days by default).
+
+Set fixed preferences (search engine, review panel, submission mode, uploads, follow-up days) in the git-ignored `.agents/policy.local.json`, for example `{"automation": {"submission_mode": "review", "review_panel": "off"}}`. Agents read the merged values with `./scripts/hooks/run_python.sh scripts/hooks/policy.py automation`; the hard stops cannot be switched off.
+
+### Guardrails, skills and agent files included
+
+| Area | Files | What it does |
+|---|---|---|
+| **Instructions** | `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.cursor/rules/tailrd.mdc` | Shared repo architecture, exact build/test commands, coding conventions, privacy boundary and off-limits paths |
+| **Job-tailoring skill** | `.agents/skills/tailor-application/SKILL.md`, `.claude/skills/tailor-application/SKILL.md` | On-demand playbook: profile check, credit-free job search, tracker de-duplication, language scope, gap Q&A, layouts, portal filling, review/autopilot submit and tracking |
+| **Plug-and-play MCP** | `.mcp.json` (Claude Code), `.codex/config.toml` (Codex), `.cursor/mcp.json`, `.vscode/mcp.json`, `scripts/hooks/run_mcp.sh` / `.cmd` | Auto-starts `tailrd mcp` from the repo root plus the local Playwright browser (`playwright`, needs Node.js) for portal filling, with zero hardcoded user paths |
+| **Policy & lifecycle hooks** | `.agents/policy.json`, `.agents/hooks.json` (Antigravity), `.claude/settings.json` (Claude Code), `.codex/hooks.json` (Codex), `.cursor/hooks.json` (Cursor and Grok Build's Agents Window), `scripts/hooks/guard_command.py`, `scripts/hooks/post_edit_check.py` | Allows safe read/test commands, blocks destructive commands and direct reads/writes to `.env`, `data/` and `output/`, requires confirmation to edit guardrails (Claude Code edits always follow your own permission mode), auto-formats Python with Ruff, enforces `TID251` (`GuardedLlmClient`), validates JSON/YAML, and scans for leaked API keys |
+| **Privacy index ignores** | `.cursorignore`, `.geminiignore` | Keeps `.env`, `data/` and `output/` (except `output/demo/`) out of IDE/agent semantic indexes |
+
+To customize allowed commands or post-edit checks locally without modifying tracked files, add overrides in git-ignored `.agents/policy.local.json` (or `.claude/settings.local.json` for Claude Code).
+
+### Browser automation with Playwright MCP
+
+Tailrd intentionally never submits forms on its own. The project MCP configs for Claude Code, Codex, Cursor and VS Code already start Microsoft's official local `@playwright/mcp` as `playwright` (needs Node.js; uploads stay limited to the project folder, where `tailrd tracker stage-files` puts the files). For Antigravity, or to keep portal logins in a dedicated browser profile, register it yourself:
+
+```json
+{
+  "mcpServers": {
+    "tailrd": {
+      "command": "/path/to/tailrd/scripts/hooks/run_mcp.sh",
+      "args": []
+    },
+    "playwright": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@playwright/mcp@latest",
+        "--browser",
+        "chromium",
+        "--user-data-dir",
+        "/home/you/.cache/tailrd-playwright-profile"
+      ]
+    }
+  }
+}
+```
+
+- **Why this setup:** 100% local (matches Tailrd's privacy-first architecture), uses Playwright's bundled Chromium (`--browser chromium`, no system Chrome or `DevToolsActivePort` required), and isolates job-portal logins in a dedicated `--user-data-dir` separate from your personal browser cookies.
+- **For Antigravity IDE / `agy`:** Place this in `~/.gemini/config/mcp_config.json` (or **Additional Options `...` → MCP Servers**). If you install Node via `nvm`, use the full path to `npx` (e.g. `~/.nvm/versions/node/<ver>/bin/npx`) and include its `bin` folder in `env.PATH`.
+- **Watch the browser live on WSL2:** WSLg shows Linux windows on the Windows desktop only when the MCP process gets the display variables. Add `"DISPLAY": ":0"` and `"WAYLAND_DISPLAY": "wayland-0"` to the `playwright` server's `env` (check that `/mnt/wslg` exists; run `wsl --update` on Windows if not). Without them Chromium runs headless; ask the agent for `browser_take_screenshot` before Submit to see the form.
 
 ## Check Gmail for employer replies
 

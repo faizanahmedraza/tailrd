@@ -1,0 +1,21 @@
+{
+  "servers": {
+    "tailrd": {
+      "type": "stdio",
+      "command": "${workspaceFolder}/scripts/hooks/run_mcp.sh",
+      "args": [],
+      "cwd": "${workspaceFolder}"
+    },
+    "playwright": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@playwright/mcp@latest",
+        "--browser",
+        "chromium"
+      ],
+      "cwd": "${workspaceFolder}"
+    }
+  }
+}

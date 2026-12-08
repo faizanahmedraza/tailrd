@@ -101,6 +101,7 @@ async def settings_page(request: Request) -> Response:
         "output_dir": str(s.effective_output_dir),
         "local_output_dir": str(s.output_dir),
         "link_dir": s.link_dir,
+        "extra_docs_dir": s.extra_docs_dir,
         "is_wsl": is_wsl(),
         "job_search_enabled": s.job_search_enabled,
         "job_search": job_search_status(s),
@@ -129,6 +130,7 @@ async def settings_save(
     default_layout: str = Form("auto"),
     default_letter_layout: str = Form("auto"),
     link_dir: str = Form(""),
+    extra_docs_dir: str = Form(""),
     job_search_enabled: str = Form(""),
     gmail_section: str = Form(""),
     gmail_address: str = Form(""),
@@ -232,6 +234,7 @@ async def settings_save(
             "TAILRD_DEFAULT_LAYOUT": chosen_layout,
             "TAILRD_DEFAULT_LETTER_LAYOUT": chosen_letter,
             "TAILRD_LINK_DIR": link_dir.strip(),
+            "TAILRD_EXTRA_DOCS_DIR": extra_docs_dir.strip(),
             "TAILRD_JOB_SEARCH_ENABLED": "true" if search_on else "false",
             **key_updates,
             **mail_updates,
@@ -249,6 +252,7 @@ async def settings_save(
         s.default_layout = chosen_layout
         s.default_letter_layout = chosen_letter
         s.link_dir = link_dir.strip()
+        s.extra_docs_dir = extra_docs_dir.strip()
         s.job_search_enabled = search_on
         sync_note = ""
         if s.link_dir:

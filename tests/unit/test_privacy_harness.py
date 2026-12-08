@@ -74,23 +74,23 @@ def test_text_check_catches_contact_data() -> None:
     assert_no_personal_data("Softwareentwicklerin, Python, REST", p)
 
 
-@pytest.mark.parametrize(
-    "line",
-    [
-        "import litellm",
-        "from langchain_openai import ChatOpenAI",
-        "from langchain_core.language_models import BaseChatModel",
-        "import openai",
-        "from crewai import LLM",
-    ],
-)
-def test_banned_model_clients_fail_lint(tmp_path: Path, line: str) -> None:
-    src = tmp_path / "leak.py"
-    src.write_text(f'"""Probe."""\n\n{line}\n', encoding="utf-8")
+BANNED_IMPORTS = [
+    "import litellm",
+    "from langchain_openai import ChatOpenAI",
+    "from langchain_core.language_models import BaseChatModel",
+    "import openai",
+    "from crewai import LLM",
+]
+
+
+def test_banned_model_clients_fail_lint(tmp_path: Path) -> None:
+    for i, line in enumerate(BANNED_IMPORTS):
+        (tmp_path / f"leak{i}.py").write_text(f'"""Probe."""\n\n{line}\n', encoding="utf-8")
     result = subprocess.run(  # noqa: S603 - fixed arguments, our own interpreter
         [sys.executable, "-m", "ruff", "check", "--no-cache", "--config", str(ROOT / "pyproject.toml"),
-         "--select", "TID251", str(src)],
+         "--select", "TID251", str(tmp_path)],
         capture_output=True, text=True, check=False,
     )  # fmt: skip
     assert result.returncode != 0
-    assert "TID251" in result.stdout
+    for i in range(len(BANNED_IMPORTS)):
+        assert f"leak{i}.py" in result.stdout, BANNED_IMPORTS[i]

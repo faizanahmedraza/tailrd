@@ -10,7 +10,15 @@ import typer
 from tailrd.cli_common import handle_errors, make_service, optional_llm, print_changes
 from tailrd.config import get_settings
 from tailrd.errors import ProfileValidationError
+from tailrd.llm.base import LlmRequest
+from tailrd.llm.payload import build_ledger, check_request, redact_personal
 from tailrd.models.profile import Profile
+from tailrd.profile.answers import AnswersLog
+from tailrd.profile.documents import (
+    add_additional_doc,
+    build_portal_fields,
+    list_additional_docs,
+)
 from tailrd.profile.edit import add_item, delete_value, set_value
 from tailrd.profile.extract_text import normalize_text
 from tailrd.profile.registry import ProfileRegistry, clean_name
@@ -125,6 +133,116 @@ def show(
     )
     typer.echo(f"Certifications: {', '.join(x.name for x in profile.certifications) or '-'}")
     typer.echo(f"Projects: {', '.join(p.name for p in profile.projects) or '-'}")
+
+
+@profile_app.command("summary")
+@handle_errors
+def summary(
+    as_json: bool = typer.Option(
+        False, "--json", help="Print the privacy-filtered summary as JSON."
+    ),
+) -> None:
+    """Show privacy-filtered profile facts (no name, contact details, birth data, photo or signature)."""
+    profile, service = _require_profile()
+    saved = [
+        (r.question, r.answer or "")
+        for r in AnswersLog(service.store.answers_path).answered_records(only_saved=True)
+    ]
+    ledger = build_ledger(profile, saved)
+    info = ProfileRegistry(get_settings().data_dir).active()
+    safe_entries = [{"id": e.id, "text": redact_personal(e.text, profile)} for e in ledger.entries]
+    payload_text = json.dumps(
+        {
+            "profile_id": info.id,
+            "profile": info.name,
+            "facts": safe_entries,
+            "note": "Name, contact details, photo, signature and personal fields are never shared.",
+        },
+        ensure_ascii=False,
+        indent=2,
+    )
+    check_request(LlmRequest(system="", user=payload_text), profile)
+    if as_json:
+        typer.echo(payload_text)
+        return
+    typer.echo(f"Active profile: {info.name} ({info.id})")
+    for item in safe_entries:
+        typer.echo(f"  [{item['id']}] {item['text']}")
+
+
+@profile_app.command("portal-fields")
+@handle_errors
+def portal_fields(
+    as_json: bool = typer.Option(
+        True, "--json/--text", help="Print structured JSON (default) or readable text."
+    ),
+) -> None:
+    """Print full active-profile fields and additional documents for local portal form-filling."""
+    profile, service = _require_profile()
+    settings = get_settings()
+    info = ProfileRegistry(settings.data_dir).active()
+    answers = AnswersLog(service.store.answers_path).answered_records(only_saved=True)
+    docs = list_additional_docs(service.store.documents_dir, settings.effective_extra_docs_dir)
+    data = build_portal_fields(
+        profile,
+        profile_id=info.id,
+        profile_name=info.name,
+        answers=answers,
+        docs=docs,
+    )
+    if as_json:
+        typer.echo(json.dumps(data, ensure_ascii=False, indent=2))
+        return
+    c = profile.contact
+    typer.echo(f"Active profile: {info.name} ({info.id})")
+    typer.echo(f"Name: {c.full_name or '-'} | Email: {c.email or '-'} | Phone: {c.phone or '-'}")
+    for ln in c.links:
+        typer.echo(f"Link ({ln.label}): {ln.url}")
+    typer.echo(f"Additional documents: {len(docs)}")
+    for d in docs:
+        typer.echo(f"  - {d.name} ({d.source}: {d.path})")
+
+
+@profile_app.command("docs")
+@handle_errors
+def profile_docs(
+    add_file: Path | None = typer.Option(
+        None, "--add", help="Copy a local document into your active profile's documents/ folder."
+    ),
+    as_json: bool = typer.Option(False, "--json", help="Print document list as JSON."),
+) -> None:
+    """List or add additional application documents (transcripts, certificates, references...)."""
+    settings = get_settings()
+    service = make_service()
+    if add_file is not None:
+        saved = add_additional_doc(service.store.documents_dir, add_file)
+        typer.echo(f"Added additional document: {saved.name}")
+    docs = list_additional_docs(service.store.documents_dir, settings.effective_extra_docs_dir)
+    if as_json:
+        typer.echo(
+            json.dumps(
+                [
+                    {
+                        "name": d.name,
+                        "path": str(d.path),
+                        "size_bytes": d.size_bytes,
+                        "source": d.source,
+                    }
+                    for d in docs
+                ],
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        return
+    if not docs:
+        typer.echo(
+            "No additional documents yet. Add files with `tailrd profile docs --add <file>` "
+            "or set TAILRD_EXTRA_DOCS_DIR in Settings."
+        )
+        return
+    for d in docs:
+        typer.echo(f"  [{d.source}] {d.name} ({d.size_bytes} bytes) -> {d.path}")
 
 
 @profile_app.command("set")

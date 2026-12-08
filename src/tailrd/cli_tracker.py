@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import date
 from pathlib import Path
 from typing import get_args
@@ -13,9 +14,18 @@ from tailrd.config import get_settings
 from tailrd.errors import ProfileValidationError
 from tailrd.mail.models import FOLDER_LABELS
 from tailrd.mail.service import apply_proposals, scan
-from tailrd.models.application import Status
+from tailrd.models.application import Application, Status
+from tailrd.output.mirror import resolve_run_dir
+from tailrd.profile.documents import (
+    DEFAULT_STAGE_DIR,
+    clean_staged_files,
+    list_additional_docs,
+    stage_upload_files,
+)
+from tailrd.profile.store import ProfileStore
 from tailrd.tracker.compare import cv_lines, diff_lines
 from tailrd.tracker.export import to_csv
+from tailrd.tracker.lookup import check_companies, tracked_companies
 from tailrd.tracker.repo import TrackerRepo
 
 tracker_app = typer.Typer(help="Track the jobs you applied for.", no_args_is_help=True)
@@ -53,6 +63,58 @@ def list_applications(
         typer.echo(f"#{a.id:<4} {a.status:<10} {applied:<11} {a.company} | {a.role} | {a.job_id}")
 
 
+def _app_dict(a: Application) -> dict[str, object]:
+    return {
+        "id": a.id,
+        "company": a.company,
+        "role": a.role,
+        "status": a.status,
+        "applied_on": a.applied_on.isoformat() if a.applied_on else None,
+    }
+
+
+@tracker_app.command("check")
+@handle_errors
+def check(
+    companies: list[str] = typer.Argument(
+        None, help="Company names to look up. Leave empty to list every tracked company."
+    ),
+    as_json: bool = typer.Option(True, "--json/--text", help="Print JSON (default) or text."),
+) -> None:
+    """Check whether you already applied to these companies (legal forms and case ignored)."""
+    apps = TrackerRepo(get_settings().data_dir / "tailrd.db").list_all()
+    if not companies:
+        listed = tracked_companies(apps)
+        if as_json:
+            typer.echo(json.dumps([vars(c) for c in listed], ensure_ascii=False, indent=2))
+            return
+        for c in listed:
+            mark = "applied" if c.applied else "draft only"
+            typer.echo(f"{', '.join(c.names)} ({mark}: {', '.join(c.statuses)})")
+        return
+    results = check_companies(apps, companies)
+    if as_json:
+        payload = [
+            {
+                "company": r.query,
+                "already_applied": r.already_applied,
+                "has_draft": r.has_draft,
+                "applications": [_app_dict(a) for a in r.applications],
+                "similar": [_app_dict(a) for a in r.similar],
+            }
+            for r in results
+        ]
+        typer.echo(json.dumps(payload, ensure_ascii=False, indent=2))
+        return
+    for r in results:
+        verdict = "already applied" if r.already_applied else "not applied yet"
+        typer.echo(f"{r.query}: {verdict}")
+        for a in r.applications:
+            typer.echo(f"  #{a.id} {a.status} {a.role}")
+        for a in r.similar:
+            typer.echo(f"  similar: #{a.id} {a.company} | {a.role} ({a.status})")
+
+
 @tracker_app.command("set")
 @handle_errors
 def set_status(
@@ -68,7 +130,8 @@ def set_status(
     )
     if updated is None:
         raise ProfileValidationError(f"No application with number {app_id}.")
-    typer.echo(f"#{updated.id} is now {updated.status}.")
+    reminder = f" Follow up on {updated.follow_up_on}." if updated.follow_up_on else ""
+    typer.echo(f"#{updated.id} is now {updated.status}.{reminder}")
 
 
 @tracker_app.command("due")
@@ -185,3 +248,71 @@ def scan_mail(
         typer.echo(
             "No statuses changed yet. Re-run with --apply, or scan from the web UI at /tracker/mail."
         )
+
+
+@tracker_app.command("stage-files")
+@handle_errors
+def stage_files(
+    app_id: int | None = typer.Argument(
+        None, help="Application id from `tracker list` (not required with --clean)."
+    ),
+    lang: str = typer.Option("", "--lang", help="Preferred language suffix when bilingual: de|en."),
+    doc: list[str] = typer.Option(
+        [], "--doc", help="Substring match for additional documents to stage (repeatable)."
+    ),
+    all_docs: bool = typer.Option(
+        False, "--all-docs", help="Also stage all additional documents from profile / extra folder."
+    ),
+    dest: Path = typer.Option(
+        DEFAULT_STAGE_DIR,
+        "--dest",
+        help="Workspace-local staging folder (default: .playwright-mcp/upload).",
+    ),
+    clean: bool = typer.Option(
+        False, "--clean", help="Delete all temporarily staged files and exit."
+    ),
+    as_json: bool = typer.Option(
+        True, "--json/--text", help="Print staged file paths as JSON (default) or text."
+    ),
+) -> None:
+    """Stage an application's PDFs (and optional extra docs) inside the workspace for browser upload."""
+    if clean:
+        removed = clean_staged_files(dest)
+        if as_json:
+            typer.echo(json.dumps({"cleaned": removed, "staging_dir": str(dest)}))
+        else:
+            typer.echo(f"Removed {removed} staged file(s) from {dest}.")
+        return
+    if app_id is None:
+        raise ProfileValidationError("Pass an application id, or use --clean.")
+    settings = get_settings()
+    repo = TrackerRepo(settings.data_dir / "tailrd.db")
+    app = repo.get(app_id)
+    if app is None:
+        raise ProfileValidationError(f"No application with number {app_id}.")
+    run_dir = resolve_run_dir(settings.output_dir, settings.link_dir, app.run_dir)
+    if run_dir is None:
+        raise ProfileValidationError(
+            f"Generated files for #{app_id} ({app.company}) were not found on disk."
+        )
+    store = ProfileStore(settings.profile_dir)
+    docs = list_additional_docs(store.documents_dir, settings.effective_extra_docs_dir)
+    staged = stage_upload_files(
+        run_dir,
+        dest,
+        lang=lang,
+        docs=docs,
+        doc_queries=doc,
+        include_all_docs=all_docs,
+    )
+    if as_json:
+        typer.echo(json.dumps(staged, ensure_ascii=False, indent=2))
+        return
+    typer.echo(f"Staged in {staged['staging_dir']}:")
+    typer.echo(f"  CV PDF:     {staged['cv_pdf'] or '-'}")
+    typer.echo(f"  Letter PDF: {staged['letter_pdf'] or '-'}")
+    extra_list = staged["additional_documents"]
+    if isinstance(extra_list, list):
+        for item in extra_list:
+            if isinstance(item, dict):
+                typer.echo(f"  Extra doc:  {item.get('name')} -> {item.get('path')}")

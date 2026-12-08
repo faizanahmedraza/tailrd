@@ -27,6 +27,7 @@ from tailrd.mcp_server.service import (
     AnswerIn,
     AnswersOut,
     ApplicationOut,
+    CompanyCheckOut,
     GenerationOut,
     JobAnalysis,
     JobSearchOut,
@@ -189,6 +190,14 @@ def build_server(ctx: McpContext) -> MCPServer:
     def tracker_list(status: Status | None = None) -> list[ApplicationOut]:
         """The user's applications, optionally filtered by status."""
         return service.tracker_list(ctx, status)
+
+    @server.tool(annotations=READ)
+    @_tool_errors
+    def tracker_check_companies(companies: list[str]) -> list[CompanyCheckOut]:
+        """Whether the user already applied to each company (case and legal form like GmbH
+        ignored). Use it to skip employers before suggesting or tailoring jobs. `similar` lists
+        near-matches (e.g. a parent or sister company) for you to judge."""
+        return service.tracker_check_companies(ctx, companies)
 
     @server.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=True))
     @_tool_errors

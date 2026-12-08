@@ -101,6 +101,9 @@ def test_full_flow_and_no_personal_data_in_any_result(tmp_path: Path, engine: st
             "tracker_set_status",
             {"application_id": gen["application_id"], "status": "applied", "note": "sent"},
         )
+        checked = await tool(
+            "tracker_check_companies", {"companies": [job["company"], "Unrelated Example AG"]}
+        )
         layouts = await tool("list_layouts", {})
         res = await c.read_resource(f"tailrd://applications/{gen['application_id']}/report")
         again = await tool("analyse_job", {"text": JD_TEXT, "use_ai": False})
@@ -109,6 +112,7 @@ def test_full_flow_and_no_personal_data_in_any_result(tmp_path: Path, engine: st
             "names": names, "summary": summary, "job": job, "recorded": recorded,
             "preview": preview, "gen": gen, "report": report, "listed": listed, "moved": moved,
             "layouts": layouts, "res": res, "again": again, "prompts": prompts,
+            "checked": checked,
         }  # fmt: skip
 
     out = call(ctx, steps)
@@ -128,6 +132,11 @@ def test_full_flow_and_no_personal_data_in_any_result(tmp_path: Path, engine: st
     assert gen["ats_score"]["en"] >= 0
     assert "ATS score" in out["report"]["text"]
     assert [a["id"] for a in out["listed"]] == [gen["application_id"]]
+    hit, miss = out["checked"]
+    assert hit["already_applied"] and [a["id"] for a in hit["applications"]] == [
+        gen["application_id"]
+    ]
+    assert not miss["already_applied"] and not miss["applications"]
     assert out["moved"]["status"] == "applied" and out["moved"]["notes"] == "sent"
     assert {lay["id"] for lay in out["layouts"]} >= {"ats_safe", "din5008_de"}
     assert "ATS score" in out["res"].contents[0].text

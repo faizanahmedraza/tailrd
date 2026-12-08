@@ -1,0 +1,14 @@
+---
+description: Core Tailrd repository rules, privacy boundaries, verification commands, and job-application skill pointer.
+alwaysApply: true
+---
+
+# Tailrd Workspace Rules (Cursor)
+
+Follow `AGENTS.md` at the repository root as the canonical specification for architecture, build/test commands, coding conventions, and off-limits paths.
+
+## Non-Negotiable Guardrails
+- **Off-limits paths:** Never read, modify, index, or commit `.env`, `data/`, `output/` (except synthetic `output/demo/`), `.claude/settings.local.json`, or `.agents/policy.local.json`.
+- **One privacy boundary:** Route every LLM call through `tailrd.llm` (`GuardedLlmClient`). Never import provider/framework LLM SDKs directly (Ruff `TID251`).
+- **Job-application automation:** When the user asks to find jobs or to tailor, submit or track a job application, read and follow `.agents/skills/tailor-application/SKILL.md` (own web search by default with no `.env` credits unless allowed, skip companies already in the tracker, zero fabrication, DE/EN purity, humanized tone, explicit save consent, review or autopilot submission with hard stops for logins/CAPTCHAs/missing answers, log every submission with a follow-up).
+- **Quality gate:** Run `./scripts/check.sh` (Linux/macOS) or `.\scripts\check.ps1` (Windows) before completing code changes.

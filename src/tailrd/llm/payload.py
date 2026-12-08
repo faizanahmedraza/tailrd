@@ -131,6 +131,14 @@ def _phone_digits(profile: Profile) -> str:
     return digits if len(digits) >= 7 else ""
 
 
+def redact_personal(text: str, profile: Profile, replacement: str = "[kept private]") -> str:
+    """Replace any personal values from `profile` in `text` before exposing it to an agent."""
+    values = [*forbidden_values(profile), (profile.contact.phone or "").strip()]
+    for value in sorted({v for v in values if len(v) >= 4}, key=len, reverse=True):
+        text = re.sub(re.escape(value), replacement, text, flags=re.IGNORECASE)
+    return text
+
+
 def check_request(req: LlmRequest, profile: Profile) -> None:
     """Raise if the request carries something that must stay local."""
     haystack = f"{req.system}\n{req.user}"

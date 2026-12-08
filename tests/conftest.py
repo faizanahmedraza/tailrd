@@ -11,6 +11,12 @@ def clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
     for name in list(os.environ):
         if name.startswith(_PREFIXES):
             monkeypatch.delenv(name)
+    # The repo's own `.env` (link folder, keys) must not reach tests either; a test that needs
+    # one passes `_env_file=` explicitly, which still wins over this default.
+    from tailrd.config import Settings, get_settings
+
+    monkeypatch.setitem(Settings.model_config, "env_file", None)
+    get_settings.cache_clear()
 
 
 @pytest.fixture

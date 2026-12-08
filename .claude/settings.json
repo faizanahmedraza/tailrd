@@ -1,0 +1,109 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git status)",
+      "Bash(git status *)",
+      "Bash(git diff)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(git branch)",
+      "Bash(git branch *)",
+      "Bash(git show *)",
+      "Bash(git ls-files*)",
+      "Bash(./scripts/check.sh)",
+      "Bash(.\\scripts\\check.ps1)",
+      "Bash(.venv/bin/ruff check *)",
+      "Bash(.venv/bin/ruff format *)",
+      "Bash(.venv/bin/mypy *)",
+      "Bash(.venv/bin/pytest)",
+      "Bash(.venv/bin/pytest *)",
+      "Bash(.venv/bin/python -m pytest*)",
+      "Bash(.venv/bin/python -m ruff*)",
+      "Bash(.venv/bin/python -m mypy*)",
+      "Bash(.venv/bin/pip-audit*)",
+      "Bash(.venv/bin/tailrd doctor)",
+      "Bash(.venv/bin/tailrd version)",
+      "Bash(.venv/bin/tailrd graph)",
+      "Bash(.venv/bin/tailrd demo --no-ai)",
+      "Bash(.venv/bin/tailrd profile list)",
+      "Bash(.venv/bin/tailrd profile summary)",
+      "Bash(.venv/bin/tailrd profile summary --json)",
+      "Bash(.venv/bin/tailrd profile portal-fields*)",
+      "Bash(.venv/bin/tailrd profile docs*)",
+      "Bash(.venv/bin/tailrd search prefs)",
+      "Bash(.venv/bin/tailrd tracker list)",
+      "Bash(.venv/bin/tailrd tracker due)",
+      "Bash(.venv/bin/tailrd tracker check*)",
+      "Bash(.venv/bin/tailrd tracker stage-files*)",
+      "Bash(.venv/bin/tailrd rag status)",
+      "Bash(./scripts/hooks/run_python.sh scripts/hooks/policy.py automation)",
+      "mcp__tailrd__profile_summary",
+      "mcp__tailrd__list_profiles",
+      "mcp__tailrd__use_profile",
+      "mcp__tailrd__list_layouts",
+      "mcp__tailrd__analyse_job",
+      "mcp__tailrd__complete_job",
+      "mcp__tailrd__answer_gaps",
+      "mcp__tailrd__preview_payload",
+      "mcp__tailrd__generate_application",
+      "mcp__tailrd__fit_report",
+      "mcp__tailrd__tracker_list",
+      "mcp__tailrd__tracker_due",
+      "mcp__tailrd__tracker_check_companies",
+      "mcp__tailrd__tracker_set_status",
+      "mcp__playwright"
+    ],
+    "deny": [
+      "Read(.env)",
+      "Edit(.env)",
+      "Read(.env.local)",
+      "Edit(.env.local)",
+      "Read(/data/**)",
+      "Edit(/data/**)",
+      "Read(/output/**)",
+      "Edit(/output/**)",
+      "Read(/.claude/settings.local.json)",
+      "Edit(/.claude/settings.local.json)",
+      "Read(/.agents/policy.local.json)",
+      "Edit(/.agents/policy.local.json)",
+      "Bash(rm -rf *)",
+      "Bash(rm -fr *)",
+      "Bash(git push --force*)",
+      "Bash(git push -f *)",
+      "Bash(git reset --hard*)",
+      "Bash(git clean -f*)",
+      "Bash(git checkout -- .)",
+      "Bash(*tailrd profile wipe*)",
+      "Bash(cat .env)",
+      "Bash(Get-Content .env)",
+      "Bash(printenv)",
+      "Bash(env)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Read|Edit|Write|MultiEdit|NotebookEdit|Grep|Glob",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/scripts/hooks/run_python.sh \"$CLAUDE_PROJECT_DIR\"/scripts/hooks/guard_command.py",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/scripts/hooks/run_python.sh \"$CLAUDE_PROJECT_DIR\"/scripts/hooks/post_edit_check.py",
+            "timeout": 20
+          }
+        ]
+      }
+    ]
+  }
+}

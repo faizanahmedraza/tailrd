@@ -1,0 +1,23 @@
+# Exclude secrets, user PII, generated applications, and tool caches from Gemini / Antigravity indexing.
+.env
+.env.*
+!.env.example
+
+/data/
+/output/
+!/output/demo/
+
+.claude/settings.local.json
+.agents/policy.local.json
+.playwright-mcp/
+
+.venv/
+__pycache__/
+*.egg-info/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.hypothesis/
+htmlcov/
+.coverage
+*.log

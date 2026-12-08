@@ -25,6 +25,7 @@ from tailrd.search.models import (
     is_company_career_url,
     normalize_location_and_remote,
 )
+from tailrd.tracker.lookup import company_key
 from tailrd.tracker.repo import TrackerRepo
 
 Downloader = Callable[[str], DownloadedPage]
@@ -182,8 +183,7 @@ def _unverified_from_block(
 
 
 def _company_key(company: str) -> str:
-    tokens = [t for t in _norm(company).split() if t not in _LEGAL_SUFFIXES]
-    return " ".join(tokens) if tokens else _norm(company)
+    return company_key(company)
 
 
 def match_tracked_application(

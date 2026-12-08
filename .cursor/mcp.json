@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "tailrd": {
+      "command": "${workspaceFolder}/scripts/hooks/run_mcp.sh",
+      "args": []
+    },
+    "playwright": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@playwright/mcp@latest",
+        "--browser",
+        "chromium"
+      ]
+    }
+  }
+}

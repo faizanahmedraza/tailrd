@@ -209,6 +209,15 @@
     <input id="link_dir" name="link_dir" type="text" value="{{ link_dir }}" maxlength="260" autocomplete="off" placeholder="{{ '/mnt/c/Users/you/Documents/Applications' if is_wsl else 'Leave empty to use local output/' }}">
   </fieldset>
 
+  <fieldset class="card">
+    <legend><strong>Additional documents folder (optional)</strong></legend>
+    <p class="hint" style="margin-top:0">
+      Folder holding extra documents about you (degree certificates, transcripts, reference letters, work permit, portfolio PDFs) that an AI assistant can upload alongside your CV and cover letter when a job portal asks for them. Files placed in your profile's local <code>documents/</code> folder are included automatically. These files stay strictly local and are never sent to an AI model.
+    </p>
+    <label for="extra_docs_dir" style="margin-top:4px">Additional documents folder</label>
+    <input id="extra_docs_dir" name="extra_docs_dir" type="text" value="{{ extra_docs_dir | default('') }}" maxlength="260" autocomplete="off" placeholder="{{ '/mnt/d/Documents/Application_Documents' if is_wsl else '/path/to/additional-documents' }}">
+  </fieldset>
+
   <div class="actions">
     <button type="submit" class="primary">Save settings, typography &amp; credentials</button>
   </div>

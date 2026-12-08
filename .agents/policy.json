@@ -1,0 +1,126 @@
+{
+  "version": 1,
+  "off_limits": {
+    "blocked_filenames": [".env"],
+    "blocked_filename_prefixes": [".env."],
+    "allowed_filename_exceptions": [".env.example", ".env.sample", ".env.template"],
+    "blocked_dirs": ["data", "output"],
+    "allowed_subpaths": ["output/demo"],
+    "blocked_paths": [".claude/settings.local.json", ".agents/policy.local.json"],
+    "read_only_dirs": [".venv", ".git"],
+    "protected_guardrail_paths": [
+      ".agents/hooks.json",
+      ".agents/policy.json",
+      ".claude/settings.json",
+      ".cursor/hooks.json",
+      ".codex/hooks.json",
+      ".codex/config.toml",
+      ".mcp.json",
+      ".cursor/mcp.json",
+      ".vscode/mcp.json",
+      "scripts/hooks"
+    ]
+  },
+  "allow_commands": [
+    "^git\\s+(?:status|diff|log|branch|show|ls-files|rev-parse)(?:\\s|$)",
+    "^ls(?:\\s|$)",
+    "^(?:\\./|bash\\s+)scripts/check\\.sh$",
+    "^\\.\\\\scripts\\\\check\\.ps1$",
+    "^(?:\\.venv/bin/)?(?:ruff|mypy|pytest|pip-audit)(?:\\s|$)",
+    "^\\.venv\\\\Scripts\\\\(?:ruff|mypy|pytest|pip-audit)(?:\\.exe)?(?:\\s|$)",
+    "^(?:\\.venv/bin/python|python3?)\\s+(?:-m\\s+(?:pytest|ruff|mypy|pip_audit)\\b|--version$)",
+    "^\\.venv\\\\Scripts\\\\python(?:\\.exe)?\\s+(?:-m\\s+(?:pytest|ruff|mypy|pip_audit)\\b|--version$)",
+    "^(?:\\.venv/bin/)?tailrd\\s+(?:doctor|version|graph|demo\\s+--no-ai|profile\\s+(?:list|summary(?:\\s+--json)?|portal-fields(?:\\s+--(?:json|text))?|docs(?:\\s+--json)?)|search\\s+prefs|tracker\\s+(?:list|due|check\\b.*|stage-files\\b.*)|rag\\s+status)(?:\\s|$)",
+    "^\\.venv\\\\Scripts\\\\tailrd(?:\\.exe)?\\s+(?:doctor|version|graph|demo\\s+--no-ai|profile\\s+(?:list|summary(?:\\s+--json)?|portal-fields(?:\\s+--(?:json|text))?|docs(?:\\s+--json)?)|search\\s+prefs|tracker\\s+(?:list|due|check\\b.*|stage-files\\b.*)|rag\\s+status)(?:\\s|$)",
+    "^(?:\\./)?scripts/hooks/run_python\\.sh\\s+scripts/hooks/policy\\.py\\s+automation$",
+    "^scripts\\\\hooks\\\\run_python\\.cmd\\s+scripts\\\\hooks\\\\policy\\.py\\s+automation$"
+  ],
+  "deny_commands": [
+    {
+      "pattern": "\\brm\\s+(?:-[A-Za-z]*r[A-Za-z]*f|-[A-Za-z]*f[A-Za-z]*r|-r\\s+-f|-f\\s+-r)\\b",
+      "reason": "Destructive recursive force delete (`rm -rf`) is blocked."
+    },
+    {
+      "pattern": "\\bRemove-Item\\b.*-Recurse.*-Force",
+      "reason": "Destructive recursive force delete (`Remove-Item -Recurse -Force`) is blocked.",
+      "ignore_case": true
+    },
+    {
+      "pattern": "\\b(?:rmdir|rd)\\s+/s\\b|\\bdel\\s+/[A-Za-z]*s[A-Za-z]*\\s+/[A-Za-z]*q\\b",
+      "reason": "Destructive Windows recursive delete is blocked.",
+      "ignore_case": true
+    },
+    {
+      "pattern": "\\bgit\\s+push\\b.*(?:\\s--force\\b|\\s-f\\b|\\s--force-with-lease\\b.*\\bmain\\b)",
+      "reason": "Force-pushing git history is blocked."
+    },
+    {
+      "pattern": "\\bgit\\s+reset\\s+--hard\\b",
+      "reason": "Destructive `git reset --hard` is blocked."
+    },
+    {
+      "pattern": "\\bgit\\s+clean\\s+-[A-Za-z]*f",
+      "reason": "Destructive `git clean -f` is blocked."
+    },
+    {
+      "pattern": "\\bgit\\s+(?:checkout\\s+--\\s+\\.|restore\\s+\\.)(?=\\s|$)",
+      "reason": "Bulk discarding working-tree edits is blocked."
+    },
+    {
+      "pattern": "\\bgit\\s+branch\\s+-D\\s+main\\b",
+      "reason": "Force-deleting the `main` branch is blocked."
+    },
+    {
+      "pattern": "\\btailrd(?:\\.exe)?\\s+profile\\s+wipe\\b",
+      "reason": "Wiping user profile data (`tailrd profile wipe`) is blocked for automated agents."
+    },
+    {
+      "pattern": "\\b(?:curl|wget|irm|Invoke-RestMethod)\\b.*\\|\\s*(?:ba|z|da)?sh\\b",
+      "reason": "Piping remote content directly into a shell is blocked.",
+      "ignore_case": true
+    },
+    {
+      "pattern": "\\b(?:mkfs(?:\\.[a-z0-9]+)?|dd\\s+if=|chmod\\s+-R\\s+777)\\b",
+      "reason": "Destructive system command is blocked."
+    },
+    {
+      "pattern": "(?:^|[;&|]\\s*)(?:cat|head|tail|less|more|grep|rg|sed|awk|nl|bat|source|\\.|Get-Content|gc|type)\\b[^\\n]*?(?:^|[\\s/\\\\\"'])\\.env(?:\\.(?!example\\b|sample\\b|template\\b)[A-Za-z0-9_-]+)?(?=$|[\\s\"'])",
+      "reason": "Reading or sourcing `.env` secrets via shell is blocked (inspect `.env.example` instead).",
+      "ignore_case": true
+    },
+    {
+      "pattern": "\\b(?:python3?|node|perl|ruby|base64|curl|http)\\b[^\\n]*?(?:@|[\\s/\\\\\"'(])\\.env(?:\\.(?!example\\b|sample\\b|template\\b)[A-Za-z0-9_-]+)?(?=$|[\\s\"')])",
+      "reason": "Accessing or exfiltrating `.env` secrets via command is blocked.",
+      "ignore_case": true
+    },
+    {
+      "pattern": "^\\s*(?:env|printenv|export\\s+-p|Get-ChildItem\\s+Env:|gci\\s+Env:)\\s*$",
+      "reason": "Dumping full process environment variables is blocked to protect secrets.",
+      "ignore_case": true
+    },
+    {
+      "pattern": "(?:^|[;&|]\\s*)(?:cat|head|tail|less|more|grep|rg|sed|awk|sqlite3|cp|mv|rm|scp|curl|Get-Content|gc|type)\\b[^\\n]*?(?:^|[\\s\"'@=]|(?<!src/tailrd)(?<!src\\\\tailrd)[/\\\\])(?:data[/\\\\](?:profile|profiles|tailrd\\.db|logs|drafts)|output[/\\\\](?!demo(?:[/\\\\]|$)))",
+      "reason": "Directly reading, modifying, or sending user PII under `data/` or `output/` via shell is blocked.",
+      "ignore_case": true
+    }
+  ],
+  "post_edit": {
+    "auto_format_python": true,
+    "ruff_check_python": true,
+    "validate_json": true,
+    "validate_yaml": true,
+    "secret_scan": true,
+    "skip_dirs": [".git", ".venv", "data", "output", ".mypy_cache", ".ruff_cache"],
+    "extra_secret_patterns": []
+  },
+  "automation": {
+    "_doc": "Read merged values with: scripts/hooks/run_python.sh scripts/hooks/policy.py automation. Override in .agents/policy.local.json.",
+    "job_search": "agent_web",
+    "review_panel": "ask",
+    "submission_mode": "ask",
+    "allow_file_uploads": true,
+    "auto_upload_additional_docs": "when_requested",
+    "follow_up_days": 7,
+    "stop_on": ["login", "2fa", "captcha", "anti_bot", "missing_required_question"]
+  }
+}

@@ -147,6 +147,12 @@ Design: `Architecture.md` section 15. Decisions: `Memory.md`. Each integration i
 - [x] **P13-03** Report, web, CLI and MCP output "Second opinions (AI, not scored)"; proposed wording goes through the verifier. *Accept:* wording with unsupported facts is withheld with the verifier's reason.
 - [x] **P13-04** `doctor` check. *Accept:* clear message when CrewAI cannot be installed on the user's Python (supports 3.10 to 3.13).
 
+**Agent automation (multi-agent setup)**
+- [x] **P14-01** `AGENTS.md` + thin adapters, on-demand `tailor-application` skill, policy file with local override, PreToolUse/PostToolUse hooks for Antigravity, Claude Code and Cursor, privacy ignore files. *Accept:* `tests/unit/test_agent_hooks.py`.
+- [x] **P14-02** `profile summary`, `profile portal-fields`, `profile docs`, `tracker stage-files`, `TAILRD_EXTRA_DOCS_DIR`. *Accept:* `tests/unit/test_portal_documents.py`.
+- [x] **P14-03** `tracker check` / MCP `tracker_check_companies` to skip employers already applied to. *Accept:* `tests/unit/test_tracker_lookup.py`, MCP flow test.
+- [x] **P14-04** Codex hooks (`.codex/hooks.json`: PreToolUse deny, PermissionRequest auto-approve for the allowlist, `apply_patch` post-edit checks) and `.codex/config.toml` (Tailrd + Playwright MCP, live web search); Cursor/Antigravity hook paths resolve from the project root, Cursor snake_case replies, Antigravity `auto_approve`; Playwright MCP in every project MCP config. *Accept:* `tests/unit/test_agent_hooks.py`.
+
 **Follow-ups (backlog)**
 - [ ] **P-F1** Web and CLI question pages on the LangGraph job flow (today only MCP uses its interrupts). *Accept:* a job stopped at the questions resumes in any front-end.
 - [ ] **P-F2** Install `[crew]` and `[mcp]` together once CrewAI supports `mcp` 2 and current pydantic. *Accept:* `pip install -e ".[mcp,crew]"` resolves; the CI job runs the CrewAI tests.

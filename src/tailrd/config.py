@@ -105,6 +105,7 @@ class Settings(BaseSettings):
     data_dir: Path = Field(Path("data"), validation_alias="TAILRD_DATA_DIR")
     output_dir: Path = Field(Path("output"), validation_alias="TAILRD_OUTPUT_DIR")
     link_dir: str = Field("", validation_alias="TAILRD_LINK_DIR")
+    extra_docs_dir: str = Field("", validation_alias="TAILRD_EXTRA_DOCS_DIR")
     log_level: str = Field("INFO", validation_alias="TAILRD_LOG_LEVEL")
 
     doc_font: str = Field("Source Sans 3", validation_alias="TAILRD_DOC_FONT")
@@ -179,6 +180,12 @@ class Settings(BaseSettings):
         """Active output folder: TAILRD_LINK_DIR when set, otherwise TAILRD_OUTPUT_DIR."""
         raw = self.link_dir.strip()
         return Path(raw).expanduser() if raw else self.output_dir
+
+    @property
+    def effective_extra_docs_dir(self) -> Path | None:
+        """Optional folder containing user's extra application documents (transcripts, certificates...)."""
+        raw = self.extra_docs_dir.strip()
+        return Path(raw).expanduser() if raw else None
 
     @property
     def profile_dir(self) -> Path:

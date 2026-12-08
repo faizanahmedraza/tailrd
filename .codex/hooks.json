@@ -1,0 +1,43 @@
+{
+  "description": "Tailrd guardrails: block secrets/PII and destructive commands, auto-approve safe commands, check every edit.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "^(Bash|apply_patch)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$(git rev-parse --show-toplevel)/scripts/hooks/run_python.sh\" \"$(git rev-parse --show-toplevel)/scripts/hooks/guard_command.py\" codex",
+            "timeout": 10,
+            "statusMessage": "Tailrd guard"
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "matcher": "^(Bash|apply_patch)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$(git rev-parse --show-toplevel)/scripts/hooks/run_python.sh\" \"$(git rev-parse --show-toplevel)/scripts/hooks/guard_command.py\" codex",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "^apply_patch$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$(git rev-parse --show-toplevel)/scripts/hooks/run_python.sh\" \"$(git rev-parse --show-toplevel)/scripts/hooks/post_edit_check.py\" codex",
+            "timeout": 30,
+            "statusMessage": "Tailrd post-edit check"
+          }
+        ]
+      }
+    ]
+  }
+}

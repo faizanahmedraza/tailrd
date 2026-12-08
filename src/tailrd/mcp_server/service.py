@@ -9,7 +9,6 @@ kinds are returned, never file names.
 
 from __future__ import annotations
 
-import re
 import secrets
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -31,7 +30,11 @@ from tailrd.jd.extractor import ExtractResult, complete_jd, extract_jd
 from tailrd.jd.intake import get_job_text
 from tailrd.llm.base import LlmClient, LlmRequest
 from tailrd.llm.factory import try_create_client
-from tailrd.llm.payload import build_ledger, check_request, forbidden_values
+from tailrd.llm.payload import (
+    build_ledger,
+    check_request,
+    redact_personal,
+)
 from tailrd.models.application import Application, Status
 from tailrd.models.documents import DocumentRef, RunSummary
 from tailrd.models.gaps import Gap
@@ -53,6 +56,7 @@ from tailrd.render.engine import TemplateRegistry
 from tailrd.search.models import SearchPreferences, SearchRun
 from tailrd.search.service import ensure_job_search_ready, run_job_search
 from tailrd.search.store import SearchPreferencesStore
+from tailrd.tracker.lookup import check_companies
 from tailrd.tracker.repo import TrackerRepo
 
 if TYPE_CHECKING:
@@ -145,6 +149,14 @@ class ApplicationOut(BaseModel):
     notes: str
 
 
+class CompanyCheckOut(BaseModel):
+    company: str
+    already_applied: bool
+    has_draft: bool
+    applications: list[ApplicationOut]
+    similar: list[ApplicationOut]
+
+
 class LayoutOut(BaseModel):
     kind: str
     id: str
@@ -204,20 +216,13 @@ class McpContext:
 # ---- privacy ---------------------------------------------------------------------------------
 
 
-def _redact(text: str, profile: Profile) -> str:
-    values = [*forbidden_values(profile), (profile.contact.phone or "").strip()]
-    for value in sorted({v for v in values if len(v) >= 4}, key=len, reverse=True):
-        text = re.sub(re.escape(value), REDACTED, text, flags=re.IGNORECASE)
-    return text
-
-
 def guard_output(result: M, profile: Profile | None) -> M:
     """Redact personal values from every string in a result, then prove nothing is left."""
     if profile is None:
         return result
     raw = result.model_dump_json()
     cleaned = type(result).model_validate_json(
-        _redact(raw, profile) if raw else raw,
+        redact_personal(raw, profile, REDACTED) if raw else raw,
     )
     check_request(LlmRequest(system="", user=cleaned.model_dump_json()), profile)
     return cleaned
@@ -308,7 +313,11 @@ def _app_out(app: Application) -> ApplicationOut:
 
 def profile_summary(ctx: McpContext) -> ProfileSummary:
     profile = ctx.profile()
-    ledger = build_ledger(profile)
+    saved = [
+        (r.question, r.answer or "")
+        for r in AnswersLog(ctx.store.answers_path).answered_records(only_saved=True)
+    ]
+    ledger = build_ledger(profile, saved)
     info = ProfileRegistry(ctx.settings.data_dir).active()
     out = ProfileSummary(
         profile=info.name, facts=[LedgerItem(id=e.id, text=e.text) for e in ledger.entries]
@@ -499,6 +508,24 @@ def fit_report(ctx: McpContext, application_id: int, language: str = "") -> Text
 def tracker_list(ctx: McpContext, status: Status | None = None) -> list[ApplicationOut]:
     profile = ctx.profile_or_none()
     return [guard_output(_app_out(a), profile) for a in ctx.tracker.list_all(status)]
+
+
+def tracker_check_companies(ctx: McpContext, companies: list[str]) -> list[CompanyCheckOut]:
+    profile = ctx.profile_or_none()
+    results = check_companies(ctx.tracker.list_all(), companies)
+    return [
+        guard_output(
+            CompanyCheckOut(
+                company=r.query,
+                already_applied=r.already_applied,
+                has_draft=r.has_draft,
+                applications=[_app_out(a) for a in r.applications],
+                similar=[_app_out(a) for a in r.similar],
+            ),
+            profile,
+        )
+        for r in results
+    ]
 
 
 def tracker_due(ctx: McpContext) -> list[ApplicationOut]:

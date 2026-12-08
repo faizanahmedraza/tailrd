@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.32.0 (2026-12-08)
+
+- Multi-agent automation, instructions, skills & MCP configs:
+  - Added canonical root `AGENTS.md` plus thin adapters (`CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.cursor/rules/tailrd.mdc`) and privacy indexing ignores (`.cursorignore`, `.geminiignore`).
+  - Added the progressive-disclosure `tailor-application` skill (`.agents/skills/tailor-application/SKILL.md`, `.claude/skills/tailor-application/SKILL.md`) covering profile-first auto-discovery, credit-aware web search, secondary language-level caps, ask-once 3-reviewer panel & submission modes (`review` vs. `autopilot`), default file uploads, additional documents, and automatic tracking.
+  - Added portable workspace MCP configs (`.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json`, `.codex/config.toml`) backed by repo-root launchers (`scripts/hooks/run_mcp.sh` / `.cmd`) for Tailrd and Playwright browser automation.
+- Declarative guardrail policy & cross-agent lifecycle hooks:
+  - Added `.agents/policy.json` (with git-ignored `.agents/policy.local.json` overrides) and stdlib-only hook engine (`scripts/hooks/policy.py`, `guard_command.py`, `post_edit_check.py`, `run_python.sh` / `.cmd`) wired into `.agents/hooks.json`, `.claude/settings.json`, `.codex/hooks.json`, and `.cursor/hooks.json`.
+  - Enforces safe command allowlists, blocks destructive commands and direct `.env`/raw `data/`/`output/` access, protects guardrail/MCP configs with confirmation prompts, auto-formats Python via Ruff, enforces `TID251` (`GuardedLlmClient`), validates JSON/YAML, and scans for leaked secrets.
+- Portal auto-fill, additional documents, upload staging & company de-duplication:
+  - Added privacy-filtered `tailrd profile summary [--json]` (shared `redact_personal()` in `llm/payload.py`, plus saved-answers inclusion in MCP `profile_summary`).
+  - Added `tailrd profile portal-fields [--json]`, `tailrd profile docs [--add <file>]`, `TAILRD_EXTRA_DOCS_DIR` (`config.py`, `.env.example`, Settings API & Web UI), `ProfileStore.documents_dir`, and `src/tailrd/profile/documents.py` (strictly local, never sent to `GuardedLlmClient`).
+  - Added `tailrd tracker stage-files <app_id> [--lang] [--doc] [--all-docs] [--clean]` (marker-guarded workspace staging under `.playwright-mcp/upload/` for browser uploads across local `output/` and WSL `TAILRD_LINK_DIR`).
+  - Added `tailrd tracker check [COMPANY...]` and MCP `tracker_check_companies` (`src/tailrd/tracker/lookup.py`, shared `company_key()` reused by `search/verify.py`) so agents skip employers already in the tracker.
+- Tests & UI/golden stability:
+  - Added unit tests for agent hooks/configs (`test_agent_hooks.py`), portal fields & upload staging (`test_portal_documents.py`), and tracker company lookup (`test_tracker_lookup.py`), plus accessibility, pipeline, MCP, and golden PDF test updates.
+
 ## 0.31.0 (2026-12-08)
 
 - Humanizer & anti-cliché checks for CVs and cover letters:

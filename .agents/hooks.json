@@ -1,0 +1,30 @@
+{
+  "tailrd-command-and-privacy-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command|read_file|edit_file|write_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "scripts/hooks/run_python.sh scripts/hooks/guard_command.py",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "tailrd-post-edit-format-and-security": {
+    "PostToolUse": [
+      {
+        "matcher": "edit_file|write_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "scripts/hooks/run_python.sh scripts/hooks/post_edit_check.py",
+            "timeout": 20
+          }
+        ]
+      }
+    ]
+  }
+}

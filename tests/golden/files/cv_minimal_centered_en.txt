@@ -1,6 +1,6 @@
-A L E X M O R GA N
-alex.morgan@example.com · +44 7700 900123 · London, United Kingdom · https://linkedin.com/in/alexmorgan-
-example · https://github.com/alexmorgan-example
+A LEX MOR G A N
+alex.morgan@example.com · +44 7700 900123 · London, United Kingdom · https://linkedin.com/in/alexmorgan-example ·
+https://github.com/alexmorgan-example
 SUMMARY
 Data Analyst with experience in Python, SQL, pandas and Power BI, matching what this role asks for.
 EXPERIENCE
