@@ -100,6 +100,8 @@ def build_ledger(profile: Profile, answers: list[tuple[str, str]] | None = None)
     led.add("extra.location", f"Location: {x.location or ''}".strip(": "))
     led.add("extra.eu_work_permit", f"EU work permit: {x.eu_work_permit or ''}".strip(": "))
     led.add("extra.relocation", f"Relocation: {x.relocation or ''}".strip(": "))
+    if x.work_mode:
+        led.add("extra.work_mode", f"Work mode / onsite preference: {x.work_mode}")
     led.add("extra.notice_period", f"Notice period: {x.notice_period or ''}".strip(": "))
     for i, (question, answer) in enumerate(answers or [], start=1):
         led.add(f"ans-{i}", f"Confirmed by the candidate. Question: {question} Answer: {answer}")

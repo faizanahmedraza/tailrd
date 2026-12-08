@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.32.2 (2026-12-09)
+
+- Profile onsite / hybrid work preference (`extras.work_mode`):
+  - Added optional `work_mode` field to `Extras` (`src/tailrd/models/profile.py`) with preset choices (`WORK_MODE` in `src/tailrd/profile/choices.py`), Web UI **Application details** card & edit dropdown (`profile_view.py`, `profile_forms.py`), fact ledger (`llm/payload.py`, included when set), and `tailrd profile portal-fields` (`profile/documents.py`).
+
 ## 0.32.1 (2026-12-08)
 
 - Local automation policy template & agent config schema checks:

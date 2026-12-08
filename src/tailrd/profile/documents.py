@@ -162,6 +162,7 @@ def build_portal_fields(
             "work_authorization": ext.work_authorization or "",
             "eu_work_permit": ext.eu_work_permit or "",
             "relocation": ext.relocation or "",
+            "work_mode": ext.work_mode or "",
             "notice_period": ext.notice_period or "",
             "earliest_start": ext.earliest_start or "",
             "salary_expectation": ext.salary_expectation or "",

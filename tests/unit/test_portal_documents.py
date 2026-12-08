@@ -44,6 +44,7 @@ def _synthetic_profile() -> Profile:
         extras=Extras(
             location="Munich, Germany",
             work_authorization="EU citizen",
+            work_mode="Willing to work 4 days a week onsite",
             notice_period="1 month",
             salary_expectation="80000 EUR",
         ),
@@ -113,6 +114,7 @@ def test_build_portal_fields_includes_contact_links_extras_and_docs(tmp_path: Pa
     extras = data["extras"]
     assert isinstance(extras, dict)
     assert extras["salary_expectation"] == "80000 EUR"
+    assert extras["work_mode"] == "Willing to work 4 days a week onsite"
 
     extra_docs_out = data["additional_documents"]
     assert isinstance(extra_docs_out, list)

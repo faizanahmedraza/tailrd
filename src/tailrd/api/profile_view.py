@@ -159,6 +159,7 @@ def build_sections(p: Profile) -> list[Section]:
         Row("EU work permit", _opt(x.eu_work_permit)),
         Row("Work authorization", _opt(x.work_authorization)),
         Row("Relocation", _opt(x.relocation)),
+        Row("Onsite / hybrid", _opt(x.work_mode)),
         Row("Location", _opt(x.location)),
         Row("Notice period", _opt(x.notice_period)),
         Row("Earliest start", _opt(x.earliest_start)),

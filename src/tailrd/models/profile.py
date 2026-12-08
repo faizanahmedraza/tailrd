@@ -105,6 +105,7 @@ class Extras(TailrdModel):
     work_authorization: str | None = None
     eu_work_permit: str | None = None  # one of profile.choices.WORK_PERMIT, or the user's own words
     relocation: str | None = None  # one of profile.choices.RELOCATION, or the user's own words
+    work_mode: str | None = None  # onsite / hybrid / remote preference (profile.choices.WORK_MODE)
     location: str | None = None
     notice_period: str | None = None
     salary_expectation: str | None = None

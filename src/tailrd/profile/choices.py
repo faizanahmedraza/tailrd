@@ -17,6 +17,14 @@ RELOCATION = [
     "Open to relocation worldwide",
     "Remote or hybrid only",
 ]
+WORK_MODE = [
+    "Remote only",
+    "Hybrid (1-2 days/week onsite)",
+    "Hybrid (2-3 days/week onsite)",
+    "Willing to work 4 days a week onsite",
+    "Full-time onsite (5 days/week)",
+    "Flexible (remote, hybrid or onsite)",
+]
 NOTICE_PERIOD = [
     "Immediately available",
     "2 weeks",

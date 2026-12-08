@@ -97,6 +97,7 @@ _KINDS: dict[str, tuple[CardField, ...]] = {
             "work_authorization", "Work authorization (details)", hint="Optional extra words."
         ),
         CardField("relocation", "Relocation", "select", options=_opts(ch.RELOCATION)),
+        CardField("work_mode", "Onsite / hybrid preference", "select", options=_opts(ch.WORK_MODE)),
         CardField("location", "Where you live now"),
         CardField("notice_period", "Notice period", "select", options=_opts(ch.NOTICE_PERIOD)),
         CardField("earliest_start", "Earliest start", hint="For example 1 March 2027."),
