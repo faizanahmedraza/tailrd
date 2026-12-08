@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import shlex
 import subprocess
 import sys
@@ -529,3 +530,98 @@ def test_codex_post_edit_checks_every_patched_file(tmp_path: Path) -> None:
     assert targets == [secret, tmp_path / "gone.py"]
     assert post_edit.check_edited_file(targets[0])  # the secret scan finds the key
     assert post_edit.check_edited_file(targets[1]) == []  # a deleted file is skipped
+
+
+# Config schemas as documented by each agent (Claude Code, Codex, Cursor / Grok Build,
+# Antigravity). A config an agent cannot use is ignored with a warning, or silently.
+CLAUDE_EVENTS = {"PreToolUse", "PostToolUse", "UserPromptSubmit", "Stop", "SessionStart",
+                 "SessionEnd", "Notification", "SubagentStop", "PreCompact"}  # fmt: skip
+CLAUDE_RULE = re.compile(r"^(?:Bash|Read|Edit|WebFetch|WebSearch)\(.+\)$|^mcp__\w+(?:__\w+)?$")
+CODEX_EVENTS = {"SessionStart", "SessionEnd", "Interrupt", "PreToolUse", "PermissionRequest",
+                "PostToolUse", "PreModelRequest", "PostModelRequest", "PreCompact", "PostCompact",
+                "UserPromptSubmit", "SubagentStart", "SubagentStop", "Stop"}  # fmt: skip
+CURSOR_EVENTS = {"sessionStart", "sessionEnd", "preToolUse", "postToolUse", "postToolUseFailure",
+                 "subagentStart", "subagentStop", "beforeShellExecution", "afterShellExecution",
+                 "beforeMCPExecution", "afterMCPExecution", "beforeReadFile", "afterFileEdit",
+                 "beforeSubmitPrompt", "preCompact", "stop", "afterAgentResponse",
+                 "afterAgentThought"}  # fmt: skip
+AGY_EVENTS = {
+    "SessionStart",
+    "PreToolUse",
+    "PostToolUse",
+    "PreInvocation",
+    "PostInvocation",
+    "Stop",
+}
+AGY_TOOLS = {"run_command", "read_file", "write_file", "edit_file", "search_web", "call_mcp_tool"}
+
+
+def _json(rel: str) -> dict[str, Any]:
+    return dict(json.loads((REPO_ROOT / rel).read_text(encoding="utf-8")))
+
+
+def test_claude_settings_use_only_rules_claude_code_applies() -> None:
+    settings = _json(".claude/settings.json")
+    for kind, rules in settings["permissions"].items():
+        for rule in rules:
+            # Write(...) rules never match: Edit(...) covers every file-writing tool.
+            assert CLAUDE_RULE.match(rule), f"{kind}: {rule} is ignored by Claude Code"
+    assert set(settings["hooks"]) <= CLAUDE_EVENTS
+    for groups in settings["hooks"].values():
+        for group in groups:
+            re.compile(group["matcher"])
+            assert all(h["type"] == "command" and h["command"] for h in group["hooks"])
+
+
+def test_codex_config_matches_its_schema() -> None:
+    hooks = _json(".codex/hooks.json")
+    assert set(hooks) <= {"description", "hooks"} and set(hooks["hooks"]) <= CODEX_EVENTS
+    for groups in hooks["hooks"].values():
+        for group in groups:
+            assert set(group) <= {"matcher", "hooks"}
+            re.compile(group["matcher"])
+            for h in group["hooks"]:
+                assert set(h) <= {"type", "command", "timeout", "statusMessage"}
+    config = tomllib.loads((REPO_ROOT / ".codex/config.toml").read_text(encoding="utf-8"))
+    assert set(config) <= {"web_search", "mcp_servers"}
+    assert config["web_search"] in {"live", "cached", "disabled"}
+    for server in config["mcp_servers"].values():
+        assert set(server) <= {"command", "args", "env", "cwd"} and server["command"]
+
+
+def test_cursor_hooks_match_its_schema() -> None:
+    hooks = _json(".cursor/hooks.json")
+    assert hooks["version"] == 1 and set(hooks["hooks"]) <= CURSOR_EVENTS
+    for handlers in hooks["hooks"].values():
+        for h in handlers:
+            assert set(h) <= {"command", "type", "timeout", "matcher", "failClosed"}
+
+
+def test_antigravity_hooks_use_current_tool_names() -> None:
+    for name, group in _json(".agents/hooks.json").items():
+        assert set(group) - {"enabled"} <= AGY_EVENTS, name
+        for event in ("PreToolUse", "PostToolUse"):
+            for matcher in group.get(event, []):
+                # Legacy names (view_file, write_to_file, ...) no longer match anything.
+                assert set(matcher["matcher"].split("|")) <= AGY_TOOLS, matcher["matcher"]
+                assert all(set(h) <= {"type", "command", "timeout"} for h in matcher["hooks"])
+
+
+def test_mcp_configs_match_their_schemas() -> None:
+    for rel in (".mcp.json", ".cursor/mcp.json"):
+        for server in _json(rel)["mcpServers"].values():
+            assert set(server) <= {"command", "args", "env"} and server["command"], rel
+    for server in _json(".vscode/mcp.json")["servers"].values():
+        assert server["type"] == "stdio" and server["command"]
+
+
+def test_local_policy_example_is_valid_and_documents_every_choice(tmp_path: Path) -> None:
+    example = _json(".agents/policy.local.example.json")
+    (tmp_path / ".agents").mkdir()
+    (tmp_path / ".agents" / "policy.local.json").write_text(json.dumps(example), encoding="utf-8")
+    merged = policy_mod.load_automation(tmp_path)
+    for key, value in example["automation"].items():
+        if not key.startswith("_"):
+            assert merged[key] == value, f"{key} is not a valid value"
+    help_keys = {k.removeprefix("_") for k in example["automation"] if k.startswith("_")}
+    assert set(policy_mod.AUTOMATION_DEFAULTS) - {"stop_on"} <= help_keys

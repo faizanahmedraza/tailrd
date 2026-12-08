@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.32.1 (2026-12-08)
+
+- Local automation policy template & agent config schema checks:
+  - Added `.agents/policy.local.example.json` documenting all per-machine automation options (`job_search`, `review_panel`, `submission_mode`, `allow_file_uploads`, `auto_upload_additional_docs`, `follow_up_days`) and updated `README.md` to point users to it.
+  - Added 6 schema-validation tests in `tests/unit/test_agent_hooks.py` covering Claude Code, Codex, Cursor, Antigravity, MCP configs, and `.agents/policy.local.example.json`.
+
 ## 0.32.0 (2026-12-08)
 
 - Multi-agent automation, instructions, skills & MCP configs:

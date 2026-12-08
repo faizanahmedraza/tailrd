@@ -1,0 +1,22 @@
+{
+  "_how_to_use": "Copy this file to .agents/policy.local.json (git-ignored, yours only) and change the values. Keys starting with _ are notes and are ignored. Check the result with: scripts/hooks/run_python.sh scripts/hooks/policy.py automation",
+  "automation": {
+    "_job_search": "agent_web = the agent searches with its own web search (no .env credits). tailrd = the agent may use Tailrd's built-in search, which spends your .env API credits.",
+    "job_search": "agent_web",
+
+    "_review_panel": "The 3 AI reviewers (recruiter, hiring manager, ATS) comment on finished documents; about 3 extra AI calls per language. ask = ask once per session. on = always. off = never.",
+    "review_panel": "ask",
+
+    "_submission_mode": "ask = ask once before the first portal. review = fill everything, then wait for your yes before Submit. autopilot = submit without waiting. Every mode still stops for logins, CAPTCHAs and questions it cannot answer truthfully.",
+    "submission_mode": "ask",
+
+    "_allow_file_uploads": "true = upload your tailored CV and cover letter to portals automatically. false = the agent never uploads files; you attach them yourself.",
+    "allow_file_uploads": true,
+
+    "_auto_upload_additional_docs": "Your extra documents (certificates, transcripts, references). when_requested = only when the portal has a matching upload slot. always = attach all of them. never = only CV and cover letter.",
+    "auto_upload_additional_docs": "when_requested",
+
+    "_follow_up_days": "Days after submitting until the tracker reminds you to follow up (1-60).",
+    "follow_up_days": 7
+  }
+}

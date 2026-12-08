@@ -198,9 +198,9 @@ This repository ships ready-to-use agent instructions, skills, MCP configs and s
    http://127.0.0.1:8000, or import your CV: `tailrd profile import my_cv.pdf --yes`. Add
    certificates or transcripts you want uploaded too: `tailrd profile docs --add transcript.pdf`.
    No profile yet? The agent will ask you for your CV and import it for you.
-3. **Optional: fix your choices** so the agent doesn't ask, in `.agents/policy.local.json`:
-   `{"automation": {"submission_mode": "review", "review_panel": "off"}}`
-   (`submission_mode`: `review` = you approve each Submit, `autopilot` = it submits itself).
+3. **Optional: fix your choices** so the agent doesn't ask: copy the template
+   (`cp .agents/policy.local.example.json .agents/policy.local.json`) and change the values.
+   Each option has a note next to it explaining what it does; the copy is git-ignored.
 4. **Open the Tailrd folder in your agent** and do its one-time step:
 
    | Agent | How to start | One-time step |
