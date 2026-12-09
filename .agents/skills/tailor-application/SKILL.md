@@ -57,6 +57,7 @@ This prints the merged defaults from `.agents/policy.json` and the user's git-ig
 | Key | Meaning |
 |---|---|
 | `job_search` | `agent_web` (default): your own web search, zero `.env` credits. `tailrd`: the user allows Tailrd's built-in search. |
+| `search_criteria` | `ask` (default): ask once which criteria to search with (Step 3). `saved`: the user's saved search preferences. `profile`: work them out from the profile. |
 | `review_panel` | `ask` (default): ask once this session. `on` / `off`: don't ask. |
 | `submission_mode` | `ask` (default): ask once before the first portal. `review`: wait for approval before Submit. `autopilot`: submit without waiting. |
 | `allow_file_uploads` | `true` (default): upload CV, letter and matching documents automatically. |
@@ -102,8 +103,17 @@ The level ceiling is strict:
    browser. Use Tailrd's search (MCP `search_jobs`, CLI `tailrd search run`) only when
    `job_search` is `tailrd` or the user explicitly said you may spend their credits. A job URL or
    text from the user skips the search.
-2. **Build queries from the profile:** target titles and seniority from experience, core skills,
-   location/remote preference and work authorization from the profile and saved prefs.
+2. **Search criteria** (applies to your own web search and to Tailrd's search alike). Read the
+   saved sets with `tailrd search prefs` (Step 1).
+   - `search_criteria` is `ask` and saved sets exist: ask once, showing them briefly:
+     *"Should I search with your saved search preferences (<name>: <titles>, <locations>,
+     <remote>), or work out the search from your profile?"* With several sets, let the user
+     pick one (or all). No saved sets: use the profile without asking.
+   - `saved` (or the user chose it): use exactly the saved titles, keywords, locations, remote
+     setting and filters. Don't widen them; only fill what a set leaves empty from the profile.
+   - `profile` (or the user chose it): target titles and seniority from experience, core
+     skills, location/remote preference, work authorization and languages from the profile.
+   - Either way, the language scope (Step 2) and the tracker skip list (3 below) still apply.
 3. **Skip companies the user already applied to.** Before searching, get the exclusion list:
    `tailrd tracker check --json` (no names = every tracked company). Then check your candidates:
    MCP `tracker_check_companies(companies=[...])` or

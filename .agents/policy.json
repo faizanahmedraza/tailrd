@@ -116,6 +116,7 @@
   "automation": {
     "_doc": "Read merged values with: scripts/hooks/run_python.sh scripts/hooks/policy.py automation. Override in .agents/policy.local.json.",
     "job_search": "agent_web",
+    "search_criteria": "ask",
     "review_panel": "ask",
     "submission_mode": "ask",
     "allow_file_uploads": true,

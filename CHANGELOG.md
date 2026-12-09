@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.32.7 (2026-12-09)
+
+- Agent search criteria choice (`search_criteria` automation policy):
+  - Added `search_criteria` (`ask` | `saved` | `profile`, default `ask`) to `scripts/hooks/policy.py`, `.agents/policy.json` and the documented `.agents/policy.local.example.json`, so agents ask once per session whether to search with the user's saved search preferences (`tailrd search prefs`) or to derive criteria from the profile; with no saved preferences the profile is used without asking.
+  - Updated `.agents/skills/tailor-application/SKILL.md` (Step 0 table, Step 3 criteria rules: saved sets used exactly, never widened; language scope and tracker skip list always apply), `AGENTS.md` and `README.md`.
+  - Clarified the `allow_file_uploads: false` note: files are attached in the user's own browser, since the agent's Playwright browser blocks file dialogs.
+
 ## 0.32.6 (2026-12-09)
 
 - Playwright file-upload hand-over guidance:

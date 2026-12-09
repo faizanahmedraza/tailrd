@@ -274,6 +274,9 @@ def load_policy(repo_root: Path = REPO_ROOT) -> AgentPolicy:
 AUTOMATION_CHOICES: dict[str, frozenset[str]] = {
     # agent_web: the agent's own web search (no .env credits); tailrd: Tailrd's built-in search.
     "job_search": frozenset({"agent_web", "tailrd"}),
+    # Where search criteria come from. ask: ask once per session; saved: the user's saved
+    # search preferences (`tailrd search prefs`); profile: derived from the profile.
+    "search_criteria": frozenset({"ask", "saved", "profile"}),
     # ask: ask once per session before the 3-reviewer panel (extra AI calls); on / off: fixed.
     "review_panel": frozenset({"ask", "on", "off"}),
     # ask: ask once per session; review: wait for approval before Submit; autopilot: submit.
@@ -283,6 +286,7 @@ AUTOMATION_CHOICES: dict[str, frozenset[str]] = {
 HARD_STOPS = ("login", "2fa", "captcha", "anti_bot", "missing_required_question")
 AUTOMATION_DEFAULTS: dict[str, Any] = {
     "job_search": "agent_web",
+    "search_criteria": "ask",
     "review_panel": "ask",
     "submission_mode": "ask",
     "allow_file_uploads": True,

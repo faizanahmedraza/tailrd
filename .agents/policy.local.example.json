@@ -4,13 +4,16 @@
     "_job_search": "agent_web = the agent searches with its own web search (no .env credits). tailrd = the agent may use Tailrd's built-in search, which spends your .env API credits.",
     "job_search": "agent_web",
 
+    "_search_criteria": "What the search looks for (titles, locations, remote, filters). ask = ask once per session. saved = use your saved search preferences from the Job search page (tailrd search prefs). profile = the agent works it out from your profile (experience, skills, location, work authorization, languages). With no saved preferences the profile is used without asking.",
+    "search_criteria": "ask",
+
     "_review_panel": "The 3 AI reviewers (recruiter, hiring manager, ATS) comment on finished documents; about 3 extra AI calls per language. ask = ask once per session. on = always. off = never.",
     "review_panel": "ask",
 
     "_submission_mode": "ask = ask once before the first portal. review = fill everything, then wait for your yes before Submit. autopilot = submit without waiting. Every mode still stops for logins, CAPTCHAs and questions it cannot answer truthfully.",
     "submission_mode": "ask",
 
-    "_allow_file_uploads": "true = upload your tailored CV and cover letter to portals automatically. false = the agent never uploads files; you attach them yourself.",
+    "_allow_file_uploads": "true = upload your tailored CV and cover letter to portals automatically. false = the agent never uploads files; you attach them yourself in your own browser (the agent's Playwright browser blocks file dialogs for you).",
     "allow_file_uploads": true,
 
     "_auto_upload_additional_docs": "Your extra documents (certificates, transcripts, references). when_requested = only when the portal has a matching upload slot. always = attach all of them. never = only CV and cover letter.",
