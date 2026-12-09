@@ -99,15 +99,6 @@ def add_additional_doc(profile_docs_dir: Path, source_file: Path) -> Path:
     return target
 
 
-def _split_name(full_name: str) -> tuple[str, str]:
-    parts = [p for p in full_name.strip().split() if p]
-    if not parts:
-        return "", ""
-    if len(parts) == 1:
-        return parts[0], ""
-    return parts[0], " ".join(parts[1:])
-
-
 def _link_lookup(profile: Profile) -> dict[str, str]:
     found: dict[str, str] = {}
     for item in profile.contact.links:
@@ -132,7 +123,8 @@ def build_portal_fields(
     docs: list[AdditionalDoc],
 ) -> dict[str, object]:
     """Structured active-profile data for local browser form-filling (never sent to Tailrd LLM)."""
-    first_name, last_name = _split_name(profile.contact.full_name)
+    first_name = profile.contact.first_name
+    last_name = profile.contact.last_name
     named_links = _link_lookup(profile)
     addr = profile.contact.address
     ext = profile.extras

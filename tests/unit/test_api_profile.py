@@ -121,7 +121,7 @@ def test_file_upload_and_errors(client: TestClient) -> None:
         files={"file": ("cv.txt", (FIX / "cv_de.txt").read_bytes())},
         data={"text": "Skills: GraphQL, Terraform"},
     )
-    assert "Review before saving" in r.text and "Lena Schneider" in r.text
+    assert "Review before saving" in r.text and "Lena" in r.text and "Schneider" in r.text
     assert "GraphQL" in r.text
 
 

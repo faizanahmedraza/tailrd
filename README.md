@@ -255,6 +255,8 @@ To customize allowed commands or post-edit checks locally without modifying trac
 
 ### Browser automation with Playwright MCP
 
+**Claude in Chrome first:** if Claude Code runs on native Windows, macOS or Linux with the [Claude in Chrome](https://code.claude.com/docs/en/chrome) extension (`claude --chrome`, or `/chrome` → "Enabled by default"), the agent uses your own Chrome and its saved logins instead of Playwright. Chrome integration is not supported when Claude Code runs in WSL, so on WSL the agent uses Playwright, whose window appears on your Windows desktop.
+
 Tailrd intentionally never submits forms on its own. The project MCP configs for Claude Code, Codex, Cursor and VS Code already start Microsoft's official local `@playwright/mcp` as `playwright` (needs Node.js; uploads stay limited to the project folder, where `tailrd tracker stage-files` puts the files). For Antigravity, or to keep portal logins in a dedicated browser profile, register it yourself:
 
 ```json

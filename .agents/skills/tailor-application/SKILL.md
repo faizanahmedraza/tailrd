@@ -151,10 +151,18 @@ tailrd apply --url <url> --lang auto --yes     # add --review only if the user o
 
 ## Step 5: Fill the portal and upload files
 
-You need a browser tool. The project configs for Claude Code (`.mcp.json`), Codex
-(`.codex/config.toml`), Cursor and VS Code/Copilot ship the Playwright MCP server `playwright`
-(needs Node.js); Antigravity uses its built-in browser or the user's own Playwright MCP. No
-browser available: stop after Step 4, give the user the output folder and portal link.
+You need a browser tool. Pick the first one available:
+1. **Claude in Chrome** (tools `mcp__claude-in-chrome__*`, Claude Code started with `--chrome`
+   or `/chrome`): the user's own Chrome with their portal logins, visible as you work. Not
+   available when Claude Code runs in WSL (unsupported there), so on WSL go to 2.
+2. **Playwright MCP** `playwright`, shipped in the project configs for Claude Code (`.mcp.json`),
+   Codex (`.codex/config.toml`), Cursor and VS Code/Copilot (needs Node.js). On WSL the window
+   shows on the Windows desktop through WSLg.
+3. **Antigravity:** its built-in browser or the user's own Playwright MCP.
+
+No browser available: stop after Step 4, give the user the output folder and portal link.
+Both browsers upload the files staged in `.playwright-mcp/upload/` (step 3 below); never point
+an upload at `output/` or `data/` directly.
 
 1. **Submission mode.** If `submission_mode` is `ask`, ask once before the first portal: *"Should
    I submit automatically when everything is filled, or stop so you can review first?"*

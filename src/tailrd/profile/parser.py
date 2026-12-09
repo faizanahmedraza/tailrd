@@ -24,6 +24,7 @@ from tailrd.models.profile import (
     Profile,
     Project,
     Skill,
+    split_full_name,
 )
 from tailrd.profile.rules import mask_contact, parse_with_rules
 from tailrd.textutil import norm, present
@@ -240,5 +241,8 @@ def parse_profile(
     profile = _to_profile(parsed, norm(text), warnings, rules)
     profile.contact = rules.contact
     if parsed.full_name and present(norm(text), parsed.full_name):
-        profile.contact.full_name = parsed.full_name
+        first, last = split_full_name(parsed.full_name)
+        profile.contact.first_name = first
+        profile.contact.last_name = last
+        profile.contact.full_name = parsed.full_name.strip()
     return ParseResult(profile, "llm", warnings)

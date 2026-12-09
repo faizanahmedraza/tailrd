@@ -164,6 +164,39 @@ def test_stage_and_clean_upload_files(tmp_path: Path) -> None:
         stage_upload_files(run_dir, Path("../escape"), workspace_root=workspace)
 
 
+def test_contact_first_and_last_name_sync() -> None:
+    from tailrd.profile.edit import set_value, update_item
+
+    # Legacy full_name-only profile auto-splits on last space.
+    legacy = Contact(full_name="Mary Jane Watson")
+    assert legacy.first_name == "Mary Jane"
+    assert legacy.last_name == "Watson"
+    assert legacy.full_name == "Mary Jane Watson"
+
+    # Explicit first_name + last_name recompute full_name cleanly.
+    explicit = Contact(first_name="Mary", last_name="Jane Watson")
+    assert explicit.first_name == "Mary"
+    assert explicit.last_name == "Jane Watson"
+    assert explicit.full_name == "Mary Jane Watson"
+
+    # Editing via set_value / update_item keeps full_name and parts in sync.
+    prof = Profile(contact=explicit)
+    edited = set_value(prof, "contact.first_name", "Ada")
+    assert edited.contact.first_name == "Ada"
+    assert edited.contact.last_name == "Jane Watson"
+    assert edited.contact.full_name == "Ada Jane Watson"
+
+    edited2 = update_item(edited, "contact", {"first_name": "Ada Marie", "last_name": "Lovelace"})
+    assert edited2.contact.first_name == "Ada Marie"
+    assert edited2.contact.last_name == "Lovelace"
+    assert edited2.contact.full_name == "Ada Marie Lovelace"
+
+    edited3 = set_value(edited2, "contact.full_name", "Grace Hopper")
+    assert edited3.contact.first_name == "Grace"
+    assert edited3.contact.last_name == "Hopper"
+    assert edited3.contact.full_name == "Grace Hopper"
+
+
 def test_staging_never_wipes_a_real_project_folder(tmp_path: Path) -> None:
     workspace = tmp_path / "workspace"
     code_dir = workspace / "src"

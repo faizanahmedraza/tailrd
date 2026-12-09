@@ -9,7 +9,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from tailrd.errors import ProfileValidationError
-from tailrd.models.profile import Profile
+from tailrd.models.profile import Profile, split_full_name
 
 _TOKEN = re.compile(r"([A-Za-z_][\w]*)|\[([^\]]+)\]")
 _ID_PREFIX = {"experience": "exp", "education": "edu", "projects": "proj", "certifications": "cert"}
@@ -97,12 +97,30 @@ def get_value(profile: Profile, path: str) -> Any:
         raise ProfileValidationError(f"'{path}': unknown field '{key}'.") from exc
 
 
+def _sync_contact_dict(contact: dict[str, Any], touched_keys: set[str]) -> None:
+    if "first_name" in touched_keys or "last_name" in touched_keys:
+        first = str(contact.get("first_name") or "").strip()
+        last = str(contact.get("last_name") or "").strip()
+        contact["first_name"] = first
+        contact["last_name"] = last
+        contact["full_name"] = " ".join(p for p in (first, last) if p)
+    elif "full_name" in touched_keys:
+        full = str(contact.get("full_name") or "").strip()
+        first, last = split_full_name(full)
+        contact["first_name"] = first
+        contact["last_name"] = last
+        contact["full_name"] = full
+
+
 def set_value(profile: Profile, path: str, value: str) -> Profile:
     data = profile.model_dump(mode="json")
-    container, key = _walk(data, _tokens(path), path)
+    tokens = _tokens(path)
+    container, key = _walk(data, tokens, path)
     if isinstance(container, dict) and key not in container:
         raise ProfileValidationError(f"'{path}': unknown field '{key}'.")
     container[key] = _coerce(value)
+    if tokens[:1] == ["contact"] and isinstance(key, str):
+        _sync_contact_dict(data["contact"], {key})
     return _validated(data)
 
 
@@ -115,7 +133,8 @@ def update_item(profile: Profile, path: str, updates: dict[str, Any]) -> Profile
     For an item that is a plain value (a summary, an interest) use the key VALUE_KEY.
     """
     data = profile.model_dump(mode="json")
-    container, key = _walk(data, _tokens(path), path)
+    tokens = _tokens(path)
+    container, key = _walk(data, tokens, path)
     if VALUE_KEY in updates:
         container[key] = updates[VALUE_KEY]
         return _validated(data)
@@ -130,6 +149,8 @@ def update_item(profile: Profile, path: str, updates: dict[str, Any]) -> Profile
         if leaf not in target:
             raise ProfileValidationError(f"'{path}': unknown field '{name}'.")
         target[leaf] = value
+    if tokens == ["contact"] and isinstance(node, dict):
+        _sync_contact_dict(node, set(updates))
     return _validated(data)
 
 

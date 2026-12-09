@@ -43,12 +43,38 @@ class Bullet(TailrdModel):
         return self.text + (f" ({'; '.join(extra)})" if extra else "")
 
 
+def split_full_name(full_name: str) -> tuple[str, str]:
+    """Split a full name into (first_name, last_name) at the last whitespace."""
+    parts = [p for p in full_name.strip().split() if p]
+    if not parts:
+        return "", ""
+    if len(parts) == 1:
+        return parts[0], ""
+    return " ".join(parts[:-1]), parts[-1]
+
+
 class Contact(TailrdModel):
+    first_name: str = ""
+    last_name: str = ""
     full_name: str = ""
     email: str | None = None
     phone: str | None = None
     address: Address = Field(default_factory=Address)
     links: list[Link] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _sync_names(self) -> Contact:
+        first = self.first_name.strip()
+        last = self.last_name.strip()
+        full = self.full_name.strip()
+        if first or last:
+            full = " ".join(p for p in (first, last) if p)
+        elif full:
+            first, last = split_full_name(full)
+        object.__setattr__(self, "first_name", first)
+        object.__setattr__(self, "last_name", last)
+        object.__setattr__(self, "full_name", full)
+        return self
 
 
 class Experience(TailrdModel):

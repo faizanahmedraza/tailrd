@@ -79,7 +79,8 @@ def build_sections(p: Profile) -> list[Section]:
     c = p.contact
     sections = [
         Section("contact", "Contact", [Card("Contact details", [
-            Row("Full name", _opt(c.full_name)),
+            Row("First name", _opt(c.first_name)),
+            Row("Last name", _opt(c.last_name)),
             Row("Email", _opt(c.email)),
             Row("Phone", _opt(c.phone)),
             Row("Street", _opt(c.address.street)),

@@ -10,7 +10,7 @@ from typing import Any
 from tailrd.api.profile_forms import CardField, display_values, fields_for, is_blank, parse_form
 from tailrd.api.profile_view import build_sections
 from tailrd.errors import ProfileValidationError
-from tailrd.models.profile import Profile
+from tailrd.models.profile import Profile, split_full_name
 from tailrd.profile.edit import VALUE_KEY, add_item, validated
 
 SINGLE = ("contact", "summary", "extras", "personal", "preferences")
@@ -112,8 +112,26 @@ def apply_review(
         if kind == "summary":
             data["summary"] = values[VALUE_KEY]
         else:
+            prev_first = data["contact"].get("first_name", "") if kind == "contact" else ""
+            prev_last = data["contact"].get("last_name", "") if kind == "contact" else ""
             for name, value in values.items():
                 _set(data[kind], name, value)
+            if kind == "contact":
+                if "first_name" in sub or "last_name" in sub:
+                    first = str(data["contact"].get("first_name") or "").strip()
+                    last = str(data["contact"].get("last_name") or "").strip()
+                    data["contact"]["first_name"] = first
+                    data["contact"]["last_name"] = last
+                    data["contact"]["full_name"] = " ".join(p for p in (first, last) if p)
+                elif "full_name" in sub:
+                    full = str(sub.get("full_name") or "").strip()
+                    first, last = split_full_name(full)
+                    data["contact"]["first_name"] = first
+                    data["contact"]["last_name"] = last
+                    data["contact"]["full_name"] = full
+                else:
+                    data["contact"]["first_name"] = prev_first
+                    data["contact"]["last_name"] = prev_last
 
     added: list[tuple[str, Any]] = []
     for kind, path in LISTS.items():

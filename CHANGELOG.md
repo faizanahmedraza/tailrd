@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.32.3 (2026-12-09)
+
+- Separate `first_name` and `last_name` fields on `Contact`:
+  - Added `first_name`, `last_name`, and `split_full_name()` to `Contact` (`src/tailrd/models/profile.py`) with automatic `full_name` synchronization so existing profiles, CV/cover-letter layouts, golden PDFs, and privacy checks stay backward-compatible.
+  - Updated the Web UI Contact card & import review screen (`profile_view.py`, `profile_forms.py`, `review_form.py`), CLI edits (`profile/edit.py`), CV parser (`profile/parser.py`), and `tailrd profile portal-fields` (`profile/documents.py`) to use explicit first and last name fields.
+- Browser priority in agent skill & docs:
+  - Updated `.agents/skills/tailor-application/SKILL.md` and `README.md` to prefer **Claude in Chrome** (`claude --chrome`) on native Windows/macOS/Linux when available and fall back to local Playwright MCP on WSL.
+
 ## 0.32.2 (2026-12-09)
 
 - Profile onsite / hybrid work preference (`extras.work_mode`):

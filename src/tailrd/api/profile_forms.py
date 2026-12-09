@@ -82,7 +82,8 @@ _KINDS: dict[str, tuple[CardField, ...]] = {
         CardField("url", "Address", required=True),
     ),
     "contact": (
-        CardField("full_name", "Full name", empty=""),
+        CardField("first_name", "First name", empty=""),
+        CardField("last_name", "Last name", empty=""),
         CardField("email", "Email"),
         CardField("phone", "Phone"),
         CardField("address.street", "Street"),

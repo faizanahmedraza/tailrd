@@ -10,6 +10,7 @@ Update after every work session. Newest entries on top within each section.
 
 ## Completed tasks
 
+- 2026-12-09: Release `0.32.3`. Added explicit `Contact.first_name` and `Contact.last_name` (plus `split_full_name()` auto-syncing `full_name` in `models/profile.py`) across Web UI Contact card & import review (`profile_view.py`, `profile_forms.py`, `review_form.py`), CLI edits (`profile/edit.py`), CV parser (`profile/parser.py`), and `tailrd profile portal-fields` (`profile/documents.py`).
 - 2026-12-09: Release `0.32.2`. Added optional `Extras.work_mode` (*Onsite / hybrid preference*) across `models/profile.py`, `profile/choices.py`, Web UI `/profile` card & edit form (`profile_view.py`, `profile_forms.py`), fact ledger (`llm/payload.py`, emitted only when set), and `tailrd profile portal-fields` (`profile/documents.py`).
 - 2026-12-08: Release `0.32.1`. Added self-documented `.agents/policy.local.example.json` template (+ README pointer) and 6 agent/MCP config schema tests in `tests/unit/test_agent_hooks.py`.
 - 2026-12-08: Release `0.32.0`. Multi-agent automation, instructions/skills/MCP configs (Antigravity, Claude Code, Codex, Cursor, Copilot, Grok Build, Muse Code), declarative guardrail policy & verified cross-agent lifecycle hooks, privacy-filtered `tailrd profile summary`, `tailrd profile portal-fields`, `tailrd profile docs` + `TAILRD_EXTRA_DOCS_DIR`, marker-guarded `tailrd tracker stage-files`, and company de-duplication (`tailrd tracker check` / MCP `tracker_check_companies`).
