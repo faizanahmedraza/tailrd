@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.32.6 (2026-12-09)
+
+- Playwright file-upload hand-over guidance:
+  - Updated `.agents/skills/tailor-application/SKILL.md` and `README.md` to clarify that the agent always performs file uploads itself (since Playwright intercepts native file dialogs), handles any parked `"File chooser"` state with `browser_file_upload`, and uses `tailrd profile docs --add <file>` for user-supplied extra files.
+
 ## 0.32.5 (2026-12-09)
 
 - Optional experience inclusion tag (`Experience.include`):

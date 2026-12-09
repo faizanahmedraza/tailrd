@@ -198,6 +198,14 @@ an upload at `output/` or `data/` directly.
 6. **Hand-over** (login/2FA, CAPTCHA/anti-bot, or a required question you cannot answer):
    - Fill and upload everything you can first. A login wall comes before the form: stop on the
      login page, then fill the whole form once the user is in.
+   - **Uploads are always yours, never the user's.** The Playwright browser intercepts every
+     file picker, so a user who clicks an upload button sees no dialog. Upload the CV, cover
+     letter and documents before handing over (a CAPTCHA on the same page comes after the
+     uploads), and after a login hand-over do the uploads yourself on "done". Never ask the
+     user to attach a file. If they want an extra file attached, they add it once with
+     `tailrd profile docs --add <file>`; you stage it with `--doc <name>` and upload it. If the
+     user clicked an upload button in a parked tab, the next snapshot shows a "File chooser"
+     state: finish it with `browser_file_upload` (staged paths only).
    - Park the tab: leave it open on the blocker. Never call `browser_close`, never close it and
      never navigate it elsewhere; open the next job in a new tab (`browser_tabs` new/select). Playwright's window is visible (on WSL through WSLg); the session
      must stay open, because ending it closes the Playwright browser.

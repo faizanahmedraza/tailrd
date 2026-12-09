@@ -222,6 +222,8 @@ This repository ships ready-to-use agent instructions, skills, MCP configs and s
    For logins, CAPTCHAs and questions it can't answer truthfully, it fills everything else,
    leaves that tab open for you and moves on to the next job. At the end it lists the open
    tabs: do just those steps, reply "done", and it goes back, finishes and submits each one.
+   The agent does every file upload itself: its browser blocks file dialogs for you, so if a
+   portal wants an extra file, add it with `tailrd profile docs --add <file>` and tell the agent.
    Keep the session open until then (closing it closes the Playwright browser).
 7. **Follow up.** Every submitted application is in the tracker (`tailrd tracker list`, or
    Applications in the web UI) with a reminder after 7 days: `tailrd tracker due`.
