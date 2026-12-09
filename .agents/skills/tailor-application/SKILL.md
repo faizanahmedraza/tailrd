@@ -124,8 +124,10 @@ The level ceiling is strict:
    for this job only. Save them afterwards with `tailrd profile set ... --yes` once the user
    agreed.
 3. Review panel: follow `review_panel` (ask once if `ask`).
-4. `generate_application(draft_id, language, layout, letter_layout, review=...)` (`layout` is the
-   CV layout id). Note the returned `application_id`.
+4. `generate_application(draft_id, language, review=...)`. Leave `layout` and `letter_layout`
+   out unless the user named a layout: Tailrd then uses Lebenslauf (DE) / International (EN) for
+   the CV and Anschreiben DIN 5008 (DE) / Cover letter (EN) for the letter. Note the returned
+   `application_id`.
 5. `fit_report(application_id)`: share ATS score, honest recommendation, interview-chance
    estimate, main gaps and the output folder.
 
@@ -133,7 +135,7 @@ The level ceiling is strict:
 ```bash
 tailrd job analyse --url <url> --no-ask        # requirements and gap questions
 tailrd apply --url <url> --lang auto --yes     # add --review only if the user opted in
-# options: --layout <cv-id> --letter-layout <id> --no-photo --one-page --show-payload
+# options (only when the user asks): --layout <cv-id> --letter-layout <id> --no-photo --one-page --show-payload
 ```
 `apply` prints `Tracker: draft entry #<id>`: that id is used below.
 

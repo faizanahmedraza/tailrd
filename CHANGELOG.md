@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.32.4 (2026-12-09)
+
+- Standard CV layout pairing by language (`pipeline.cv_layout_for`):
+  - Mapped the standard CV pair (`lebenslauf_de` for DE, `international_en` for EN) to follow the target document language in `src/tailrd/pipeline.py`, so bilingual runs never render an English CV in the German layout (or vice versa) while custom layouts such as `modern_two_column` and `ats_safe` remain cross-language.
+  - Updated pipeline layout tests in `tests/integration/test_pipeline.py`.
+- Agent skill layout defaults:
+  - Updated `.agents/skills/tailor-application/SKILL.md` so agents omit `layout` and `letter_layout` unless the user specifies one, letting Tailrd pick the language-appropriate defaults automatically.
+
 ## 0.32.3 (2026-12-09)
 
 - Separate `first_name` and `last_name` fields on `Contact`:

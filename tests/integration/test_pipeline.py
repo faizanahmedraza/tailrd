@@ -366,7 +366,7 @@ def test_both_languages_use_matching_layouts_and_suffix_every_file(tmp_path: Pat
         now=lambda: CLOCK,
     )
     assert [(r.lang, r.cv_layout, r.letter_layout) for r in res.runs] == [
-        ("de", "lebenslauf_de", "din5008_de"), ("en", "lebenslauf_de", "standard_en"),
+        ("de", "lebenslauf_de", "din5008_de"), ("en", "international_en", "standard_en"),
     ]  # fmt: skip
     assert names(res.files.upload_ready) == [
         "CV_Lena_Schneider_DE.pdf", "CV_Lena_Schneider_EN.pdf",
@@ -459,9 +459,9 @@ def test_defaults_follow_layout_language_and_assets(tmp_path: Path) -> None:
         False,
     )
     assert en.place == "London"
-    de_profile = set_value(profile, "preferences.preferred_layout", "lebenslauf_de")
-    de = default_options(de_profile, jd("jd_en.txt"), REGISTRY, assets, date(2026, 11, 7))
-    assert de.layout == "lebenslauf_de"  # the preferred layout also works in English
+    modern = set_value(profile, "preferences.preferred_layout", "modern_two_column")
+    picked = default_options(modern, jd("jd_en.txt"), REGISTRY, assets, date(2026, 11, 7))
+    assert picked.layout == "modern_two_column"  # a preferred layout also works in English
     plain = default_options(
         profile,
         jd("jd_en.txt"),
@@ -475,8 +475,10 @@ def test_defaults_follow_layout_language_and_assets(tmp_path: Path) -> None:
 def test_layout_and_language_helpers(tmp_path: Path) -> None:
     assert languages_of("both") == ["de", "en"] and languages_of("de") == ["de"]
     assert cv_layout_for(REGISTRY, "ats_safe", "de").manifest.id == "ats_safe"
-    assert cv_layout_for(REGISTRY, "lebenslauf_de", "en").manifest.id == "lebenslauf_de"
-    assert cv_layout_for(REGISTRY, "international_en", "de").manifest.id == "international_en"
+    assert cv_layout_for(REGISTRY, "modern_two_column", "en").manifest.id == "modern_two_column"
+    # The standard pair follows the language, so a bilingual run gets Lebenslauf + International.
+    assert cv_layout_for(REGISTRY, "lebenslauf_de", "en").manifest.id == "international_en"
+    assert cv_layout_for(REGISTRY, "international_en", "de").manifest.id == "lebenslauf_de"
     german_only = tmp_path / "templates"
     shutil.copytree(REGISTRY.root, german_only)
     manifest = german_only / "cv" / "lebenslauf_de" / "manifest.json"

@@ -70,7 +70,13 @@ def languages_of(choice: str) -> list[Lang]:
 
 
 def cv_layout_for(registry: TemplateRegistry, chosen: str, lang: Lang) -> Layout:
-    """The chosen layout if it supports the language, otherwise the closest match for that language."""
+    """The chosen layout if it supports the language, otherwise the closest match for that language.
+
+    The standard pair (Lebenslauf for German, International for English) follows the language,
+    so a bilingual run never puts the English CV in the German layout or the reverse.
+    """
+    if chosen in DEFAULT_CV_LAYOUT.values():
+        chosen = DEFAULT_CV_LAYOUT[lang]
     layout = registry.get("cv", chosen)
     if lang in layout.manifest.languages:
         return layout
