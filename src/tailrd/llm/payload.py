@@ -59,9 +59,14 @@ def build_ledger(profile: Profile, answers: list[tuple[str, str]] | None = None)
     led.add("summary", profile.summary or "")
     for e in profile.experience:
         where = f", {e.location}" if e.location else ""
+        tag = (
+            " [optional: include only if relevant to this job]"
+            if e.include == "if_relevant"
+            else ""
+        )
         led.add(
             e.id,
-            f"{e.title} at {e.company}{where} ({_span(_ym(e.start), _ym(e.end) if e.end else None)})",
+            f"{e.title} at {e.company}{where} ({_span(_ym(e.start), _ym(e.end) if e.end else None)}){tag}",
         )
         for i, b in enumerate(e.bullets, start=1):
             led.add(f"{e.id}.b{i}", b.full_text)

@@ -49,7 +49,60 @@ MAX_GROUP = 13
 MAX_SKILL_GROUPS = 6
 MAX_PROJECTS = 3
 MAX_EXTRA_SKILLS = 6
+OPTIONAL_RELEVANCE = 0.5
 Order = Literal["chronological", "relevance"]
+_TITLE_TOKEN = re.compile(r"[a-z0-9äöüß+#]{3,}", re.IGNORECASE)
+_GENERIC_TITLE_WORDS = frozenset(
+    {
+        "senior",
+        "junior",
+        "lead",
+        "staff",
+        "principal",
+        "head",
+        "chief",
+        "intern",
+        "internship",
+        "praktikum",
+        "praktikant",
+        "werkstudent",
+        "working",
+        "student",
+        "associate",
+        "assistant",
+        "specialist",
+        "manager",
+        "engineer",
+        "ingenieur",
+        "developer",
+        "entwickler",
+        "consultant",
+        "berater",
+        "analyst",
+        "coordinator",
+        "director",
+        "officer",
+        "member",
+        "team",
+        "part",
+        "time",
+        "full",
+        "remote",
+        "hybrid",
+        "onsite",
+        "freelance",
+        "contract",
+        "temp",
+        "temporary",
+        "and",
+        "for",
+        "the",
+        "with",
+        "und",
+        "für",
+        "mit",
+    }
+)
 
 
 class DraftBullet(TailrdModel):
@@ -109,6 +162,30 @@ def _score(text: str, terms: list[str]) -> int:
     return sum(1 for t in terms if mentions(text, t) or similar_hit(t, text))
 
 
+def _domain_words(title: str) -> set[str]:
+    return {w.lower() for w in _TITLE_TOKEN.findall(title) if w.lower() not in _GENERIC_TITLE_WORDS}
+
+
+def experience_is_relevant(
+    exp: Experience, jd: JobDescription, terms: list[str] | None = None
+) -> bool:
+    """Whether an experience entry belongs in the CV for this job.
+
+    Regular entries (`include == "always"`) are always kept. Entries tagged `if_relevant` are
+    kept when their title, technologies, or bullets meaningfully match the job posting.
+    """
+    if exp.include != "if_relevant":
+        return True
+    if _domain_words(jd.role_title) & _domain_words(exp.title):
+        return True
+    jd_terms = terms if terms is not None else _jd_terms(jd)
+    if not jd_terms:
+        return False
+    exp_text = " ".join([exp.title, *(b.text for b in exp.bullets), *exp.technologies])
+    hits = _score(exp_text, jd_terms)
+    return hits >= 2 or (hits >= 1 and len(jd_terms) <= 3)
+
+
 def _evidence_text(profile: Profile) -> str:
     """What the candidate wrote about their work, studies and projects (not the skills list)."""
     parts = [profile.summary or ""]
@@ -144,12 +221,13 @@ def evidenced_skills(
 
 
 def _tailored_summary(
-    profile: Profile, terms: list[str], lang: Lang
+    profile: Profile, terms: list[str], lang: Lang, jd: JobDescription
 ) -> tuple[str, list[str]] | None:
     """A short summary built from real facts: the latest title plus the skills this job asks for."""
-    if not profile.experience or not terms:
+    included = [e for e in profile.experience if experience_is_relevant(e, jd, terms)]
+    if not included or not terms:
         return None
-    latest = max(profile.experience, key=lambda e: e.start.sort_key())
+    latest = max(included, key=lambda e: e.start.sort_key())
     matched = [
         (i, s.name) for i, s in enumerate(profile.skills, start=1) if _score(s.name, terms) > 0
     ][:4]
@@ -176,6 +254,8 @@ def heuristic_draft(
     terms = _jd_terms(jd)
     experience: list[DraftEntry] = []
     for e in profile.experience:
+        if not experience_is_relevant(e, jd, terms):
+            continue
         scored = [
             (_score(f"{b.text} {' '.join(e.technologies)}", terms), i, b.full_text)
             for i, b in enumerate(e.bullets)
@@ -183,10 +263,13 @@ def heuristic_draft(
         best = max((s for s, _, _ in scored), default=0)
         if not strict:
             scored.sort(key=lambda t: (-t[0], t[1]))
+        relevance = min(1.0, 0.2 + 0.2 * best)
+        if e.include == "if_relevant":
+            relevance = max(OPTIONAL_RELEVANCE, relevance)
         experience.append(
             DraftEntry(
                 id=e.id,
-                relevance=min(1.0, 0.2 + 0.2 * best),
+                relevance=relevance,
                 bullets=[
                     DraftBullet(text=t, source_ids=[f"{e.id}.b{i + 1}"]) for _, i, t in scored
                 ],
@@ -206,7 +289,7 @@ def heuristic_draft(
     ]
     if not strict:
         projects.sort(key=lambda p: -p.relevance)
-    tailored = None if strict else _tailored_summary(profile, terms, lang)
+    tailored = None if strict else _tailored_summary(profile, terms, lang, jd)
     summary, summary_sources = tailored or (
         profile.summary,
         ["summary"] if profile.summary else [],
@@ -234,9 +317,23 @@ def _experience_items(
     texts = {e.id: e.text for e in ledger.entries}
     ranked = sorted(profile.experience, key=lambda e: e.start.sort_key(), reverse=True)
     items: list[tuple[Experience, CvItem]] = []
-    for rank, e in enumerate(ranked):
+    included_rank = 0
+    for e in ranked:
         entry = by_id.get(e.id)
-        limit = len(e.bullets) if strict else MAX_RECENT_BULLETS if rank < 2 else MAX_OLD_BULLETS
+        if e.include == "if_relevant" and (
+            entry is None
+            or entry.relevance < OPTIONAL_RELEVANCE
+            or (not strict and not any(b.text.strip() for b in entry.bullets) and bool(e.bullets))
+        ):
+            continue
+        limit = (
+            len(e.bullets)
+            if strict
+            else MAX_RECENT_BULLETS
+            if included_rank < 2
+            else MAX_OLD_BULLETS
+        )
+        included_rank += 1
         bullets = [b for b in (entry.bullets if entry else []) if b.text.strip()][:limit]
         if not bullets:  # model skipped this job: fall back to the candidate's own wording
             bullets = [
@@ -813,6 +910,24 @@ def cv_finish(run: CvRun) -> CvResult:
     ):
         run.warnings.append(
             "Your own wording is in German; without an AI model it is not translated."
+        )
+    included_exp_ids = {
+        sid
+        for s in cv.sections
+        if s.key == "experience"
+        for item in s.items
+        for sid in item.source_ids
+    }
+    omitted_optional = [
+        f"{e.title} at {e.company}"
+        for e in run.profile.experience
+        if e.include == "if_relevant" and e.id not in included_exp_ids
+    ]
+    if omitted_optional:
+        run.warnings.append(
+            "Skipped optional experience not relevant to this job: "
+            + ", ".join(omitted_optional)
+            + "."
         )
     return CvResult(
         cv, run.ledger, run.source, run.warnings, run.repaired, replaced, list(run.style)

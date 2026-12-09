@@ -219,8 +219,10 @@ This repository ships ready-to-use agent instructions, skills, MCP configs and s
    - *"Which applications need a follow-up?"*
 6. **Answer its questions.** It asks only for what your profile doesn't say, once about roles in
    your second language and the 3-reviewer panel, and once whether to submit or wait for you.
-   It stops for logins, CAPTCHAs and questions it can't answer truthfully: do those, then tell
-   it to continue.
+   For logins, CAPTCHAs and questions it can't answer truthfully, it fills everything else,
+   leaves that tab open for you and moves on to the next job. At the end it lists the open
+   tabs: do just those steps, reply "done", and it goes back, finishes and submits each one.
+   Keep the session open until then (closing it closes the Playwright browser).
 7. **Follow up.** Every submitted application is in the tracker (`tailrd tracker list`, or
    Applications in the web UI) with a reminder after 7 days: `tailrd tracker due`.
 
@@ -236,7 +238,7 @@ tells you to make them yourself.
 
 1. **Profile-first job search without spending credits:** The agent picks your active Tailrd profile and tells you which one (no profile yet: create one in the web UI or hand the agent your CV to import). It reuses every fact in the privacy-filtered summary (`profile_summary` / `tailrd profile summary` + `tailrd search prefs`) and only asks for what is missing. It searches with **its own web search** by default and uses Tailrd's built-in search (which spends `.env` credits) only if you allow it. Companies already in your tracker are skipped (`tailrd tracker check` / MCP `tracker_check_companies`, which ignores case and legal forms like GmbH or Inc.). If your profile lists a second language (e.g. German A2, learning B1) it asks once whether to include roles in it, never above your level (up to B1/B2, never C1/C2). It asks once per session before the optional **3-reviewer AI panel** (`--review`, 3 extra AI calls per language).
 2. **Truthful, humanized tailoring:** The agent passes your chosen job URL or description into Tailrd (`tailrd mcp` or `.venv/bin/tailrd`), surfaces any gap questions to you (never inventing facts), asks consent before saving new answers to your profile, and generates ATS-ready, human-sounding DE/EN PDF + DOCX documents plus a fit report and interview prep.
-3. **Portal filling, uploads and submission (`review` or `autopilot`):** Tailrd itself never submits forms. A browser-capable agent fills the portal from `tailrd profile portal-fields --json`, stages and uploads your tailored CV, cover letter and matching **additional documents** (`tailrd profile docs --add <file>` or `TAILRD_EXTRA_DOCS_DIR` in Settings) with `tailrd tracker stage-files <id>`, then removes the staged copies. It asks once whether you want to **review** before Submit or let it submit on **autopilot**; both stop only for logins/2FA, CAPTCHAs/anti-bot checks or required questions your profile cannot answer.
+3. **Portal filling, uploads and submission (`review` or `autopilot`):** Tailrd itself never submits forms. A browser-capable agent fills the portal from `tailrd profile portal-fields --json`, stages and uploads your tailored CV, cover letter and matching **additional documents** (`tailrd profile docs --add <file>` or `TAILRD_EXTRA_DOCS_DIR` in Settings) with `tailrd tracker stage-files <id>`, then removes the staged copies. It asks once whether you want to **review** before Submit or let it submit on **autopilot**; both pause only for logins/2FA, CAPTCHAs/anti-bot checks or required questions your profile cannot answer. It then leaves that tab open with everything else filled, tells you what to do, and continues after you reply "done".
 4. **Everything tracked:** Each submitted application is marked `applied` in the tracker, which sets a follow-up reminder (7 days by default).
 
 Set fixed preferences (search engine, review panel, submission mode, uploads, follow-up days) in the git-ignored `.agents/policy.local.json`, for example `{"automation": {"submission_mode": "review", "review_panel": "off"}}`. Agents read the merged values with `./scripts/hooks/run_python.sh scripts/hooks/policy.py automation`; the hard stops cannot be switched off.

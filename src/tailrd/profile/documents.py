@@ -186,6 +186,7 @@ def build_portal_fields(
                 "end": (f"{ex.end.year}-{ex.end.month:02d}" if ex.end.month else str(ex.end.year))
                 if ex.end
                 else "present",
+                "include": ex.include,
             }
             for ex in profile.experience
         ],

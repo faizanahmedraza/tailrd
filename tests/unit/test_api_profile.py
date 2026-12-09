@@ -322,3 +322,40 @@ def test_no_sample_buttons_on_main_pages_and_demo_page_works(client: TestClient)
         assert "&copy; 2026 Tailrd" in html
     demo_page = client.get("/demo")
     assert demo_page.status_code == 200 and "Demo &amp; How to Use Tailrd" in demo_page.text
+
+
+def test_experience_include_tag_round_trips_in_profile_ui(client: TestClient) -> None:
+    import_en(client)
+    # Add an experience tagged "if_relevant"
+    r = client.post(
+        "/profile/add/experience",
+        data={
+            "company": "Corner Cafe",
+            "title": "Barista",
+            "start.year": "2024",
+            "include": "if_relevant",
+        },
+    )
+    assert r.status_code == 200
+    assert "Only if relevant to the job" in r.text
+    exported = client.get("/profile/export.json").json()
+    added = next(e for e in exported["experience"] if e["company"] == "Corner Cafe")
+    assert added["include"] == "if_relevant"
+
+    # Toggle it back to "always" via edit-card
+    edit_page = client.get("/profile/edit-card", params={"path": f"experience[{added['id']}]"})
+    assert edit_page.status_code == 200 and 'value="if_relevant" selected' in edit_page.text
+    r2 = client.post(
+        "/profile/edit-card",
+        data={
+            "path": f"experience[{added['id']}]",
+            "company": "Corner Cafe",
+            "title": "Barista",
+            "start.year": "2024",
+            "include": "always",
+        },
+    )
+    assert r2.status_code == 200
+    exported2 = client.get("/profile/export.json").json()
+    updated = next(e for e in exported2["experience"] if e["id"] == added["id"])
+    assert updated["include"] == "always"

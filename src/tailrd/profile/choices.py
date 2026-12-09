@@ -58,3 +58,7 @@ VETERAN_STATUS = [
     "Prefer not to say",
 ]
 LANGUAGE_PREFERENCE = [("de", "German"), ("en", "English"), ("both", "Both")]
+EXPERIENCE_INCLUDE = [
+    ("always", "Always include"),
+    ("if_relevant", "Only if relevant to the job"),
+]

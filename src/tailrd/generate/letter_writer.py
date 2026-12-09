@@ -15,6 +15,7 @@ from tailrd.errors import (
     LlmUnavailableError,
     VerificationError,
 )
+from tailrd.generate.cv_writer import experience_is_relevant
 from tailrd.generate.humanizer import (
     MAX_WORDS,
     MIN_WORDS,
@@ -201,7 +202,11 @@ def template_letter(profile: Profile, jd: JobDescription, lang: Lang, ledger: Le
         ][:3]
     else:
         asked = asked_raw[:3]
-    jobs = sorted(profile.experience, key=lambda e: e.start.sort_key(), reverse=True)
+    jobs = sorted(
+        [e for e in profile.experience if experience_is_relevant(e, jd)],
+        key=lambda e: e.start.sort_key(),
+        reverse=True,
+    )
     facts = [(e.title, e.company, b.text) for e in jobs for b in e.bullets[:1]][:2]
     role = re.sub(r"\(.*?\)", "", jd.role_title).strip()
     if lang == "de":

@@ -86,6 +86,7 @@ class Experience(TailrdModel):
     end: PartialDate | None = None  # None means present
     bullets: list[Bullet] = Field(default_factory=list)
     technologies: list[str] = Field(default_factory=list)
+    include: Literal["always", "if_relevant"] = "always"
 
 
 class Education(TailrdModel):

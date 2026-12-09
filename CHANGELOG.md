@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.32.5 (2026-12-09)
+
+- Optional experience inclusion tag (`Experience.include`):
+  - Added `include: Literal["always", "if_relevant"] = "always"` on `Experience` (`src/tailrd/models/profile.py`) and `EXPERIENCE_INCLUDE` choices (`src/tailrd/profile/choices.py`), keeping all existing profiles backward-compatible.
+  - Added an **Include in CV** dropdown (`Always include` / `Only if relevant to the job`) on Experience cards in the Web UI (`profile_forms.py`, `profile_view.py`, `_card_fields.html`), `[only if relevant]` badges in `tailrd profile show`, and `"include"` in `tailrd profile portal-fields`.
+  - Updated `build_ledger()` (`llm/payload.py`), `cv_write.md` (v7), `letter_write.md` (v4), `cv_writer.py`, and `letter_writer.py` so optional experiences are included only when relevant (in both AI and no-AI/strict runs) and any omitted optional roles are transparently noted in the report.
+  - Added unit tests in `tests/unit/test_cv_writer.py` and `tests/unit/test_api_profile.py`.
+- Gmail classifier hedged-offer guard (`src/tailrd/mail/classify.py`):
+  - Added `_is_hedged()` checks on offer mentions (`offer letter`, `job offer`, `Arbeitsvertrag`, `Zusage`) plus explicit `"offer you the/a/this position/role/job"` matching so hiring-process overviews inside receipts (e.g., *"details will be set out in your offer letter"*) are classified as `receipt` rather than `offer`; covered in `tests/unit/test_mail.py`.
+- Agent hard-stop hand-over workflow:
+  - Updated `.agents/skills/tailor-application/SKILL.md`, `AGENTS.md`, `.cursor/rules/tailrd.mdc`, `.github/copilot-instructions.md`, and `README.md` so login/2FA, CAPTCHA/anti-bot, and unanswerable required questions park the filled tab for user hand-over while moving on to the next application, then resume and submit once cleared.
+
 ## 0.32.4 (2026-12-09)
 
 - Standard CV layout pairing by language (`pipeline.cv_layout_for`):

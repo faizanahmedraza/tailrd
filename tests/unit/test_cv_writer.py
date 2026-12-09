@@ -499,3 +499,112 @@ def test_uncategorized_skills_join_further_skills_when_other_skills_have_categor
     assert all(item.title for item in section.items)
     assert section.items[-1].title == "Further skills"
     assert "DuckDB" in section.items[-1].text and "Apache Parquet" in section.items[-1].text
+
+
+def test_optional_experience_is_skipped_when_irrelevant_and_kept_when_relevant() -> None:
+    from tailrd.generate.letter_writer import write_letter
+    from tailrd.llm.payload import build_ledger
+    from tailrd.models.jd import JobDescription
+    from tailrd.models.profile import Bullet, Experience, PartialDate
+
+    barista = Experience(
+        id="exp-9",
+        company="Corner Cafe",
+        title="Barista",
+        start=PartialDate(year=2025, month=1),
+        end=PartialDate(year=2025, month=6),
+        bullets=[Bullet(text="Prepared espresso drinks and trained new cafe staff.")],
+        include="if_relevant",
+    )
+    profile = EN_PROFILE.model_copy(update={"experience": [*EN_PROFILE.experience, barista]})
+
+    # Ledger marks only the optional role
+    ledger_text = build_ledger(profile).render()
+    assert "[optional: include only if relevant to this job]" in ledger_text
+    assert "exp-1] " in ledger_text and "optional" not in ledger_text.splitlines()[1].lower()
+
+    # Heuristic / no-AI run for a data/analytics JD skips the unrelated Barista role
+    res_data = write_cv(profile, EN_JD, None, "en", today=TODAY)
+    exp_sec = next(s for s in res_data.cv.sections if s.key == "experience")
+    assert all(item.subtitle != "Corner Cafe" for item in exp_sec.items)
+    assert any("Skipped optional experience" in w and "Corner Cafe" in w for w in res_data.warnings)
+    assert "Barista" not in (res_data.cv.summary or "")
+    # Template cover letter also skips the unrelated optional role
+    assert all(
+        "Corner Cafe" not in p for p in write_letter(profile, EN_JD, None, "en").letter.paragraphs
+    )
+
+    # Strict mode still respects the explicit if_relevant tag
+    res_strict = write_cv(profile, EN_JD, None, "en", today=TODAY, strict=True)
+    strict_exp = next(s for s in res_strict.cv.sections if s.key == "experience")
+    assert all(item.subtitle != "Corner Cafe" for item in strict_exp.items)
+
+    # For a cafe / barista posting, the optional role IS included
+    cafe_jd = JobDescription(
+        company="Roast House",
+        role_title="Lead Barista",
+        job_id="BAR-1",
+        language="en",
+        keywords=["Espresso", "Coffee", "Customer Service"],
+        raw_text="Looking for a Lead Barista to prepare espresso drinks and train staff.",
+    )
+    res_cafe = write_cv(profile, cafe_jd, None, "en", today=TODAY)
+    cafe_exp = next(s for s in res_cafe.cv.sections if s.key == "experience")
+    assert any(item.subtitle == "Corner Cafe" for item in cafe_exp.items)
+    assert not any("Skipped optional experience" in w for w in res_cafe.warnings)
+
+
+def test_optional_experience_respects_llm_omission_and_relevance() -> None:
+    from tailrd.models.profile import Bullet, Experience, PartialDate
+
+    side_job = Experience(
+        id="exp-9",
+        company="SideGig Shop",
+        title="Store Assistant",
+        start=PartialDate(year=2024, month=1),
+        end=PartialDate(year=2024, month=6),
+        bullets=[Bullet(text="Restocked shelves and assisted shoppers.")],
+        include="if_relevant",
+    )
+    profile = EN_PROFILE.model_copy(update={"experience": [*EN_PROFILE.experience, side_job]})
+
+    # LLM omits exp-9 -> must stay omitted (no fallback forcing it back in)
+    llm_omit = FakeLlmClient(lambda _r: draft_json())
+    res_omit = write_cv(profile, EN_JD, llm_omit, "en", today=TODAY)
+    exp_omit = next(s for s in res_omit.cv.sections if s.key == "experience")
+    assert all(item.subtitle != "SideGig Shop" for item in exp_omit.items)
+    assert any("SideGig Shop" in w for w in res_omit.warnings)
+
+    # LLM includes exp-9 with low relevance (< 0.5) -> still skipped
+    low_rel = json.loads(draft_json())
+    low_rel["experience"].append(
+        {
+            "id": "exp-9",
+            "relevance": 0.2,
+            "bullets": [
+                {"text": "Restocked shelves and assisted shoppers.", "source_ids": ["exp-9.b1"]}
+            ],
+        }
+    )
+    res_low = write_cv(
+        profile, EN_JD, FakeLlmClient(lambda _r: json.dumps(low_rel)), "en", today=TODAY
+    )
+    exp_low = next(s for s in res_low.cv.sections if s.key == "experience")
+    assert all(item.subtitle != "SideGig Shop" for item in exp_low.items)
+
+    # LLM includes exp-9 with high relevance (>= 0.5) -> kept
+    high_rel = json.loads(draft_json())
+    high_rel["experience"].append(
+        {
+            "id": "exp-9",
+            "relevance": 0.8,
+            "bullets": [
+                {"text": "Restocked shelves and assisted shoppers.", "source_ids": ["exp-9.b1"]}
+            ],
+        }
+    )
+    res_high = write_cv(
+        profile, EN_JD, FakeLlmClient(lambda _r: json.dumps(high_rel)), "en", today=TODAY
+    )
+    exp_high = next(s for s in res_high.cv.sections if s.key == "experience")
+    assert any(item.subtitle == "SideGig Shop" for item in exp_high.items)

@@ -15,9 +15,10 @@
 {% if f.kind in ("textarea", "bullets", "lines") %}
 <textarea id="{{ fid }}" name="{{ prefix }}{{ f.name }}" rows="{{ 6 if f.kind != 'textarea' else 4 }}"{% if f.hint %} aria-describedby="{{ fid }}-h"{% endif %}>{{ values.get(f.name, "") }}</textarea>
 {% elif f.kind == "select" %}
+{% set selected = values.get(f.name) or (f.empty if f.empty is not none else "") %}
 <select id="{{ fid }}" name="{{ prefix }}{{ f.name }}"{% if f.hint %} aria-describedby="{{ fid }}-h"{% endif %}>
-  {% if not f.required %}<option value="">{{ "Choose by language" if f.name == "preferred_layout" else "Not set" }}</option>{% endif %}
-  {% for val, label in f.options %}<option value="{{ val }}"{% if values.get(f.name, "") == val %} selected{% endif %}>{{ label }}</option>{% endfor %}
+  {% if not f.required and f.empty is none %}<option value="">{{ "Choose by language" if f.name == "preferred_layout" else "Not set" }}</option>{% endif %}
+  {% for val, label in f.options %}<option value="{{ val }}"{% if selected == val %} selected{% endif %}>{{ label }}</option>{% endfor %}
 </select>
 {% elif f.kind == "date_iso" %}
 <input id="{{ fid }}" name="{{ prefix }}{{ f.name }}" type="date" value="{{ values.get(f.name, '') }}"{% if f.hint %} aria-describedby="{{ fid }}-h"{% endif %}>

@@ -20,6 +20,19 @@ def _rx(pattern: str) -> re.Pattern[str]:
     return re.compile(pattern, re.IGNORECASE)
 
 
+# Words that only name an offer. Hiring-process overviews in receipts use them about the future
+# ("details will be set out in your offer letter"), so they count only in a sentence that is
+# not about what will, may or would happen.
+_MENTION_JOB_OFFER = _rx(r"\b(?:job|employment|formal|written) offer\b")
+_MENTION_OFFER_LETTER = _rx(r"\boffer (?:letter|of employment)\b")
+_MENTION_CONTRACT = _rx(r"\barbeitsvertrag\b")
+_MENTION_ZUSAGE = _rx(r"\bzusage\b")
+_MENTIONS = {_MENTION_JOB_OFFER, _MENTION_OFFER_LETTER, _MENTION_CONTRACT, _MENTION_ZUSAGE}
+_HEDGE = _rx(
+    r"\b(?:will|would|may|might|could|can|typically|usually|normally|eventually|any|"
+    r"wird|werden|würden?|kann|können|könnte|gegebenenfalls|ggf|in der regel)\b"
+)
+
 # (pattern, weight): a kind needs a total weight of 2, so one strong phrase is enough and weak
 # hints only count together. Patterns in _SUBJECT_RULES count only in the subject line.
 _RULES: dict[MailKind, list[tuple[re.Pattern[str], int]]] = {
@@ -145,13 +158,14 @@ _RULES: dict[MailKind, list[tuple[re.Pattern[str], int]]] = {
     ],
     "offer": [
         (_rx(r"\bpleased to offer you\b"), 2),
-        (_rx(r"\b(?:job|employment|formal|written) offer\b"), 2),
-        (_rx(r"\boffer (?:letter|of employment)\b"), 2),
+        (_rx(r"\boffer you (?:the|a|this) (?:position|role|job)\b"), 2),
+        (_MENTION_JOB_OFFER, 2),
+        (_MENTION_OFFER_LETTER, 2),
         (_rx(r"\bextend (?:an|the|you an?) offer\b"), 2),
         (_rx(r"\b(?:would|we'?d) (?:like|love) to offer you\b"), 2),
         (_rx(r"\bvertragsangebot\b"), 2),
-        (_rx(r"\barbeitsvertrag\b"), 1),
-        (_rx(r"\bzusage\b"), 1),
+        (_MENTION_CONTRACT, 1),
+        (_MENTION_ZUSAGE, 1),
         (
             _rx(
                 r"\b(?:freuen uns|möchten|würden)\b.{0,80}\b(?:ihnen|dir)\b.{0,60}\b(?:anbieten|angebot)\b"
@@ -329,9 +343,18 @@ def _is_blocked_positive(text: str, start: int) -> bool:
     return bool(_CONDITIONAL_START.search(sentence))
 
 
+def _is_hedged(text: str, start: int) -> bool:
+    """True when the sentence leading up to a match talks about the future or a possibility."""
+    sentence = _SENTENCE_BREAK.split(text[max(0, start - 160) : start])[-1]
+    return bool(_HEDGE.search(sentence))
+
+
 def _first_valid_hit(pattern: re.Pattern[str], text: str, *, guard_positive: bool) -> str | None:
+    hedge_check = pattern in _MENTIONS
     for hit in pattern.finditer(text):
         if guard_positive and _is_blocked_positive(text, hit.start()):
+            continue
+        if hedge_check and _is_hedged(text, hit.start()):
             continue
         return hit.group(0)
     return None

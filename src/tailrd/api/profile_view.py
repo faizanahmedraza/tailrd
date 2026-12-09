@@ -104,6 +104,7 @@ def build_sections(p: Profile) -> list[Section]:
             Row("Job title", e.title),
             Row("Location", _opt(e.location)),
             Row("Period", f"{_fmt_date(e.start)} to {_fmt_date(e.end, True)}"),
+            Row("Include in CV", dict(ch.EXPERIENCE_INCLUDE).get(e.include, e.include)),
             Row("Technologies", _opt(", ".join(e.technologies))),
             Row("Achievements", "-" if not e.bullets else "", _bullets(e.bullets)),
         ]

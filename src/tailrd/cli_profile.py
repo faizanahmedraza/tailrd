@@ -121,8 +121,9 @@ def show(
     typer.echo(f"Summary: {profile.summary or '-'}")
     typer.echo("Experience:")
     for e in profile.experience:
+        tag = " [only if relevant]" if e.include == "if_relevant" else ""
         typer.echo(
-            f"  [{e.id}] {e.title}, {e.company} ({e.start.year}-{e.end.year if e.end else 'present'})"
+            f"  [{e.id}] {e.title}, {e.company} ({e.start.year}-{e.end.year if e.end else 'present'}){tag}"
         )
     typer.echo("Education:")
     for d in profile.education:

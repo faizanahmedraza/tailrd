@@ -184,6 +184,31 @@ def _add(
             "receipt",
         ),
         (
+            "Thank you for applying to Trustpilot",
+            "Thank you for applying for the Software Engineer III position at Trustpilot. We can "
+            "confirm that we have received your application. If we're going to progress your "
+            "application, this is what you can typically expect: Interviews with the hiring team. "
+            "Offer: Woohoo! Your offer may be subject to background checks. Details of any "
+            "background checks will be set out in your offer letter.",
+            "receipt",
+        ),
+        (
+            "Your offer from Acme",
+            "Thank you for your application and the great interviews. Please find attached your "
+            "offer letter.",
+            "offer",
+        ),
+        (
+            "Next steps",
+            "We are delighted to offer you the position of Backend Engineer.",
+            "offer",
+        ),
+        (
+            "Your written offer",
+            "Thank you for applying. Here is your written offer for the role.",
+            "offer",
+        ),
+        (
             "Ihre Bewerbung als Software Engineer",
             "Vielen Dank für Ihre Bewerbung. Leider müssen wir Ihnen mitteilen, dass wir Ihre Bewerbung nicht weiter berücksichtigen können.",
             "rejection",
