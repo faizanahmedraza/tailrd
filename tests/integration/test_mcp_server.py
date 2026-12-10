@@ -275,6 +275,55 @@ def test_generate_can_ask_the_review_panel(tmp_path: Path) -> None:
     assert_no_personal_data(gen.model_dump_json(), profile)
 
 
+class _StopError(Exception):
+    """Stops generate_application right after its options are built."""
+
+
+def test_summary_flags_stored_photo_and_signature_without_sharing_them(tmp_path: Path) -> None:
+    ctx, profile = make_ctx(tmp_path)
+    before = profile_summary(ctx)
+    assert (before.has_photo, before.has_signature) == (False, False)
+    store = ProfileStore(ctx.settings.profile_dir)
+    store.assets_dir.mkdir(parents=True)
+    (store.assets_dir / "photo.jpg").write_bytes(b"x")
+    (store.assets_dir / "signature.png").write_bytes(b"x")
+    profile = set_value(profile, "personal.photo_file", "photo.jpg")
+    store.save(set_value(profile, "personal.signature_file", "signature.png"))
+    after = profile_summary(ctx)
+    assert (after.has_photo, after.has_signature) == (True, True)
+    assert "photo.jpg" not in after.model_dump_json()
+
+
+@pytest.mark.parametrize("no_photo_job", [False, True])
+def test_generate_passes_photo_signature_and_one_page_choices(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, no_photo_job: bool
+) -> None:
+    from tailrd.mcp_server import service
+
+    ctx, _profile = make_ctx(tmp_path, "classic")
+    job = service.analyse_job(ctx, JD_TEXT, use_ai=False)
+    assert job.no_photo_requested is False
+    if no_photo_job:
+        record = ctx.drafts.load(job.draft_id)
+        assert record is not None and record.jd is not None
+        record.jd = record.jd.model_copy(update={"no_photo_requested": True})
+        ctx.drafts.save(record)
+    seen: dict[str, Any] = {}
+
+    def capture(*_args: Any, **kwargs: Any) -> None:
+        seen.update(kwargs)
+        raise _StopError
+
+    monkeypatch.setattr(service, "make_options", capture)
+    with pytest.raises(_StopError):
+        service.generate_application(
+            ctx, job.draft_id, one_page=True, use_ai=False, photo=True, signature=False
+        )
+    assert seen["photo"] is (not no_photo_job)  # the employer's "no photo" wins
+    assert seen["signature"] is False
+    assert seen["cv_one_page"] is True
+
+
 def test_tailrd_mcp_runs_over_stdio(tmp_path: Path) -> None:
     """The real `tailrd mcp` process: stdout carries only protocol messages."""
     import os

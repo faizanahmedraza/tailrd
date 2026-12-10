@@ -78,6 +78,10 @@ class LedgerItem(BaseModel):
 class ProfileSummary(BaseModel):
     profile: str
     facts: list[LedgerItem]
+    has_photo: bool = Field(False, description="A photo is stored (the image is never shared)")
+    has_signature: bool = Field(
+        False, description="A signature is stored (the image is never shared)"
+    )
     note: str = "Name, contact details, photo, signature and personal fields are never shared."
 
 
@@ -108,6 +112,9 @@ class JobAnalysis(BaseModel):
     nice_to_have: list[str]
     keywords: list[str]
     missing: list[str] = Field(description="Fields to supply with complete_job before going on")
+    no_photo_requested: bool = Field(
+        False, description="The posting asks for no photo; the CV then never gets one"
+    )
     questions: list[QuestionOut]
     duplicate_of: int | None = Field(None, description="Tracker id of an earlier application")
     similar_applications: list[str] = Field(
@@ -279,6 +286,7 @@ def _analysis_out(
         nice_to_have=[r.text for r in jd.nice_to_have],
         keywords=list(jd.keywords),
         missing=[] if record.jd is not None else list(record.missing),
+        no_photo_requested=jd.no_photo_requested,
         questions=[
             QuestionOut(
                 key=g.question.key,
@@ -319,8 +327,12 @@ def profile_summary(ctx: McpContext) -> ProfileSummary:
     ]
     ledger = build_ledger(profile, saved)
     info = ProfileRegistry(ctx.settings.data_dir).active()
+    assets = assets_for(profile, ctx.store)
     out = ProfileSummary(
-        profile=info.name, facts=[LedgerItem(id=e.id, text=e.text) for e in ledger.entries]
+        profile=info.name,
+        facts=[LedgerItem(id=e.id, text=e.text) for e in ledger.entries],
+        has_photo=assets.photo is not None,
+        has_signature=assets.signature is not None,
     )
     return guard_output(out, profile)
 
@@ -455,17 +467,22 @@ def generate_application(
     include_letter: bool = True,
     use_ai: bool = True,
     review: bool | None = None,
+    photo: bool | None = None,
+    signature: bool | None = None,
 ) -> GenerationOut:
     record = _load_draft(ctx, draft_id)
     profile = ctx.profile()
     if record.jd is None:
         raise ProfileValidationError("Supply the company and job title first (complete_job).")
     settings = ctx.settings
+    if photo and record.jd.no_photo_requested:  # the employer's "no photo" wins
+        photo = False
     options = make_options(
         profile, record.jd, ctx.registry, assets_for(profile, ctx.store), ctx.today(),
         language=language,
         layout=layout or _setting_or_none(settings.default_layout),
         letter_layout=letter_layout or _setting_or_none(settings.default_letter_layout),
+        photo=photo, signature=signature,
         docx=docx, cv_one_page=one_page, letter=include_letter, cv_mode=settings.cv_mode,
         font_family=settings.doc_font, line_spacing=settings.doc_line_spacing,
         font_size=settings.doc_font_size or None,

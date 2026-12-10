@@ -282,6 +282,11 @@ AUTOMATION_CHOICES: dict[str, frozenset[str]] = {
     # ask: ask once per session; review: wait for approval before Submit; autopilot: submit.
     "submission_mode": frozenset({"ask", "review", "autopilot"}),
     "auto_upload_additional_docs": frozenset({"when_requested", "always", "never"}),
+    # Document choices, asked once per apply request when "ask". cv_format: resume = one page,
+    # cv = full CV. include_photo / include_signature: only asked when one is stored.
+    "cv_format": frozenset({"ask", "resume", "cv"}),
+    "include_photo": frozenset({"ask", "yes", "no"}),
+    "include_signature": frozenset({"ask", "yes", "no"}),
 }
 HARD_STOPS = ("login", "2fa", "captcha", "anti_bot", "missing_required_question")
 AUTOMATION_DEFAULTS: dict[str, Any] = {
@@ -291,6 +296,9 @@ AUTOMATION_DEFAULTS: dict[str, Any] = {
     "submission_mode": "ask",
     "allow_file_uploads": True,
     "auto_upload_additional_docs": "when_requested",
+    "cv_format": "ask",
+    "include_photo": "ask",
+    "include_signature": "ask",
     "follow_up_days": 7,
     "stop_on": list(HARD_STOPS),
 }

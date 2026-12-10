@@ -19,6 +19,15 @@
     "_auto_upload_additional_docs": "Your extra documents (certificates, transcripts, references). when_requested = only when the portal has a matching upload slot. always = attach all of them. never = only CV and cover letter.",
     "auto_upload_additional_docs": "when_requested",
 
+    "_cv_format": "ask = ask at the start of every apply request (e.g. 'apply to 5 jobs'), once for the whole batch. resume = a one-page resume. cv = a full CV (as many pages as it needs).",
+    "cv_format": "ask",
+
+    "_include_photo": "ask = ask with cv_format, only if your profile has a photo. yes / no = fixed. A posting that asks for no photo never gets one.",
+    "include_photo": "ask",
+
+    "_include_signature": "ask = ask with cv_format, only if your profile has a signature. yes / no = fixed (CV and cover letter).",
+    "include_signature": "ask",
+
     "_follow_up_days": "Days after submitting until the tracker reminds you to follow up (1-60).",
     "follow_up_days": 7
   }

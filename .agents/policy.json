@@ -121,6 +121,9 @@
     "submission_mode": "ask",
     "allow_file_uploads": true,
     "auto_upload_additional_docs": "when_requested",
+    "cv_format": "ask",
+    "include_photo": "ask",
+    "include_signature": "ask",
     "follow_up_days": 7,
     "stop_on": ["login", "2fa", "captcha", "anti_bot", "missing_required_question"]
   }

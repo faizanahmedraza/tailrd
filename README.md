@@ -219,6 +219,8 @@ This repository ships ready-to-use agent instructions, skills, MCP configs and s
    - *"Which applications need a follow-up?"*
 6. **Answer its questions.** It asks only for what your profile doesn't say, once about roles in
    your second language and the 3-reviewer panel, and once whether to submit or wait for you.
+   Each time you ask it to apply (one job or a batch like "apply to 5 jobs"), it asks once:
+   one-page resume or full CV, and, if your profile has them, photo and signature yes or no.
    For logins, CAPTCHAs and questions it can't answer truthfully, it fills everything else,
    leaves that tab open for you and moves on to the next job. At the end it lists the open
    tabs: do just those steps, reply "done", and it goes back, finishes and submits each one.
@@ -243,7 +245,7 @@ tells you to make them yourself.
 3. **Portal filling, uploads and submission (`review` or `autopilot`):** Tailrd itself never submits forms. A browser-capable agent fills the portal from `tailrd profile portal-fields --json`, stages and uploads your tailored CV, cover letter and matching **additional documents** (`tailrd profile docs --add <file>` or `TAILRD_EXTRA_DOCS_DIR` in Settings) with `tailrd tracker stage-files <id>`, then removes the staged copies. It asks once whether you want to **review** before Submit or let it submit on **autopilot**; both pause only for logins/2FA, CAPTCHAs/anti-bot checks or required questions your profile cannot answer. It then leaves that tab open with everything else filled, tells you what to do, and continues after you reply "done".
 4. **Everything tracked:** Each submitted application is marked `applied` in the tracker, which sets a follow-up reminder (7 days by default).
 
-Set fixed preferences (search engine, search criteria, review panel, submission mode, uploads, follow-up days) in the git-ignored `.agents/policy.local.json`, for example `{"automation": {"submission_mode": "review", "review_panel": "off"}}`. Agents read the merged values with `./scripts/hooks/run_python.sh scripts/hooks/policy.py automation`; the hard stops cannot be switched off.
+Set fixed preferences (search engine, search criteria, review panel, submission mode, uploads, resume or CV (`cv_format`), photo and signature (`include_photo`, `include_signature`), follow-up days) in the git-ignored `.agents/policy.local.json`, for example `{"automation": {"submission_mode": "review", "review_panel": "off"}}`. Agents read the merged values with `./scripts/hooks/run_python.sh scripts/hooks/policy.py automation`; the hard stops cannot be switched off.
 
 ### Guardrails, skills and agent files included
 
@@ -278,7 +280,9 @@ Tailrd intentionally never submits forms on its own. The project MCP configs for
         "--browser",
         "chromium",
         "--user-data-dir",
-        "/home/you/.cache/tailrd-playwright-profile"
+        "/home/you/.cache/tailrd-playwright-profile",
+        "--config",
+        "/path/to/tailrd/.agents/playwright-mcp.json"
       ]
     }
   }
@@ -288,6 +292,7 @@ Tailrd intentionally never submits forms on its own. The project MCP configs for
 - **Why this setup:** 100% local (matches Tailrd's privacy-first architecture), uses Playwright's bundled Chromium (`--browser chromium`, no system Chrome or `DevToolsActivePort` required), and isolates job-portal logins in a dedicated `--user-data-dir` separate from your personal browser cookies.
 - **For Antigravity IDE / `agy`:** Place this in `~/.gemini/config/mcp_config.json` (or **Additional Options `...` → MCP Servers**). If you install Node via `nvm`, use the full path to `npx` (e.g. `~/.nvm/versions/node/<ver>/bin/npx`) and include its `bin` folder in `env.PATH`.
 - **Watch the browser live on WSL2:** WSLg shows Linux windows on the Windows desktop only when the MCP process gets the display variables. Add `"DISPLAY": ":0"` and `"WAYLAND_DISPLAY": "wayland-0"` to the `playwright` server's `env` (check that `/mnt/wslg` exists; run `wsl --update` on Windows if not). Without them Chromium runs headless; ask the agent for `browser_take_screenshot` before Submit to see the form.
+- **Tabs or buttons not clickable on WSLg:** Chromium's native Wayland window often ignores clicks on its tab strip and toolbar under WSLg. `--config .agents/playwright-mcp.json` (already in the project MCP configs) starts it with `--ozone-platform=x11`, which fixes this. Add it to your own MCP config too, then restart the MCP server (close the old browser window first).
 
 ## Check Gmail for employer replies
 

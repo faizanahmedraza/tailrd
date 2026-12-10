@@ -9,6 +9,7 @@ command = "bash"
 args = ["-c", "exec \"$(git rev-parse --show-toplevel)/scripts/hooks/run_mcp.sh\""]
 
 # Browser for filling employer portals; uploads stay limited to this project folder.
+# The config forces X11 so WSLg tabs and toolbar buttons take clicks.
 [mcp_servers.playwright]
-command = "npx"
-args = ["-y", "@playwright/mcp@latest", "--browser", "chromium"]
+command = "bash"
+args = ["-c", "exec npx -y @playwright/mcp@latest --browser chromium --config \"$(git rev-parse --show-toplevel)/.agents/playwright-mcp.json\""]

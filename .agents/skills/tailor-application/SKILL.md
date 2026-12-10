@@ -62,6 +62,8 @@ This prints the merged defaults from `.agents/policy.json` and the user's git-ig
 | `submission_mode` | `ask` (default): ask once before the first portal. `review`: wait for approval before Submit. `autopilot`: submit without waiting. |
 | `allow_file_uploads` | `true` (default): upload CV, letter and matching documents automatically. |
 | `auto_upload_additional_docs` | `when_requested` (default): only when the portal has a slot for them. `always` / `never`. |
+| `cv_format` | `ask` (default): ask at the start of every apply request (Step 4, "Document choices"). `resume`: one-page resume. `cv`: full CV. |
+| `include_photo` / `include_signature` | `ask` (default): ask with `cv_format`, only if the profile stores one. `yes` / `no`: don't ask. |
 | `follow_up_days` | Days until the follow-up reminder (default 7). |
 | `stop_on` | Hard stops. A local override can add more but never remove these. |
 
@@ -128,6 +130,23 @@ The level ceiling is strict:
 
 ## Step 4: Tailor the documents
 
+### Document choices (ask at the start of every apply request)
+Every time the user asks you to apply or prepare documents ("apply for me to 5 jobs", "tailor
+my CV for this role"), ask **one** combined question before the first document, for every key
+still `ask` in Step 0, and use the answers for every job in that request. Don't ask again per
+job; ask again on the next apply request.
+1. **Resume or CV:** *"A one-page resume, or a full CV?"*
+2. **Photo:** only if `profile_summary` shows `has_photo: true` (CLI `tailrd profile summary
+   --json`). *"Put your photo on the CV?"*
+3. **Signature:** only if `has_signature: true`. *"Sign the CV and cover letter?"*
+
+Nothing stored → don't ask about it. Pass the answers on:
+- MCP: `generate_application(..., one_page=true|false, photo=true|false, signature=true|false)`.
+- CLI: `tailrd apply ... --one-page` (resume) and `--photo/--no-photo`, `--signature/--no-signature`.
+- A posting that asks for no photo (`analyse_job` → `no_photo_requested: true`) gets none,
+  whatever the answer; say so. If a one-page resume cannot fit, tell the user and offer the
+  full CV for that job.
+
 ### MCP
 1. `analyse_job(url=... | text=...)`. If company or title is missing, ask and call `complete_job`.
 2. Gap questions: answer from the profile and saved answers yourself; ask the user only what is
@@ -138,7 +157,8 @@ The level ceiling is strict:
    for this job only. Save them afterwards with `tailrd profile set ... --yes` once the user
    agreed.
 3. Review panel: follow `review_panel` (ask once if `ask`).
-4. `generate_application(draft_id, language, review=...)`. Leave `layout` and `letter_layout`
+4. `generate_application(draft_id, language, review=..., one_page=..., photo=..., signature=...)`
+   with the document choices above. Leave `layout` and `letter_layout`
    out unless the user named a layout: Tailrd then uses Lebenslauf (DE) / International (EN) for
    the CV and Anschreiben DIN 5008 (DE) / Cover letter (EN) for the letter. Note the returned
    `application_id`.
@@ -149,7 +169,8 @@ The level ceiling is strict:
 ```bash
 tailrd job analyse --url <url> --no-ask        # requirements and gap questions
 tailrd apply --url <url> --lang auto --yes     # add --review only if the user opted in
-# options (only when the user asks): --layout <cv-id> --letter-layout <id> --no-photo --one-page --show-payload
+# document choices: --one-page (resume), --photo/--no-photo, --signature/--no-signature
+# options (only when the user asks): --layout <cv-id> --letter-layout <id> --show-payload
 ```
 `apply` prints `Tracker: draft entry #<id>`: that id is used below.
 

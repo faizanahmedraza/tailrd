@@ -168,14 +168,19 @@ def build_server(ctx: McpContext) -> MCPServer:
         include_letter: bool = True,
         use_ai: bool = True,
         review: bool | None = None,
+        photo: bool | None = None,
+        signature: bool | None = None,
     ) -> GenerationOut:
         """Write, check and render the CV (and cover letter) as PDF (and Word) files, score the fit
         and track the application. Layout ids come from list_layouts. Takes up to a few minutes.
         review: also ask three AI reviewers for second opinions (`second_opinions`, never scored;
-        about 3 extra AI calls per language). Default: the user's setting."""
+        about 3 extra AI calls per language). Default: the user's setting.
+        one_page: a one-page resume instead of a full CV (fails if it cannot fit).
+        photo / signature: put the stored photo / signature on the documents (None: the layout's
+        default). A posting that asks for no photo always gets none."""
         return service.generate_application(
             ctx, draft_id, language, layout, letter_layout, one_page, docx, include_letter, use_ai,
-            review,
+            review, photo, signature,
         )  # fmt: skip
 
     @server.tool(annotations=READ)

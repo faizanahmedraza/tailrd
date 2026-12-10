@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.33.0 (2026-12-10)
+
+- Document choices on every apply request:
+  - New automation preferences `cv_format` (`ask` | `resume` | `cv`), `include_photo` and `include_signature` (`ask` | `yes` | `no`), all `ask` by default, in `scripts/hooks/policy.py`, `.agents/policy.json` and `.agents/policy.local.example.json`.
+  - Agents ask once at the start of each apply request (one job or a batch): one-page resume or full CV, and photo / signature only when the profile stores them. Documented in `.agents/skills/tailor-application/SKILL.md`, `AGENTS.md` and `README.md`.
+  - MCP `generate_application` accepts `photo` and `signature`; a posting that asks for no photo never gets one. `profile_summary` (and `tailrd profile summary`) report `has_photo` / `has_signature` without sharing the images. `analyse_job` returns `no_photo_requested`.
+
+## 0.32.8 (2026-12-10)
+
+- Clickable Playwright browser on WSLg:
+  - Added `.agents/playwright-mcp.json` (`launchOptions.args: ["--ozone-platform=x11"]`) and passed it with `--config` from every project MCP config (`.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json`, `.codex/config.toml`). Chromium now draws through X11 instead of native Wayland, where WSLg often ignored clicks on tabs and toolbar buttons. Other platforms ignore the flag.
+  - Updated the user-level MCP example and WSL notes in `README.md`.
+
 ## 0.32.7 (2026-12-09)
 
 - Agent search criteria choice (`search_criteria` automation policy):

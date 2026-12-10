@@ -13,6 +13,7 @@ from tailrd.errors import ProfileValidationError
 from tailrd.llm.base import LlmRequest
 from tailrd.llm.payload import build_ledger, check_request, redact_personal
 from tailrd.models.profile import Profile
+from tailrd.pipeline import assets_for
 from tailrd.profile.answers import AnswersLog
 from tailrd.profile.documents import (
     add_additional_doc,
@@ -152,11 +153,14 @@ def summary(
     ledger = build_ledger(profile, saved)
     info = ProfileRegistry(get_settings().data_dir).active()
     safe_entries = [{"id": e.id, "text": redact_personal(e.text, profile)} for e in ledger.entries]
+    assets = assets_for(profile, service.store)
     payload_text = json.dumps(
         {
             "profile_id": info.id,
             "profile": info.name,
             "facts": safe_entries,
+            "has_photo": assets.photo is not None,
+            "has_signature": assets.signature is not None,
             "note": "Name, contact details, photo, signature and personal fields are never shared.",
         },
         ensure_ascii=False,
@@ -169,6 +173,10 @@ def summary(
     typer.echo(f"Active profile: {info.name} ({info.id})")
     for item in safe_entries:
         typer.echo(f"  [{item['id']}] {item['text']}")
+    typer.echo(
+        f"Photo stored: {'yes' if assets.photo else 'no'}  "
+        f"Signature stored: {'yes' if assets.signature else 'no'}"
+    )
 
 
 @profile_app.command("portal-fields")

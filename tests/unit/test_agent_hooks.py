@@ -433,6 +433,8 @@ def test_automation_preferences_merge_safely(tmp_path: Path) -> None:
             "submission_mode": "autopilot",
             "job_search": "spend-everything",
             "follow_up_days": 0,
+            "cv_format": "resume",
+            "include_photo": "maybe",
             "stop_on": ["salary_question"],
         }
     }
@@ -442,6 +444,9 @@ def test_automation_preferences_merge_safely(tmp_path: Path) -> None:
     assert auto["job_search"] == "agent_web"  # invalid value falls back to the safe default
     assert auto["follow_up_days"] == 7
     assert auto["review_panel"] == "ask"
+    assert auto["cv_format"] == "resume"
+    assert auto["include_photo"] == "ask"  # invalid value falls back to asking
+    assert auto["include_signature"] == "ask"
     for stop in policy_mod.HARD_STOPS:
         assert stop in auto["stop_on"]  # hard stops cannot be removed
     assert "salary_question" in auto["stop_on"]
@@ -459,6 +464,8 @@ def test_repo_automation_defaults_match_the_playbook() -> None:
     assert base["automation"]["job_search"] == "agent_web"
     assert base["automation"]["submission_mode"] == "ask"
     assert base["automation"]["review_panel"] == "ask"
+    for key in ("cv_format", "include_photo", "include_signature"):
+        assert base["automation"][key] == "ask"
 
 
 def _hook_commands() -> list[str]:

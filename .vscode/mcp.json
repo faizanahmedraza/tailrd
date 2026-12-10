@@ -13,7 +13,9 @@
         "-y",
         "@playwright/mcp@latest",
         "--browser",
-        "chromium"
+        "chromium",
+        "--config",
+        "${workspaceFolder}/.agents/playwright-mcp.json"
       ],
       "cwd": "${workspaceFolder}"
     }
