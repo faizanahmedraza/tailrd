@@ -214,15 +214,45 @@ an upload at `output/` or `data/` directly.
    tailrd tracker stage-files <app_id> --doc transcript --doc certificate --json
    ```
    Files are copied to `.playwright-mcp/upload/` (inside the workspace, so browser tools may
-   upload them). Upload the CV and cover letter; upload additional documents whose names match
-   the portal's slot (transcript, certificate, reference, work permit...) according to
-   `auto_upload_additional_docs`. Remove the copies right after uploading:
-   `tailrd tracker stage-files --clean`.
+   upload them). Upload the CV and cover letter, then the matching additional documents
+   (below). Remove the copies right after uploading: `tailrd tracker stage-files --clean`.
+
+   **Choosing additional documents** (`auto_upload_additional_docs`: `when_requested` follows
+   these rules, `always` attaches every document, `never` only CV and letter):
+   1. **What is requested:** every upload slot on the portal *and* every document the posting
+      asks for in its text ("please attach transcripts", "bitte Zeugnisse beifügen"). A document
+      the posting asks for goes into a general slot ("Other documents", "Weitere Unterlagen",
+      "Anlagen") when there is no dedicated one. Nothing requested: CV and letter only.
+   2. **Match by what a file is, not by one word in its name.** List the documents with
+      `tailrd profile docs` and decide from each whole name (English or German):
+
+      | Slot or request (EN / DE) | Documents that belong |
+      |---|---|
+      | Transcript, grades, academic records / Notenspiegel, Notenübersicht, Transcript of Records | Grade or transcript documents of any degree (e.g. `*Transcript*`, `*Grade*`, `*Noten*`) |
+      | Degree, diploma / Abschlusszeugnis, Urkunde, Hochschulzeugnis | Degree certificates and transcripts that prove the degree |
+      | Certificates / Zeugnisse (general) | Degree, school and training certificates plus transcripts; also references when the slot is the only one for documents |
+      | References, reference letters / Arbeitszeugnisse, Referenzen | Employer references and reference letters |
+      | Training, certifications / Weiterbildung, Zertifikate | Vocational training and course certificates |
+      | Work permit, right to work / Arbeitserlaubnis, Aufenthaltstitel | Residence or work permit documents only |
+      | Enrollment / Immatrikulationsbescheinigung, Studienbescheinigung | Enrollment certificate (working-student, internship or thesis roles) |
+
+   3. **Sensitive or narrow documents only when explicitly asked for:** residence/work permits
+      and ID documents only for a permit/ID slot or an explicit request in the posting, never in
+      a general slot; enrollment certificates only when enrollment is requested or the role is
+      for students. If the user said to confirm such a document first, ask before uploading it.
+   4. **Stage exactly those files:** `--doc` matches part of a file name and can be repeated
+      (`--doc Transcript --doc Grade`); use parts specific enough not to catch unwanted files.
+      Check the staged list in the `--json` output before uploading.
+   5. **Respect slot limits:** one file per slot or a size limit → upload the most relevant one
+      (e.g. the highest degree's transcript) and mention the rest to the user.
+   6. **Report every attachment** (review and autopilot): which document went into which slot,
+      and anything requested that the user does not have (never fake or rename a document to
+      fit a slot; ask the user to add it with `tailrd profile docs --add <file>`).
 4. **Screening questions:** answer from the profile and saved answers only. Free-text questions
    ("Why us?") get short, specific, truthful answers built from the profile and the job. A
    required question you cannot answer truthfully is a hard stop.
 5. **Submit:**
-   - `review`: show a compact summary (every filled field, uploaded files, free-text answers) and
+   - `review`: show a compact summary (every filled field, uploaded files per slot, free-text answers) and
      wait for an explicit "yes" before clicking Submit.
    - `autopilot`: click Submit when everything required is filled and no hard stop occurred.
    - Confirm the portal's success message; if it shows an error, fix it or hand over.

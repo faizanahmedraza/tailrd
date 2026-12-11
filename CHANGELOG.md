@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.33.1 (2026-12-11)
+
+- Smarter additional-document attachments (`.agents/skills/tailor-application/SKILL.md`, `AGENTS.md`):
+  - Agents attach documents requested by a portal slot *or* by the posting text (into a general "Other documents" slot when there is no dedicated one).
+  - New EN/DE slot table (transcripts/Notenspiegel, degrees, Zeugnisse, references/Arbeitszeugnisse, training, work permit/Aufenthaltstitel, enrollment) so files are matched by what they are, not one word in their name.
+  - Permits/IDs only for a permit slot or an explicit request; enrollment certificates only when requested or for student roles; slot limits respected; every attachment reported per slot, and missing documents are never faked.
+
 ## 0.33.0 (2026-12-10)
 
 - Document choices on every apply request:
