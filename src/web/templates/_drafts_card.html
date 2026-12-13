@@ -1,10 +1,10 @@
-{% macro drafts_card(drafts) %}
+{% macro drafts_card(drafts, collapsed=False) %}
 {% if drafts %}
-<section class="card table-section" aria-labelledby="drafts-title">
-  <div class="card-head">
+<details class="card table-section drafts-details"{% if not collapsed %} open{% endif %}>
+  <summary class="card-head drafts-head">
     <h2 id="drafts-title">Drafts</h2>
     <span class="badge badge-muted">{{ drafts | length }} open</span>
-  </div>
+  </summary>
   <p class="hint" style="margin:0 0 var(--s3)">Jobs you started are saved automatically. Pick one up where you left off, even after visiting your profile or closing Tailrd.</p>
   <div class="table-scroll" tabindex="0" role="region" aria-label="Open drafts, scrollable" style="max-height:none">
     <table class="tracker-table recent-table">
@@ -30,6 +30,6 @@
       </tbody>
     </table>
   </div>
-</section>
+</details>
 {% endif %}
 {% endmacro %}

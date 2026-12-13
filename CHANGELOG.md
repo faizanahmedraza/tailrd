@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.34.1 (2026-12-13)
+
+- UI polish for Applications tracker and Application answers:
+  - Made the Drafts section collapsible (`_drafts_card.html`), collapsed by default with tight spacing on `/tracker` (`tracker.html`, `app.css`) while staying open by default on Home and New application.
+  - Styled the tracker jump results scrollbar (`.tracker-jump-list`) to match the theme's thin custom scrollbars (`app.css`).
+
 ## 0.34.0 (2026-12-13)
 
 - Open-ended application answers ("Tell us more") & folder-backed persistence (`src/tailrd/essays/`):

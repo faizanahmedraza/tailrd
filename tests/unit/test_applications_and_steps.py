@@ -316,6 +316,9 @@ def test_open_drafts_are_listed_on_the_applications_page(client: TestClient) -> 
     client.post("/jobs/analyze", data={"text": DE})
     page = client.get("/tracker").text
     assert 'id="drafts-title"' in page and "Resume" in page
+    assert '<details class="card table-section drafts-details">' in page
+    home = client.get("/").text
+    assert '<details class="card table-section drafts-details" open>' in home
 
 
 def test_follow_up_reminders_can_be_done_snoozed_or_cleared(client: TestClient) -> None:
