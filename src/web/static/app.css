@@ -669,8 +669,8 @@ tbody tr:first-child > td { border-top: 0; }
 .tracker-table .col-date .dt-time.is-due { color: var(--warning); font-weight: 500; }
 .tracker-table .col-num { color: var(--text-muted); }
 .tracker-table .cell-text { min-width: 11rem; max-width: 24rem; overflow-wrap: break-word; }
-.tracker-table .app-row { transition: background-color var(--dur) var(--ease); }
-.tracker-table .app-row:hover { background: var(--surface-2); }
+.tracker-table .app-row, .tracker-table .draft-row { transition: background-color var(--dur) var(--ease); }
+.tracker-table .app-row:hover, .tracker-table .draft-row:hover { background: var(--surface-2); }
 .tracker-table .app-detail > td { padding: var(--s4) 0 var(--s5); background: transparent; border-top: 0; vertical-align: top; }
 .tracker-table .col-action { width: 1%; white-space: nowrap; text-align: right; }
 .tracker-table thead th.col-action { text-align: right; }
@@ -1422,9 +1422,9 @@ summary.profile-section-head h2 { margin: 0; }
   .tracker-table, .recent-table { min-width: 0; }
   .tracker-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .tracker-table, .tracker-table tbody, .tracker-table tr, .tracker-table td { display: block; width: 100%; }
-  .tracker-table tr.app-row { position: relative; padding: var(--s3) 0; border-top: var(--rule); }
-  .tracker-table tbody tr.app-row:first-child { border-top: 0; }
-  .tracker-table .app-row:hover { background: transparent; }
+  .tracker-table tr.app-row, .tracker-table tr.draft-row { position: relative; padding: var(--s3) 0; border-top: var(--rule); }
+  .tracker-table tbody tr.app-row:first-child, .tracker-table tbody tr.draft-row:first-child { border-top: 0; }
+  .tracker-table .app-row:hover, .tracker-table .draft-row:hover { background: transparent; }
   .tracker-table td { padding: 2px 0; border: 0; text-align: left; white-space: normal; }
   .tracker-table .cell-text { max-width: none; min-width: 0; }
   .tracker-table td[data-label] { position: relative; padding-left: 7.5rem; }

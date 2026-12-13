@@ -42,5 +42,5 @@
   </form>
 </section>
 
-{{ drafts_card(drafts) }}
+{{ drafts_card(drafts, draft_apps, collapsed=(draft_apps | length > 3), back="/jobs/new") }}
 {% endblock %}

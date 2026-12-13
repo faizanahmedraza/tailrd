@@ -6,9 +6,12 @@ from fastapi.testclient import TestClient
 from tailrd.api.main import create_app
 from tailrd.config import Settings
 from tailrd.jd.drafts import DraftRecord, DraftStore
+from tailrd.jd.dupes import jd_hash
 from tailrd.jd.extractor import extract_jd
+from tailrd.models.application import Application
 from tailrd.profile.rules import parse_with_rules
 from tailrd.profile.store import ProfileStore
+from tailrd.tracker.repo import TrackerRepo
 
 ROOT = Path(__file__).parent.parent.parent
 DE = (ROOT / "samples/jd_de.txt").read_text(encoding="utf-8")
@@ -116,3 +119,36 @@ def test_discard_removes_the_draft(settings: Settings) -> None:
         assert DraftStore(settings.data_dir / "drafts").load(sid) is None
         assert c.get(f"/jobs/{sid}").url.path == "/jobs/new"
         assert "Drafts" not in c.get("/").text
+
+
+def test_tracked_jobs_are_excluded_from_open_drafts_on_home_and_tracker(settings: Settings) -> None:
+    with open_client(settings) as c:
+        r = c.post("/jobs/analyze", data={"text": DE})
+        sid = str(r.url).rsplit("/", 1)[-1]
+        assert "1 open" in c.get("/").text
+        assert "1 open" in c.get("/tracker").text
+        assert c.get("/").headers.get("cache-control") == "no-store"
+        assert c.get("/tracker").headers.get("cache-control") == "no-store"
+
+        # Once the same job is in the tracker with status 'draft', Drafts shows '1 draft'
+        # (matching the tracker's Draft status count) and never double-counts the old file draft.
+        jd = extract_jd(DE, None).jd
+        repo = TrackerRepo(settings.data_dir / "tailrd.db")
+        app = repo.add(
+            Application(
+                company=jd.company,
+                role=jd.role_title,
+                job_id=jd.job_id,
+                jd_hash=jd_hash(jd.raw_text),
+                status="draft",
+            )
+        )
+        assert app.id is not None
+        assert DraftStore(settings.data_dir / "drafts").load(sid) is not None
+        assert "1 draft" in c.get("/").text and "1 unfinished" not in c.get("/").text
+        assert "1 draft" in c.get("/tracker").text and "1 unfinished" not in c.get("/tracker").text
+
+        # Once marked applied, Drafts disappears on both Home and Applications tracker.
+        c.post(f"/tracker/{app.id}", data={"status": "applied", "notes": "", "follow_up": ""})
+        assert "Drafts" not in c.get("/").text
+        assert "Drafts" not in c.get("/tracker").text

@@ -147,6 +147,10 @@ def create_app(settings: Settings | None = None, llm: LlmClient | None = None) -
         response = await call_next(request)
         if request.url.path.startswith("/static/"):
             response.headers["Cache-Control"] = "no-cache"
+        elif "cache-control" not in response.headers and "text/html" in response.headers.get(
+            "content-type", ""
+        ):
+            response.headers["Cache-Control"] = "no-store"
         return response
 
     @app.exception_handler(TailrdError)
@@ -230,7 +234,8 @@ def create_app(settings: Settings | None = None, llm: LlmClient | None = None) -
             "recent_apps": all_apps[:5],
             "total_apps": len(all_apps),
             "due_apps": due_apps,
-            "drafts": DraftStore(settings.data_dir / "drafts").list_open(),
+            "drafts": DraftStore(settings.data_dir / "drafts").list_open(all_apps),
+            "draft_apps": [a for a in all_apps if a.status == "draft"],
         }
         return templates.TemplateResponse(request, "home.html", ctx)
 

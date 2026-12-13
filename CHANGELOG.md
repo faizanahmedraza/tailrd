@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.34.2 (2026-12-13)
+
+- Unified Drafts section & live tracker counters:
+  - Aligned the Drafts section on Applications tracker (`/tracker`), Home (`/`), and New application (`/jobs/new`) with tracker `status == "draft"` applications (`Ready to apply`), while still listing unfinished un-generated jobs without double-counting (`jd/drafts.py`, `pipeline.py`, `_drafts_card.html`).
+  - Clicking **Continue** on a tracked draft application that has generated PDFs now restores its run deterministically from disk (zero AI calls) and opens directly on **Fit report & PDFs** (`/jobs/{sid}/report`), even after a restart (`pipeline.py`, `routes_tracker.py`).
+  - Added `Cache-Control: no-store` on dynamic HTML pages (`main.py`), refreshed `#status-filter` counts and Drafts card during live search, and kept live search active after form POSTs (`app.js`).
+- New local-only Personal profile fields (`models/profile.py`, `profile/choices.py`, `profile_forms.py`, `profile_view.py`, `profile/documents.py`):
+  - Added optional **Race / ethnicity** (with full EEO definitions) and **Number of children**, stored strictly locally (never sent to LLMs or MCP) and exposed in `tailrd profile portal-fields`.
+
 ## 0.34.1 (2026-12-13)
 
 - UI polish for Applications tracker and Application answers:

@@ -108,7 +108,7 @@
   </aside>
 </div>
 
-{{ drafts_card(drafts) }}
+{{ drafts_card(drafts, draft_apps, collapsed=(draft_apps | length > 3), back="/") }}
 
 {% if recent_apps %}
 <section class="card table-section" aria-labelledby="recent-title">

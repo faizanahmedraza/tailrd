@@ -64,6 +64,8 @@ def test_cards_show_bullets_with_numbers_and_all_fields(client: TestClient) -> N
     assert "Years of use" in page and "Relocation" in page and "EU work permit" in page
     assert "Gender" in page and "Sexual orientation" in page and "Disability" in page
     assert "Veteran status" in page
+    assert "Race / ethnicity" in page
+    assert "Number of children" in page
 
 
 def test_edit_personal_card_includes_gender_orientation_and_disability(client: TestClient) -> None:
@@ -72,6 +74,8 @@ def test_edit_personal_card_includes_gender_orientation_and_disability(client: T
     assert 'name="sexual_orientation"' in form
     assert 'name="disability"' in form
     assert 'name="veteran_status"' in form
+    assert 'name="race"' in form
+    assert 'name="children_count"' in form
     done = client.post(
         "/profile/edit-card",
         data={
@@ -84,6 +88,8 @@ def test_edit_personal_card_includes_gender_orientation_and_disability(client: T
             "sexual_orientation": "Prefer not to say",
             "disability": "No, I do not have a disability",
             "veteran_status": "I am not a protected veteran",
+            "race": "Asian (Not Hispanic or Latino)",
+            "children_count": "2",
         },
     )
     assert done.status_code == 200
@@ -92,9 +98,12 @@ def test_edit_personal_card_includes_gender_orientation_and_disability(client: T
     assert pe.sexual_orientation == "Prefer not to say"
     assert pe.disability == "No, I do not have a disability"
     assert pe.veteran_status == "I am not a protected veteran"
+    assert pe.race == "Asian (Not Hispanic or Latino)"
+    assert pe.children_count == "2"
     page = client.get("/profile").text
     assert "No, I do not have a disability" in page
     assert "I am not a protected veteran" in page
+    assert "Asian (Not Hispanic or Latino)" in page
 
 
 def test_edit_a_whole_experience_card(client: TestClient) -> None:

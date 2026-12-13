@@ -12,7 +12,9 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, File, Form, Query, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 
+from tailrd.api.routes_jobs import get_session
 from tailrd.api.routes_profile import error_page, redirect, render_page, set_flash
+from tailrd.apply import collect_answers
 from tailrd.errors import OutputPathError, ProfileValidationError, TailrdError
 from tailrd.fsutil import ensure_inside
 from tailrd.jd.drafts import DraftRecord, DraftStore
@@ -21,6 +23,9 @@ from tailrd.jd.extractor import extract_jd
 from tailrd.jd.slug import role_key
 from tailrd.models.application import Application, Status
 from tailrd.output.mirror import resolve_run_dir
+from tailrd.pipeline import assets_for, default_options, restore_run_from_folder
+from tailrd.profile.answers import AnswersLog
+from tailrd.profile.store import ProfileStore
 from tailrd.tracker.compare import cv_lines, diff_lines
 from tailrd.tracker.export import from_csv, to_csv
 from tailrd.tracker.repo import FOLLOW_UP_DAYS, TrackerRepo
@@ -259,7 +264,8 @@ async def tracker_page(
         "flash": flash,
         "files_by_id": files_by_id,
         "counts": counts,
-        "drafts": DraftStore(request.app.state.settings.data_dir / "drafts").list_open(),
+        "drafts": DraftStore(request.app.state.settings.data_dir / "drafts").list_open(all_rows),
+        "draft_apps": [a for a in all_rows if a.status == "draft"],
         "mail_pending": len(request.app.state.mail_pending),
     }
     return render_page(request, "tracker.html", ctx)
@@ -267,42 +273,75 @@ async def tracker_page(
 
 @router.post("/tracker/{app_id}/resume")
 def tracker_resume(request: Request, app_id: int) -> Response:
-    """Reopen the job of a draft application at the options step."""
+    """Reopen a tracked draft application at Fit report & PDFs (or Options if no PDFs exist)."""
     app = _repo(request).get(app_id)
     if app is None:
         return error_page(
             request, ProfileValidationError("That application does not exist."), "/tracker"
         )
-    store = DraftStore(request.app.state.settings.data_dir / "drafts")
-    for record in store.list_all():
-        if jd_hash(record.shown.raw_text) == app.jd_hash:
-            return redirect(f"/jobs/{record.id}/options")
     s = request.app.state.settings
-    folder = resolve_run_dir(s.output_dir, s.link_dir, app.run_dir)
-    try:
-        if folder is None:
-            raise OSError("missing run folder")
-        text = (folder / "jd.txt").read_text(encoding="utf-8")
-    except (OutputPathError, OSError):
-        return error_page(
-            request,
-            ProfileValidationError(
-                "The saved job text of this application is gone, so it cannot be reopened. "
-                "Start it again from New job."
-            ),
-            "/tracker",
+    store = DraftStore(s.data_dir / "drafts")
+    record: DraftRecord | None = None
+    for existing in store.list_all():
+        if jd_hash(existing.shown.raw_text) == app.jd_hash:
+            record = existing
+            break
+    if record is None:
+        folder = resolve_run_dir(s.output_dir, s.link_dir, app.run_dir)
+        try:
+            if folder is None:
+                raise OSError("missing run folder")
+            text = (folder / "jd.txt").read_text(encoding="utf-8")
+        except (OutputPathError, OSError):
+            return error_page(
+                request,
+                ProfileValidationError(
+                    "The saved job text of this application is gone, so it cannot be reopened. "
+                    "Start it again from New job."
+                ),
+                "/tracker",
+            )
+        result = extract_jd(text, None)
+        record = DraftRecord(
+            id=secrets.token_urlsafe(8),
+            source=result.source,
+            result_jd=result.jd,
+            jd=None if result.missing else result.jd,
+            missing=result.missing,
+            warnings=result.warnings,
+            step="options" if not result.missing else "review",
+            generated=True,
         )
-    result = extract_jd(text, None)
-    record = DraftRecord(
-        id=secrets.token_urlsafe(8),
-        source=result.source,
-        result_jd=result.jd,
-        jd=None if result.missing else result.jd,
-        missing=result.missing,
-        warnings=result.warnings,
-        step="options" if not result.missing else "review",
-    )
-    store.save(record)
+        store.save(record)
+
+    session = get_session(request, record.id)
+    if session is not None and session.jd is not None:
+        if session.run is not None:
+            return redirect(f"/jobs/{record.id}/report")
+        profile_store = ProfileStore(s.profile_dir)
+        profile = profile_store.load()
+        if profile is not None:
+            inputs = collect_answers(AnswersLog(profile_store.answers_path), session.answers)
+            restored = restore_run_from_folder(
+                s,
+                app,
+                session.jd,
+                profile,
+                request.app.state.registry,
+                answers=inputs.answer_keys,
+                known_gaps=inputs.known_gaps,
+            )
+            if restored is not None:
+                session.run = restored
+                if session.options is None:
+                    session.options = default_options(
+                        profile,
+                        session.jd,
+                        request.app.state.registry,
+                        assets_for(profile, profile_store),
+                        date.today(),
+                    )
+                return redirect(f"/jobs/{record.id}/report")
     return redirect(f"/jobs/{record.id}/options" if record.jd else f"/jobs/{record.id}")
 
 
@@ -405,6 +444,9 @@ def tracker_delete(request: Request, app_id: int, back: str = Form("")) -> Respo
             request, ProfileValidationError("That application does not exist."), "/tracker"
         )
     repo.delete(app_id)
+    DraftStore(request.app.state.settings.data_dir / "drafts").close_matching(
+        text_hash=app.jd_hash, company=app.company, role=app.role
+    )
     set_flash(
         request,
         f"Deleted: {app.company}, {app.role}. Its files in the output folder were kept.",
@@ -519,6 +561,10 @@ async def tracker_update(
     if updated is None:
         return error_page(
             request, ProfileValidationError("That application does not exist."), "/tracker"
+        )
+    if updated.status != "draft":
+        DraftStore(request.app.state.settings.data_dir / "drafts").close_matching(
+            text_hash=updated.jd_hash, company=updated.company, role=updated.role
         )
     set_flash(request, f"Saved: {updated.company}, {updated.role} is now {updated.status}.")
     return redirect(back if back.startswith("/tracker?") else "/tracker")

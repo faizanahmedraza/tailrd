@@ -156,11 +156,17 @@ def llm_for(request: Request) -> LlmClient | None:
 
 @router.get("/jobs/new", response_class=HTMLResponse)
 async def new_job(request: Request) -> Response:
-    store = ProfileStore(request.app.state.settings.profile_dir)
+    settings = request.app.state.settings
+    store = ProfileStore(settings.profile_dir)
+    apps = TrackerRepo(settings.data_dir / "tailrd.db").list_all()
     return render_job_page(
         request,
         "jobs_new.html",
-        {"has_profile": store.exists(), "drafts": draft_store(request).list_open()},
+        {
+            "has_profile": store.exists(),
+            "drafts": draft_store(request).list_open(apps),
+            "draft_apps": [a for a in apps if a.status == "draft"],
+        },
     )
 
 
@@ -329,7 +335,8 @@ async def answers(request: Request, sid: str) -> Response:
 
 
 @router.post("/jobs/{sid}/discard")
-async def discard(request: Request, sid: str) -> Response:
+async def discard(request: Request, sid: str, back: str = Form("")) -> Response:
     job_sessions(request).pop(sid, None)
     draft_store(request).delete(sid)
-    return RedirectResponse("/", status_code=303)
+    target = back if back in ("/", "/tracker", "/jobs/new") or back.startswith("/tracker?") else "/"
+    return RedirectResponse(target, status_code=303)

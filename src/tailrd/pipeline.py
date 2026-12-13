@@ -18,9 +18,11 @@ from tailrd.generate.cv_writer import (
     cv_needs_repair,
     cv_repair,
     cv_start,
+    write_cv,
 )
 from tailrd.generate.fitter import SPILL_LINES, FitResult, drop_one, fill_page, fit_pages
 from tailrd.generate.letter_writer import LetterResult, write_letter
+from tailrd.jd.drafts import DraftStore
 from tailrd.jd.dupes import jd_hash
 from tailrd.llm.base import LlmClient
 from tailrd.llm.payload import GuardedLlmClient, build_ledger
@@ -37,7 +39,7 @@ from tailrd.models.documents import (
 from tailrd.models.jd import JobDescription
 from tailrd.models.profile import Profile
 from tailrd.models.review import ReviewNote
-from tailrd.output.mirror import sync_and_clean_output
+from tailrd.output.mirror import resolve_run_dir, sync_and_clean_output
 from tailrd.output.writer import DocFile, WrittenFiles, write_outputs
 from tailrd.profile.store import ProfileStore
 from tailrd.rag.evidence import EvidenceSelector, make_selector
@@ -488,10 +490,106 @@ def finalize_run(
                 created_at=moment,
             )
         )
+    DraftStore(settings.data_dir / "drafts").close_matching(jd, text_hash=text_hash)
     return RunResult(
         files, runs, application, analyses, warnings, linked_folder, existing is not None, moment,
         review.notes if review is not None else {},
     )  # fmt: skip
+
+
+def _is_cv_pdf(name: str) -> bool:
+    low = name.lower()
+    return low.endswith(".pdf") and (low.startswith("cv_") or "_cv_" in low or "_cv." in low)
+
+
+def _pdf_lang(name: str, default: Lang) -> Lang:
+    low = name.lower()
+    if low.endswith("_de.pdf"):
+        return "de"
+    if low.endswith("_en.pdf"):
+        return "en"
+    return default
+
+
+def restore_run_from_folder(
+    settings: Settings,
+    application: Application,
+    jd: JobDescription,
+    profile: Profile,
+    registry: TemplateRegistry,
+    *,
+    answers: dict[str, str] | None = None,
+    known_gaps: set[str] | None = None,
+    today: date | None = None,
+) -> RunResult | None:
+    """Rebuild a RunResult for an already-generated application folder (zero AI calls), so
+    reopening a tracked draft opens the Fit report & PDFs page directly."""
+    folder = resolve_run_dir(settings.output_dir, settings.link_dir, application.run_dir)
+    if folder is None or not folder.is_dir():
+        return None
+    pdfs = sorted(
+        (p for p in folder.iterdir() if p.is_file() and p.suffix.lower() == ".pdf"),
+        key=lambda p: (0 if _is_cv_pdf(p.name) else 1, p.name.casefold()),
+    )
+    if not pdfs:
+        return None
+    cv_pdfs = [p for p in pdfs if _is_cv_pdf(p.name)] or pdfs[:1]
+    day = today or date.today()
+    analyses: dict[Lang, Analysis] = {}
+    for cv_path in cv_pdfs:
+        lang = _pdf_lang(cv_path.name, jd.language)
+        if lang in analyses:
+            continue
+        layout = cv_layout_for(
+            registry, profile.preferences.preferred_layout or DEFAULT_CV_LAYOUT[lang], lang
+        )
+        try:
+            pdf_report = analyse_pdf(cv_path.read_bytes())
+        except OSError:
+            continue
+        cv_content = write_cv(profile, jd, None, lang, today=day).cv
+        analysis, _detail = build_analysis(
+            ReportInput(
+                profile=profile,
+                jd=jd,
+                lang=lang,
+                cv=cv_content,
+                pdf=pdf_report,
+                manifest=layout.manifest,
+                answers=answers or {},
+                known_gaps=known_gaps or set(),
+                today=day,
+                provider="none",
+                is_local=True,
+                writer="rules",
+            )
+        )
+        analyses[lang] = analysis
+    if not analyses:
+        return None
+    other_files = sorted(
+        p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in (".docx", ".md", ".txt")
+    )
+    upload_ready = (
+        sorted(
+            p
+            for p in folder.parent.iterdir()
+            if p.is_file() and p.suffix.lower() in (".pdf", ".docx")
+        )
+        if folder.parent.is_dir()
+        else []
+    )
+    return RunResult(
+        files=WrittenFiles(
+            archive_dir=folder, archive=[*pdfs, *other_files], upload_ready=upload_ready
+        ),
+        runs=[],
+        application=application,
+        analyses=analyses,
+        link=folder if settings.link_dir.strip() else None,
+        application_updated=True,
+        moment=application.last_changed,
+    )
 
 
 def summarize_run(result: RunResult, settings: Settings, options: ApplicationOptions) -> RunSummary:

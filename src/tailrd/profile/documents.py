@@ -199,6 +199,8 @@ def build_portal_fields(
             "sexual_orientation": per.sexual_orientation or "",
             "disability": per.disability or "",
             "veteran_status": per.veteran_status or "",
+            "race": per.race or "",
+            "children_count": per.children_count or "",
         },
         "saved_answers": [
             {"key": r.question_key, "question": r.question, "answer": r.answer or ""}

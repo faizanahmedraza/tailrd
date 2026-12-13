@@ -552,6 +552,8 @@
 
       refreshBatch();
     });
+
+    document.querySelectorAll("form[data-live-search]").forEach(initLiveSearch);
   }
 
   function show(html) {
@@ -1188,6 +1190,8 @@
   // Live search (Applications): results follow the search box and filters as you type, and
   // clearing the box brings every application back; the Search button stays as a fallback.
   function initLiveSearch(form) {
+    if (form.dataset.liveSearchWired) return;
+    form.dataset.liveSearchWired = "1";
     const region = document.getElementById(form.dataset.liveSearch || "");
     if (!region) return;
     const clear = form.querySelector("[data-search-clear]");
@@ -1220,6 +1224,28 @@
         const fresh = doc.getElementById(region.id);
         if (!fresh) throw new Error("no results");
         region.innerHTML = fresh.innerHTML;
+        // Also refresh the status-filter counts and Drafts card so counters never stay stale.
+        const curStatus = form.querySelector("#status-filter");
+        const freshStatus = doc.getElementById("status-filter");
+        if (curStatus instanceof HTMLSelectElement && freshStatus instanceof HTMLSelectElement) {
+          const byVal = new Map(
+            Array.from(freshStatus.options).map((opt) => [opt.value, opt.textContent || ""])
+          );
+          Array.from(curStatus.options).forEach((opt) => {
+            if (byVal.has(opt.value)) opt.textContent = byVal.get(opt.value) || opt.textContent;
+          });
+        }
+        const curDrafts = document.querySelector("details.drafts-details");
+        const freshDrafts = doc.querySelector("details.drafts-details");
+        if (curDrafts && freshDrafts) {
+          const wasOpen = curDrafts.open;
+          curDrafts.innerHTML = freshDrafts.innerHTML;
+          curDrafts.open = wasOpen;
+        } else if (curDrafts && !freshDrafts) {
+          curDrafts.remove();
+        } else if (!curDrafts && freshDrafts) {
+          form.before(document.importNode(freshDrafts, true));
+        }
         window.history.replaceState(null, "", url);
         if (clear) {
           const q = box ? box.value.trim() : "";
@@ -1313,8 +1339,4 @@
   }
   document.addEventListener("DOMContentLoaded", () => formatLocalTimes());
   document.addEventListener("tailrd:page-updated", () => formatLocalTimes());
-
-  document.addEventListener("DOMContentLoaded", () => {
-    document.querySelectorAll("form[data-live-search]").forEach(initLiveSearch);
-  });
 })();

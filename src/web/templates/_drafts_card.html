@@ -1,26 +1,49 @@
-{% macro drafts_card(drafts, collapsed=False) %}
-{% if drafts %}
+{% macro drafts_card(drafts, draft_apps=(), collapsed=False, back="/") %}
+{% if draft_apps or drafts %}
 <details class="card table-section drafts-details"{% if not collapsed %} open{% endif %}>
   <summary class="card-head drafts-head">
     <h2 id="drafts-title">Drafts</h2>
-    <span class="badge badge-muted">{{ drafts | length }} open</span>
+    <span class="badge badge-muted">
+      {%- if draft_apps and drafts -%}{{ draft_apps | length }} draft &middot; {{ drafts | length }} unfinished
+      {%- elif draft_apps -%}{{ draft_apps | length }} draft
+      {%- else -%}{{ drafts | length }} open{%- endif -%}
+    </span>
   </summary>
-  <p class="hint" style="margin:0 0 var(--s3)">Jobs you started are saved automatically. Pick one up where you left off, even after visiting your profile or closing Tailrd.</p>
+  <p class="hint" style="margin:0 0 var(--s3)">Applications in Draft status and unfinished jobs you started. Pick one up where you left off, or update its status in the table.</p>
   <div class="table-scroll" tabindex="0" role="region" aria-label="Open drafts, scrollable" style="max-height:none">
     <table class="tracker-table recent-table">
       <thead>
-        <tr><th scope="col">Job</th><th scope="col">Where you stopped</th><th scope="col" class="col-date">Saved</th><th scope="col" class="col-action">Actions</th></tr>
+        <tr><th scope="col">Job</th><th scope="col">Stage</th><th scope="col" class="col-date">Saved</th><th scope="col" class="col-action">Actions</th></tr>
       </thead>
       <tbody>
+      {% for a in draft_apps %}
+        <tr class="draft-row">
+          <td class="cell-text" data-label="Job"><span class="muted">#{{ a.id }}</span> <strong>{{ a.role }}</strong>{% if a.company %} <span class="muted">at {{ a.company }}</span>{% endif %}</td>
+          <td data-label="Stage">Ready to apply</td>
+          {% set saved_dt = a.last_changed.astimezone() %}
+          <td class="col-date" data-label="Saved"><time datetime="{{ saved_dt.isoformat() }}" data-local-time="datetime" title="{{ saved_dt.strftime('%d %b %Y, %H:%M').lstrip('0') }}"><span class="dt-date">{{ saved_dt.strftime('%d %b %Y').lstrip('0') }}</span><span class="dt-time">{{ saved_dt.strftime('%H:%M') }}</span></time></td>
+          <td class="col-action" data-label="Actions">
+            <div class="row-actions">
+              <form method="post" action="/tracker/{{ a.id }}/resume" data-lock-page data-busy="Opening your draft..."><button type="submit" class="sm primary">Continue</button></form>
+              <a class="button sm" href="/answers?app={{ a.id }}" aria-label="Application answers for {{ a.company }}, {{ a.role }}">Answers</a>
+              <form method="post" action="/tracker/{{ a.id }}/delete" data-confirm="Delete the application at {{ a.company }} ({{ a.role }})? Its files in the output folder are kept.">
+                <input type="hidden" name="back" value="{{ back }}">
+                <button type="submit" class="sm danger" aria-label="Delete {{ a.company }}, {{ a.role }}">Delete</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+      {% endfor %}
       {% for d in drafts %}
         {% set jd = d.shown %}
-        <tr class="app-row">
+        <tr class="draft-row">
           <td class="cell-text" data-label="Job"><strong>{{ jd.role_title or "Untitled job" }}</strong>{% if jd.company %} <span class="muted">at {{ jd.company }}</span>{% endif %}</td>
-          <td data-label="Stopped at">{% if not d.jd %}Company or title missing{% elif d.step == "options" %}Choosing options{% else %}Review and questions{% endif %}</td>
+          <td data-label="Stage">{% if not d.jd %}Company or title missing{% elif d.step == "options" %}Choosing options{% else %}Review and questions{% endif %}</td>
           {% set saved_dt = d.updated_at.astimezone() %}
           <td class="col-date" data-label="Saved"><time datetime="{{ saved_dt.isoformat() }}" data-local-time="datetime" title="{{ saved_dt.strftime('%d %b %Y, %H:%M').lstrip('0') }}"><span class="dt-date">{{ saved_dt.strftime('%d %b %Y').lstrip('0') }}</span><span class="dt-time">{{ saved_dt.strftime('%H:%M') }}</span></time></td>
           <td class="col-action" data-label="Actions">
             <form method="post" action="/jobs/{{ d.id }}/discard" data-confirm="Discard this draft?" class="row-actions">
+              <input type="hidden" name="back" value="{{ back }}">
               <a class="button sm primary" href="/jobs/{{ d.id }}{% if d.jd and d.step == 'options' %}/options{% endif %}">Resume</a>
               <button type="submit" class="sm">Discard</button>
             </form>

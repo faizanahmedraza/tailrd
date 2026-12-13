@@ -12,9 +12,11 @@ from pydantic import Field, ValidationError
 from tailrd.fsutil import write_atomic
 from tailrd.jd.dupes import jd_hash
 from tailrd.jd.slug import role_key
+from tailrd.models.application import Application
 from tailrd.models.base import TailrdModel
 from tailrd.models.jd import JobDescription
 from tailrd.models.profile import AnswerRecord
+from tailrd.tracker.lookup import company_key
 
 DRAFT_ID = re.compile(r"^[A-Za-z0-9_-]{6,40}$")
 
@@ -65,9 +67,62 @@ class DraftStore:
         except (OSError, ValidationError):
             return None
 
-    def list_open(self) -> list[DraftRecord]:
-        """Drafts that have not produced documents yet, newest first."""
-        return [r for r in self.list_all() if not r.generated]
+    def list_open(self, tracked: list[Application] | None = None) -> list[DraftRecord]:
+        """Drafts that have not produced documents yet, newest first.
+
+        When `tracked` is supplied, drafts whose job is already in the tracker (same posting hash
+        or same company and role) are left out so finished or resumed applications do not linger
+        as stale open drafts."""
+        open_records = [r for r in self.list_all() if not r.generated]
+        if not tracked:
+            return open_records
+        tracked_hashes = {a.jd_hash for a in tracked if a.jd_hash}
+        tracked_jobs = {
+            (company_key(a.company), role_key(a.role))
+            for a in tracked
+            if company_key(a.company) and role_key(a.role)
+        }
+        kept: list[DraftRecord] = []
+        for r in open_records:
+            shown = r.shown
+            if shown.raw_text and jd_hash(shown.raw_text) in tracked_hashes:
+                continue
+            comp = company_key(shown.company)
+            role = role_key(shown.role_title)
+            if comp and role and (comp, role) in tracked_jobs:
+                continue
+            kept.append(r)
+        return kept
+
+    def close_matching(
+        self,
+        jd: JobDescription | None = None,
+        *,
+        text_hash: str = "",
+        company: str = "",
+        role: str = "",
+    ) -> int:
+        """Mark any open draft for this job as generated so it leaves the open drafts list."""
+        want_hash = text_hash or (jd_hash(jd.raw_text) if jd and jd.raw_text else "")
+        want_comp = company_key(company or (jd.company if jd else ""))
+        want_role = role_key(role or (jd.role_title if jd else ""))
+        closed = 0
+        for r in self.list_all():
+            if r.generated:
+                continue
+            shown = r.shown
+            same_hash = bool(want_hash and shown.raw_text and jd_hash(shown.raw_text) == want_hash)
+            same_job = bool(
+                want_comp
+                and want_role
+                and company_key(shown.company) == want_comp
+                and role_key(shown.role_title) == want_role
+            )
+            if same_hash or same_job:
+                r.generated = True
+                self.save(r)
+                closed += 1
+        return closed
 
     def list_all(self) -> list[DraftRecord]:
         if not self.directory.is_dir():

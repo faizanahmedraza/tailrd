@@ -526,10 +526,16 @@ def test_generate_writes_directly_to_wsl_destination_and_keeps_local_output_clea
     assert not any(p.is_file() for p in (tmp_path / "out").rglob("*"))
     assert not any(p.is_symlink() for p in dest.rglob("*"))
     assert "Saved directly to your output destination" in r.text
-    assert "Drafts" not in client.get("/").text  # a finished job is no longer a draft
-    # Tracker still lists and serves the archived files from the WSL destination.
+    # A newly generated application starts in tracker status 'draft' and shows in Drafts until applied.
+    home_html = client.get("/").text
+    assert "1 draft" in home_html and "Ready to apply" in home_html
     tracker_html = client.get("/tracker").text
-    assert "/tracker/1/files/" in tracker_html
+    assert "1 draft" in tracker_html and "/tracker/1/files/" in tracker_html
+    # Clicking Continue on a generated draft application reopens Fit report & PDFs even after restart.
+    client.app.state.jobs.clear()  # type: ignore[attr-defined]
+    resumed = client.post("/tracker/1/resume")
+    assert resumed.status_code == 200 and resumed.url.path.endswith("/report")
+    assert "ATS score:" in resumed.text and "Your files" in resumed.text
 
 
 def test_strict_cv_mode_asks_the_model_only_for_the_letter(client: TestClient) -> None:

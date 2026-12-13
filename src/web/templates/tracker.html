@@ -67,7 +67,7 @@
 </details>
 {% endif %}
 
-{{ drafts_card(drafts, collapsed=True) }}
+{{ drafts_card(drafts, draft_apps, collapsed=True, back="/tracker") }}
 <form method="get" action="/tracker" class="card tracker-toolbar" role="search" aria-label="Filter applications" data-tour="tracker" data-live-search="tracker-results">
   <input type="hidden" name="sort" value="{{ sort }}">
   <input type="hidden" name="dir" value="{{ direction }}">
