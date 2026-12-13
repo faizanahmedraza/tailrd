@@ -23,6 +23,8 @@ ROOT = Path(__file__).parent.parent.parent
 PAGES = [
     "/",
     "/jobs/new",
+    "/answers",
+    "/answers?app=1",
     "/profile",
     "/profile/assets",
     "/tracker",

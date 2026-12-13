@@ -26,6 +26,7 @@ from tailrd.mcp_server import service
 from tailrd.mcp_server.service import (
     AnswerIn,
     AnswersOut,
+    ApplicationAnswersOut,
     ApplicationOut,
     CompanyCheckOut,
     GenerationOut,
@@ -36,7 +37,10 @@ from tailrd.mcp_server.service import (
     McpContext,
     ProfileItem,
     ProfileSummary,
+    QuestionIn,
+    SavedAnswerOut,
     TextOut,
+    WrittenAnswerOut,
 )
 from tailrd.models.application import Status
 
@@ -239,6 +243,62 @@ def build_server(ctx: McpContext) -> MCPServer:
     def list_layouts() -> list[LayoutOut]:
         """CV and cover letter layouts with the languages they support."""
         return service.list_layouts(ctx)
+
+    @server.tool(annotations=WRITE)
+    @_tool_errors
+    def write_application_answer(
+        question: str = "",
+        questions: list[QuestionIn] | None = None,
+        application_id: int | None = None,
+        company: str = "",
+        role: str = "",
+        limit: int | None = None,
+        notes: str = "",
+        job_text: str = "",
+        job_url: str = "",
+        create_separate: bool = False,
+    ) -> WrittenAnswerOut:
+        """Write tailored, verified answers to one or more open-ended form questions ("Tell us
+        more", "Why us?") in a single AI call from the active profile and saved answers, and store
+        them as answers.json and answers.md in the job's folder (never in the database). Pass
+        `questions` for multiple questions in one AI call, or `question` for a single one. If
+        company/role match tracked applications (in any status) and application_id is omitted,
+        returns status 'needs_tracker_choice' with tracker_matches."""
+        return service.write_application_answer(
+            ctx,
+            question,
+            questions=questions,
+            application_id=application_id,
+            company=company,
+            role=role,
+            limit=limit,
+            notes=notes,
+            job_text=job_text,
+            job_url=job_url,
+            create_separate=create_separate,
+        )
+
+    @server.tool(annotations=READ)
+    @_tool_errors
+    def list_application_answers(
+        application_id: int | None = None, folder_ref: str = ""
+    ) -> ApplicationAnswersOut:
+        """List saved open-ended answers in a job folder, or list all job folders that hold
+        saved answers."""
+        return service.list_application_answers(ctx, application_id, folder_ref)
+
+    @server.tool(annotations=IDEMPOTENT)
+    @_tool_errors
+    def update_application_answer(
+        answer_id: str,
+        text: str,
+        application_id: int | None = None,
+        folder_ref: str = "",
+    ) -> SavedAnswerOut:
+        """Save the user's edited wording for an open-ended answer in the job's folder."""
+        return service.update_application_answer(
+            ctx, answer_id, text, application_id=application_id, folder_ref=folder_ref
+        )
 
     @server.resource("tailrd://layouts", mime_type="application/json")
     def layouts_resource() -> str:

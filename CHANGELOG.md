@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.34.0 (2026-12-13)
+
+- Open-ended application answers ("Tell us more") & folder-backed persistence (`src/tailrd/essays/`):
+  - New standalone `/answers` page (`routes_answers.py`, `answers.html`) to draft, review, edit, save, and copy truthful answers for any company and role using the active profile, confirmed answers, optional job posting/URL, optional character limit, and optional user notes.
+  - Answers are saved strictly as `answers.json` and `answers.md` inside each job's output folder (never in `data/tailrd.db`) and survive document regeneration.
+  - Live and server-side tracker match suggestions across all application statuses (`draft`, `applied`, `interview`, `offer`, `rejected`, `withdrawn`) so answers can be tied directly to that application's folder; searchable tracker jump supports `#number` (e.g. `#12`), company, role, and status (`/answers/open`, `/answers/lookup.json`).
+  - Multi-question batching in a single AI request (`write_answers_batch`, `answer_write_batch.md`) available on `/answers`, Fit report & PDFs (`/jobs/{sid}/report`), CLI (`tailrd job answer` with repeatable `-q`), and MCP (`write_application_answer`, `list_application_answers`, `update_application_answer`).
+  - Unified the Fit report & PDFs questions section with folder storage, in-place editing, live character counter, and live clipboard copy.
+- Compact dropdown navigation bar (`base.html`, `app.css`, `app.js`):
+  - Grouped header navigation into `Home`, `Apply` dropdown (`New application`, `Applications`, `Application answers`, `Job search`, `Gmail replies`), `Profile` dropdown (`My profile`, `Best-fit roles & Master CV`, `Photo & signature`), and `Settings`, plus an `Answers` quick action on every tracker row.
+
 ## 0.33.2 (2026-12-13)
 
 - Cross-platform lifecycle hooks for Antigravity, Claude Code, and `mise` (Windows + macOS/Linux):

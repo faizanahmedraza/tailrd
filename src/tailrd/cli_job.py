@@ -7,18 +7,30 @@ from pathlib import Path
 
 import typer
 
+from tailrd.apply import collect_answers
 from tailrd.cli_common import handle_errors, optional_llm
 from tailrd.config import Settings, get_settings
 from tailrd.errors import JdIncompleteError, ProfileValidationError
+from tailrd.essays.service import (
+    AnswerTarget,
+    find_tracker_matches,
+    list_sheets,
+    target_for_application,
+    target_for_job,
+    write_batch_and_save,
+)
 from tailrd.gaps.detector import detect_gaps
 from tailrd.gaps.service import AnswerChoice, record_answers
+from tailrd.generate.answer_writer import QuestionSpec, check_limit
 from tailrd.jd.dupes import find_duplicate
 from tailrd.jd.extractor import ExtractResult, complete_jd, extract_jd
 from tailrd.jd.intake import get_job_text
 from tailrd.llm.base import LlmClient
+from tailrd.llm.payload import GuardedLlmClient
 from tailrd.models.jd import JobDescription
 from tailrd.models.profile import AnswerRecord, Profile
 from tailrd.profile.answers import AnswersLog
+from tailrd.profile.registry import ProfileRegistry
 from tailrd.profile.store import ProfileStore
 from tailrd.rag.similar import hints_for
 from tailrd.tracker.repo import TrackerRepo
@@ -151,3 +163,122 @@ def analyse(
         raise ProfileValidationError("No profile yet. Run: tailrd profile import <file>")
     if ask:
         ask_gap_questions(store, profile, jd)
+
+
+@job_app.command("answer")
+@handle_errors
+def answer_question(
+    question: list[str] = typer.Option(
+        ...,
+        "--question",
+        "-q",
+        help="Question from the portal (repeat -q to answer multiple in one AI call).",
+    ),
+    app_id: int | None = typer.Option(None, "--app", help="Tracked application #id to tie to."),
+    company: str = typer.Option("", "--company", "-c", help="Company name (when not using --app)."),
+    role: str = typer.Option("", "--role", "-r", help="Role title (when not using --app)."),
+    limit: int | None = typer.Option(
+        None, "--limit", "-l", help="Optional max characters (spaces count)."
+    ),
+    notes: str = typer.Option("", "--notes", "-n", help="Optional points you want emphasized."),
+    jd_file: Path | None = typer.Option(
+        None, "--jd-file", help="Optional text file with the job posting."
+    ),
+    url: str = typer.Option("", "--url", help="Optional link to the job posting."),
+    separate: bool = typer.Option(
+        False, "--new", help="Create a separate folder even if the tracker has a match."
+    ),
+) -> None:
+    """Write tailored answers to one or more open-ended questions (in 1 AI call) and save them in
+    the job folder."""
+    settings = get_settings()
+    check_limit(limit)
+    store = ProfileStore(settings.profile_dir)
+    profile = store.load()
+    if profile is None:
+        raise ProfileValidationError("No profile yet. Run: tailrd profile import <file>")
+    repo = TrackerRepo(settings.data_dir / "tailrd.db")
+
+    target: AnswerTarget
+    if app_id is not None:
+        found = repo.get(app_id)
+        if found is None:
+            raise ProfileValidationError(f"Application #{app_id} is not in your tracker.")
+        target = target_for_application(settings, found)
+    else:
+        if not company.strip() or not role.strip():
+            raise ProfileValidationError("Pass --app <id>, or both --company and --role.")
+        matches = [] if separate else find_tracker_matches(repo.list_all(), company, role)
+        chosen_app = None
+        if matches:
+            typer.secho("Found matching application(s) in your tracker:", fg=typer.colors.YELLOW)
+            for i, m in enumerate(matches, start=1):
+                a = m.application
+                typer.echo(f"  [{i}] #{a.id} {a.company} - {a.role} ({a.status}) [{m.label}]")
+            typer.echo("  [0] Keep separate (new folder)")
+            pick = typer.prompt("Tie answer to which number?", default="1").strip()
+            if pick.isdigit() and 1 <= int(pick) <= len(matches):
+                chosen_app = matches[int(pick) - 1].application
+        if chosen_app is not None:
+            target = target_for_application(settings, chosen_app)
+        else:
+            raw_text = ""
+            if jd_file is not None:
+                if not jd_file.is_file():
+                    raise ProfileValidationError(f"File not found: {jd_file}")
+                raw_text = jd_file.read_text(encoding="utf-8")
+            text, source = (
+                get_job_text(raw_text, url, proxy=settings.http_proxy)
+                if raw_text.strip() or url.strip()
+                else ("", None)
+            )
+            target = target_for_job(settings, company, role, text, source)
+
+    llm = optional_llm(settings)
+    inputs = collect_answers(AnswersLog(store.answers_path))
+    specs = [QuestionSpec(q, limit, notes) for q in question]
+    saved_list = write_batch_and_save(
+        target,
+        profile,
+        GuardedLlmClient(llm, profile) if llm is not None else None,
+        specs,
+        answers=inputs.answers,
+        profile_name=ProfileRegistry(settings.data_dir).active().name,
+    )
+    for saved in saved_list:
+        cap = f"{saved.length} / {saved.limit} chars" if saved.limit else f"{saved.length} chars"
+        typer.echo(f"\n[{saved.id}] {target.company} - {target.role} ({cap}, {saved.lang.upper()})")
+        typer.echo(f"Q: {saved.question}\n{saved.text}")
+        for w in saved.warnings:
+            typer.secho(f"! {w}", fg=typer.colors.YELLOW)
+    typer.echo(f"\nSaved in: {target.store.md_path}")
+
+
+@job_app.command("answers")
+@handle_errors
+def list_job_answers(
+    app_id: int | None = typer.Option(None, "--app", help="Show answers for one tracker #id."),
+) -> None:
+    """List saved open-ended answers stored in job folders."""
+    settings = get_settings()
+    if app_id is not None:
+        found = TrackerRepo(settings.data_dir / "tailrd.db").get(app_id)
+        if found is None:
+            raise ProfileValidationError(f"Application #{app_id} is not in your tracker.")
+        target = target_for_application(settings, found)
+        answers = target.store.load().answers
+        if not answers:
+            typer.echo(f"No saved answers for #{app_id} {found.company} - {found.role}.")
+            return
+        typer.echo(f"{found.company} - {found.role} ({target.store.md_path}):")
+        for a in answers:
+            cap = f"{a.length}/{a.limit}" if a.limit else f"{a.length}"
+            typer.echo(f"\n[{a.id}] ({cap} chars, {a.lang.upper()}) {a.question}\n{a.text}")
+        return
+    sheets = list_sheets(settings)
+    if not sheets:
+        typer.echo("No saved application answers yet.")
+        return
+    for s in sheets:
+        tag = f" [tracker #{s.application.id}: {s.application.status}]" if s.application else ""
+        typer.echo(f"- {s.company} - {s.role}: {s.count} answer(s){tag} ({s.folder})")

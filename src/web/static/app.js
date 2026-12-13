@@ -253,6 +253,305 @@
         });
       });
     }
+
+    // Live character counter for editable application answers
+    document.querySelectorAll("[data-char-source]").forEach((field) => {
+      if (!(field instanceof HTMLTextAreaElement) || field.dataset.charWired) return;
+      field.dataset.charWired = "1";
+      const key = field.getAttribute("data-char-source") || "";
+      const badge = document.querySelector('[data-char-badge="' + key + '"]');
+      if (!badge) return;
+      const limit = Number(badge.getAttribute("data-char-limit") || "0");
+      const updateCount = () => {
+        const len = field.value.length;
+        badge.textContent = limit ? len + " / " + limit + " characters" : len + " characters";
+        const over = Boolean(limit && len > limit);
+        badge.classList.toggle("badge-danger", over);
+        badge.classList.toggle("badge-success", !over);
+      };
+      field.addEventListener("input", updateCount);
+    });
+
+    // Live tracker lookup on the Application Answers page
+    const companyInput = document.querySelector('[data-tracker-lookup="company"]');
+    const roleInput = document.querySelector('[data-tracker-lookup="role"]');
+    const matchBox = document.getElementById("tracker-match-box");
+    const linkInput = document.getElementById("ans-link");
+    const linkedBar = document.getElementById("tracker-linked-bar");
+    const linkedLabel = document.getElementById("tracker-linked-label");
+    const unlinkBtn = document.getElementById("tracker-unlink-btn");
+    if (
+      companyInput instanceof HTMLInputElement &&
+      roleInput instanceof HTMLInputElement &&
+      matchBox &&
+      !companyInput.dataset.lookupWired
+    ) {
+      companyInput.dataset.lookupWired = "1";
+      let lookupTimer = null;
+      let lookupSeq = 0;
+
+      const clearLink = () => {
+        if (linkInput instanceof HTMLInputElement) linkInput.value = "";
+        if (linkedBar) linkedBar.hidden = true;
+      };
+
+      const renderMatches = (matches) => {
+        matchBox.replaceChildren();
+        if (!matches.length || (linkInput instanceof HTMLInputElement && linkInput.value.startsWith("app:"))) {
+          matchBox.hidden = true;
+          return;
+        }
+        const title = document.createElement("p");
+        const strong = document.createElement("strong");
+        strong.textContent =
+          matches.length === 1
+            ? "I found this application in your tracker:"
+            : "I found these applications in your tracker:";
+        title.appendChild(strong);
+        title.appendChild(
+          document.createTextNode(" Tie your answers to its folder (any status):")
+        );
+        matchBox.appendChild(title);
+
+        const list = document.createElement("ul");
+        list.className = "tracker-match-list";
+        matches.forEach((m) => {
+          const li = document.createElement("li");
+          li.className = "tracker-match-row";
+
+          const info = document.createElement("span");
+          const name = document.createElement("strong");
+          name.textContent = "#" + m.id + " " + m.company;
+          info.appendChild(name);
+          info.appendChild(document.createTextNode(" \u2014 " + m.role + " "));
+          const status = document.createElement("span");
+          status.className = "badge badge-muted";
+          status.textContent = m.status.charAt(0).toUpperCase() + m.status.slice(1);
+          info.appendChild(status);
+          li.appendChild(info);
+
+          const btns = document.createElement("span");
+          btns.className = "tracker-match-actions";
+          const tieBtn = document.createElement("button");
+          tieBtn.type = "button";
+          tieBtn.className = "sm primary";
+          tieBtn.textContent = "Tie to #" + m.id;
+          tieBtn.addEventListener("click", () => {
+            if (linkInput instanceof HTMLInputElement) linkInput.value = "app:" + m.id;
+            if (!companyInput.value.trim()) companyInput.value = m.company;
+            if (!roleInput.value.trim()) roleInput.value = m.role;
+            if (linkedLabel) {
+              linkedLabel.textContent =
+                "Tied to tracker #" + m.id + ": " + m.company + " \u2014 " + m.role + " (" + m.status + "). Answers will be saved in its folder.";
+            }
+            if (linkedBar) linkedBar.hidden = false;
+            matchBox.hidden = true;
+          });
+          btns.appendChild(tieBtn);
+
+          const openLink = document.createElement("a");
+          openLink.className = "button sm";
+          openLink.href = "/answers?app=" + encodeURIComponent(String(m.id));
+          openLink.textContent = "Open folder";
+          btns.appendChild(openLink);
+
+          li.appendChild(btns);
+          list.appendChild(li);
+        });
+        matchBox.appendChild(list);
+        matchBox.hidden = false;
+      };
+
+      const runLookup = async () => {
+        const company = companyInput.value.trim();
+        const role = roleInput.value.trim();
+        if (company.length < 2) {
+          matchBox.hidden = true;
+          matchBox.replaceChildren();
+          return;
+        }
+        const seq = ++lookupSeq;
+        try {
+          const url =
+            "/answers/lookup.json?company=" +
+            encodeURIComponent(company) +
+            "&role=" +
+            encodeURIComponent(role);
+          const res = await fetch(url, { cache: "no-store" });
+          if (!res.ok || seq !== lookupSeq) return;
+          const data = await res.json();
+          renderMatches(Array.isArray(data.matches) ? data.matches : []);
+        } catch (_) {
+          /* ignore transient lookup errors */
+        }
+      };
+
+      const scheduleLookup = () => {
+        clearLink();
+        window.clearTimeout(lookupTimer);
+        lookupTimer = window.setTimeout(runLookup, 250);
+      };
+
+      companyInput.addEventListener("input", scheduleLookup);
+      roleInput.addEventListener("input", scheduleLookup);
+      if (unlinkBtn) {
+        unlinkBtn.addEventListener("click", () => {
+          clearLink();
+          runLookup();
+        });
+      }
+      if (companyInput.value.trim().length >= 2) runLookup();
+    }
+
+    // Live searchable "Open an application from your tracker" (#number, company, role, status)
+    const jumpInput = document.querySelector("[data-tracker-jump]");
+    const jumpResults = document.getElementById("tracker-jump-results");
+    if (
+      jumpInput instanceof HTMLInputElement &&
+      jumpResults &&
+      !jumpInput.dataset.jumpWired
+    ) {
+      jumpInput.dataset.jumpWired = "1";
+      let jumpTimer = null;
+      let jumpSeq = 0;
+
+      const renderJumpHits = (items, query) => {
+        jumpResults.replaceChildren();
+        if (!items.length) {
+          if (query) {
+            const empty = document.createElement("li");
+            empty.className = "muted";
+            empty.textContent = 'No tracked application matched "' + query + '".';
+            jumpResults.appendChild(empty);
+            jumpResults.hidden = false;
+          } else {
+            jumpResults.hidden = true;
+          }
+          return;
+        }
+        items.forEach((m) => {
+          const li = document.createElement("li");
+          li.className = "tracker-match-row";
+
+          const info = document.createElement("span");
+          const strong = document.createElement("strong");
+          strong.textContent = "#" + m.id + " " + m.company;
+          info.appendChild(strong);
+          info.appendChild(document.createTextNode(" \u2014 " + m.role + " "));
+          const badge = document.createElement("span");
+          badge.className = "badge badge-muted";
+          badge.textContent = m.status.charAt(0).toUpperCase() + m.status.slice(1);
+          info.appendChild(badge);
+          li.appendChild(info);
+
+          const openLink = document.createElement("a");
+          openLink.className = "button sm";
+          openLink.href = "/answers?app=" + encodeURIComponent(String(m.id));
+          openLink.textContent = "Open";
+          li.appendChild(openLink);
+
+          jumpResults.appendChild(li);
+        });
+        jumpResults.hidden = false;
+      };
+
+      const runJumpSearch = async (showEmpty) => {
+        const q = jumpInput.value.trim();
+        if (!q && !showEmpty) {
+          jumpResults.hidden = true;
+          return;
+        }
+        const seq = ++jumpSeq;
+        try {
+          const res = await fetch(
+            "/answers/lookup.json?q=" + encodeURIComponent(q),
+            { cache: "no-store" }
+          );
+          if (!res.ok || seq !== jumpSeq) return;
+          const data = await res.json();
+          renderJumpHits(Array.isArray(data.matches) ? data.matches : [], q);
+        } catch (_) {
+          /* ignore transient errors */
+        }
+      };
+
+      jumpInput.addEventListener("input", () => {
+        window.clearTimeout(jumpTimer);
+        jumpTimer = window.setTimeout(() => runJumpSearch(false), 180);
+      });
+      jumpInput.addEventListener("focus", () => {
+        if (jumpResults.hidden) runJumpSearch(true);
+      });
+    }
+
+    // Multi-question batch form (1 AI API call for multiple form questions)
+    let batchRowSeq = 0;
+    document.querySelectorAll("[data-question-batch]").forEach((form) => {
+      if (!(form instanceof HTMLFormElement) || form.dataset.batchWired) return;
+      form.dataset.batchWired = "1";
+      const list = form.querySelector("[data-question-list]");
+      const tpl = form.querySelector("template[data-question-template]");
+      const addBtn = form.querySelector("[data-add-question]");
+      const submitBtn = form.querySelector("[data-batch-submit]");
+      const maxBatch = Number(form.dataset.maxBatch || "15");
+      if (!list || !(tpl instanceof HTMLTemplateElement)) return;
+
+      const refreshBatch = () => {
+        const rows = Array.from(list.querySelectorAll("[data-question-row]"));
+        rows.forEach((row, i) => {
+          const heading = row.querySelector("[data-question-heading]");
+          if (heading) heading.textContent = "Question " + (i + 1);
+          const rm = row.querySelector("[data-remove-question]");
+          if (rm instanceof HTMLElement) rm.hidden = rows.length <= 1;
+        });
+        if (addBtn instanceof HTMLButtonElement) {
+          addBtn.disabled = rows.length >= maxBatch;
+        }
+        if (submitBtn instanceof HTMLButtonElement) {
+          submitBtn.textContent =
+            rows.length <= 1
+              ? "Write answer"
+              : "Write " + rows.length + " answers";
+        }
+      };
+
+      if (addBtn) {
+        addBtn.addEventListener("click", () => {
+          const count = list.querySelectorAll("[data-question-row]").length;
+          if (count >= maxBatch) return;
+          batchRowSeq += 1;
+          const prefix = "q-batch-" + batchRowSeq + "-";
+          const frag = tpl.content.cloneNode(true);
+          if (!(frag instanceof DocumentFragment)) return;
+          frag.querySelectorAll("[data-id]").forEach((el) => {
+            const suffix = el.getAttribute("data-id") || "";
+            el.id = prefix + suffix;
+            el.removeAttribute("data-id");
+          });
+          frag.querySelectorAll("[data-for]").forEach((el) => {
+            const suffix = el.getAttribute("data-for") || "";
+            el.setAttribute("for", prefix + suffix);
+            el.removeAttribute("data-for");
+          });
+          list.appendChild(frag);
+          refreshBatch();
+          const newField = document.getElementById(prefix + "q");
+          if (newField instanceof HTMLTextAreaElement) newField.focus();
+        });
+      }
+
+      list.addEventListener("click", (ev) => {
+        const btn = ev.target instanceof Element ? ev.target.closest("[data-remove-question]") : null;
+        if (!btn) return;
+        const row = btn.closest("[data-question-row]");
+        if (row && list.querySelectorAll("[data-question-row]").length > 1) {
+          row.remove();
+          refreshBatch();
+        }
+      });
+
+      refreshBatch();
+    });
   }
 
   function show(html) {
@@ -283,12 +582,40 @@
   function closeHelpTips() {
     document.querySelectorAll('.help-tip-btn[aria-expanded="true"]').forEach((b) => b.setAttribute("aria-expanded", "false"));
   }
+  function closeNavMenus(exceptGroup) {
+    document.querySelectorAll("[data-nav-menu]").forEach((group) => {
+      if (group === exceptGroup) return;
+      const btn = group.querySelector(".nav-trigger");
+      const menu = group.querySelector(".nav-dropdown");
+      if (btn) btn.setAttribute("aria-expanded", "false");
+      if (menu) menu.hidden = true;
+    });
+  }
   document.addEventListener("click", (ev) => {
-    if (ev.target instanceof Element && ev.target.closest("[data-help-tip]")) return;
-    closeHelpTips();
+    const el = ev.target instanceof Element ? ev.target : null;
+    if (!el || !el.closest("[data-help-tip]")) closeHelpTips();
+    const trigger = el ? el.closest(".nav-trigger") : null;
+    if (trigger instanceof HTMLButtonElement) {
+      const group = trigger.closest("[data-nav-menu]");
+      const menu = group ? group.querySelector(".nav-dropdown") : null;
+      if (menu) {
+        const open = trigger.getAttribute("aria-expanded") !== "true";
+        closeNavMenus(open ? group : null);
+        trigger.setAttribute("aria-expanded", open ? "true" : "false");
+        menu.hidden = !open;
+      }
+      return;
+    }
+    if (!el || !el.closest("[data-nav-menu]")) closeNavMenus(null);
   });
   document.addEventListener("keydown", (ev) => {
     if (ev.key !== "Escape") return;
+    const openMenuBtn = document.querySelector('.nav-trigger[aria-expanded="true"]');
+    if (openMenuBtn instanceof HTMLElement) {
+      closeNavMenus(null);
+      openMenuBtn.focus();
+      return;
+    }
     const open = document.querySelector('.help-tip-btn[aria-expanded="true"]');
     if (open instanceof HTMLElement) { closeHelpTips(); open.focus(); }
   });
@@ -389,7 +716,12 @@
       const targetId = target.getAttribute("data-copy-target");
       if (targetId) {
         const el = document.getElementById(targetId);
-        if (el) text = el.textContent || "";
+        if (el) {
+          text =
+            el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement
+              ? el.value
+              : el.textContent || "";
+        }
       }
       if (text && navigator.clipboard) {
         try {

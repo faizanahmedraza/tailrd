@@ -8,10 +8,10 @@
   <link rel="icon" href="data:,">
   <link rel="preload" href="/fonts/IBMPlexSans-Regular.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/IBMPlexSerif-Medium.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/static/app.css?v=21">
+  <link rel="stylesheet" href="/static/app.css?v=23">
   <script src="/static/theme.js?v=6"></script>
   <script src="/static/notify.js?v=1" defer></script>
-  <script src="/static/app.js?v=23" defer></script>
+  <script src="/static/app.js?v=26" defer></script>
   <script src="/static/tour.js?v=1" defer></script>
   {% block head %}{% endblock %}
 </head>
@@ -23,14 +23,36 @@
         <span class="brand-mark" aria-hidden="true">T</span>
         <strong>Tailrd</strong>
       </a>
+      {% set on_apply = current_path and (current_path.startswith("/jobs") or current_path.startswith("/tracker") or current_path.startswith("/answers") or current_path.startswith("/search")) %}
+      {% set on_profile = current_path and (current_path.startswith("/profile") or current_path.startswith("/roles")) %}
       <nav aria-label="Main" data-tour="nav">
         <a href="/"{% if current_path == "/" %} aria-current="page"{% endif %}>Home</a>
-        {% if job_search_status is defined and job_search_status().active %}
-        <a href="/search"{% if current_path and current_path.startswith("/search") %} aria-current="page"{% endif %}>Job search</a>
-        {% endif %}
-        <a href="/roles"{% if current_path and current_path.startswith("/roles") %} aria-current="page"{% endif %}>Roles</a>
-        <a href="/profile"{% if current_path and current_path.startswith("/profile") %} aria-current="page"{% endif %}>Profile</a>
-        <a href="/tracker"{% if current_path and current_path.startswith("/tracker") %} aria-current="page"{% endif %}>Applications</a>
+        <div class="nav-group" data-nav-menu>
+          <button type="button" class="nav-trigger" aria-expanded="false" aria-controls="nav-apply-menu"{% if on_apply %} data-active="1"{% endif %}>
+            Apply
+            <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <div id="nav-apply-menu" class="nav-dropdown" hidden>
+            <a href="/jobs/new"{% if current_path and current_path.startswith("/jobs") %} aria-current="page"{% endif %}>New application</a>
+            <a href="/tracker"{% if current_path and current_path == "/tracker" %} aria-current="page"{% endif %}>Applications</a>
+            <a href="/answers"{% if current_path and current_path.startswith("/answers") %} aria-current="page"{% endif %}>Application answers</a>
+            {% if job_search_status is defined and job_search_status().active %}
+            <a href="/search"{% if current_path and current_path.startswith("/search") %} aria-current="page"{% endif %}>Job search</a>
+            {% endif %}
+            <a href="/tracker/mail"{% if current_path and current_path.startswith("/tracker/mail") %} aria-current="page"{% endif %}>Gmail replies</a>
+          </div>
+        </div>
+        <div class="nav-group" data-nav-menu>
+          <button type="button" class="nav-trigger" aria-expanded="false" aria-controls="nav-profile-menu"{% if on_profile %} data-active="1"{% endif %}>
+            Profile
+            <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <div id="nav-profile-menu" class="nav-dropdown" hidden>
+            <a href="/profile"{% if current_path and current_path == "/profile" %} aria-current="page"{% endif %}>My profile</a>
+            <a href="/roles"{% if current_path and current_path.startswith("/roles") %} aria-current="page"{% endif %}>Best-fit roles &amp; Master CV</a>
+            <a href="/profile/assets"{% if current_path and current_path.startswith("/profile/assets") %} aria-current="page"{% endif %}>Photo &amp; signature</a>
+          </div>
+        </div>
         <a href="/settings"{% if current_path and current_path.startswith("/settings") %} aria-current="page"{% endif %}>Settings</a>
       </nav>
     </div>

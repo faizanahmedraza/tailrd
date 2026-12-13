@@ -192,30 +192,82 @@
 
 <div class="full-width-stack" style="margin-top:16px">
   <section class="card" id="questions" aria-labelledby="questions-title">
-    <h2 id="questions-title" style="margin-top:0">Answers to application questions</h2>
-    <p class="muted">Some forms ask for a short text, such as why you want this job or why you are the best fit. Paste the question and the character limit. Tailrd writes an answer from your facts and this posting that stays within the limit.{% if not ai_ready %} This needs an AI model: turn one on under <a href="/settings">Settings</a>.{% endif %}</p>
+    <div class="card-head">
+      <h2 id="questions-title" style="margin-top:0">Answers to application questions</h2>
+      {% if run.application.id is not none %}
+      <a class="button sm" href="/answers?app={{ run.application.id }}">Open full answers view</a>
+      {% endif %}
+    </div>
+    <p class="muted">Some forms ask open-ended questions (&ldquo;Tell us more&rdquo;, &ldquo;Why do you want to work for us?&rdquo;). Add one or more questions below &mdash; Tailrd answers all of them in a single AI call from your facts and this posting, and saves them in this application&rsquo;s folder (<code>answers.json</code> &amp; <code>answers.md</code>).{% if not ai_ready %} This needs an AI model: turn one on under <a href="/settings">Settings</a>.{% endif %}</p>
     {% for q in questions %}
-    <div class="card" style="background:var(--surface-2)">
+    <div class="card" id="qa-{{ q.id }}" style="background:var(--surface-2)">
       <div class="card-head">
         <strong>{{ q.question }}</strong>
-        <span class="badge badge-success">{{ q.length }} / {{ q.limit }} characters</span>
+        <div class="chips" style="margin:0">
+          <span class="badge {% if q.over_limit %}badge-danger{% else %}badge-success{% endif %}" data-char-badge="qa-text-{{ q.id }}" data-char-limit="{{ q.limit or '' }}">{{ q.length }}{% if q.limit %} / {{ q.limit }}{% endif %} characters</span>
+          {% if q.edited %}<span class="badge badge-primary">Edited</span>{% endif %}
+        </div>
       </div>
-      <textarea id="qa-{{ loop.index }}" readonly rows="{{ 3 + q.length // 70 }}" aria-label="Answer to: {{ q.question }}">{{ q.text }}</textarea>
-      {% for w in q.warnings %}<p class="hint">{{ w }}</p>{% endfor %}
+      <form id="edit-qa-{{ q.id }}" method="post" action="/jobs/{{ sid }}/report/question/{{ q.id }}/edit">
+        <label for="qa-text-{{ q.id }}" class="sr-only">Answer to: {{ q.question }}</label>
+        <textarea id="qa-text-{{ q.id }}" name="text" rows="{{ [4, 3 + q.length // 70] | max }}" maxlength="10000" data-char-source="qa-text-{{ q.id }}">{{ q.text }}</textarea>
+        {% for w in q.warnings %}<p class="hint">{{ w }}</p>{% endfor %}
+      </form>
       <div class="actions">
-        <button type="button" class="sm" data-copy-text="{{ q.text }}">Copy answer</button>
-        <form method="post" action="/jobs/{{ sid }}/report/question/{{ loop.index0 }}/delete" class="inline">
+        <button type="submit" form="edit-qa-{{ q.id }}" class="sm primary">Save changes</button>
+        <button type="button" class="sm" data-copy-target="qa-text-{{ q.id }}">Copy answer</button>
+        <form method="post" action="/jobs/{{ sid }}/report/question/{{ q.id }}/delete" class="inline">
           <button type="submit" class="sm danger" aria-label="Remove the answer to: {{ q.question }}">Remove</button>
         </form>
       </div>
     </div>
     {% endfor %}
-    <form method="post" action="/jobs/{{ sid }}/report/question" data-lock-page data-busy="Writing your answer... Please wait." data-notify-title="Answer ready" data-notify-body="Your tailored application answer is ready.">
-      <label for="question-text" style="margin-top:0">Question from the application form</label>
-      <textarea id="question-text" name="question" rows="3" maxlength="2000" required placeholder="For example: Why do you want to work for us?"></textarea>
-      <label for="question-limit">Maximum characters (spaces count)</label>
-      <input id="question-limit" name="limit" type="number" min="50" max="10000" value="500" required style="max-width:200px">
-      <div class="actions"><button type="submit" class="primary">Write answer</button></div>
+    <form method="post" action="/jobs/{{ sid }}/report/question" data-question-batch data-max-batch="15" data-lock-page data-busy="Writing your answers... Please wait." data-notify-title="Answers ready" data-notify-body="Your tailored application answers are ready.">
+      <div class="question-batch-list" data-question-list>
+        <div class="question-batch-row" data-question-row>
+          <div class="card-head" style="margin-bottom:var(--s2)">
+            <strong data-question-heading>Question 1</strong>
+            <button type="button" class="sm danger" data-remove-question hidden>Remove</button>
+          </div>
+          <label for="question-text-1" style="margin-top:0">Question from the application form</label>
+          <textarea id="question-text-1" name="question" rows="3" maxlength="2000" required placeholder="For example: Tell us more about yourself, or Why do you want to work for us?"></textarea>
+          <div class="two-col">
+            <div>
+              <label for="question-limit-1">Maximum characters (optional)</label>
+              <input id="question-limit-1" name="limit" type="number" min="50" max="10000" placeholder="Leave blank for open-ended">
+            </div>
+            <div>
+              <label for="question-notes-1">Points to mention (optional)</label>
+              <textarea id="question-notes-1" name="notes" rows="2" maxlength="2000" placeholder="Optional: specific angle or example to emphasize."></textarea>
+            </div>
+          </div>
+        </div>
+      </div>
+      <template data-question-template>
+        <div class="question-batch-row" data-question-row>
+          <div class="card-head" style="margin-bottom:var(--s2)">
+            <strong data-question-heading>Question</strong>
+            <button type="button" class="sm danger" data-remove-question>Remove</button>
+          </div>
+          <label data-for="q" style="margin-top:0">Question from the application form</label>
+          <textarea data-id="q" name="question" rows="3" maxlength="2000" required placeholder="Paste another portal question..."></textarea>
+          <div class="two-col">
+            <div>
+              <label data-for="l">Maximum characters (optional)</label>
+              <input data-id="l" name="limit" type="number" min="50" max="10000" placeholder="Leave blank for open-ended">
+            </div>
+            <div>
+              <label data-for="n">Points to mention (optional)</label>
+              <textarea data-id="n" name="notes" rows="2" maxlength="2000" placeholder="Optional: specific angle or example to emphasize."></textarea>
+            </div>
+          </div>
+        </div>
+      </template>
+      <div class="actions">
+        <button type="button" class="sm" data-add-question>+ Add another question</button>
+        <button type="submit" class="primary" data-batch-submit>Write answer</button>
+      </div>
+      <p class="hint">Multiple questions are sent in one AI request to save API calls. Every fact is checked.</p>
     </form>
   </section>
 </div>

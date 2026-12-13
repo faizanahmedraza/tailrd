@@ -393,9 +393,22 @@ def test_unsupported_claims_are_left_out_of_the_letter_with_a_warning(
 
 def test_a_question_is_answered_within_the_limit_on_the_report(client: TestClient) -> None:
     answer = LETTER_DE[1].split(". ")[0] + "."
+    answer_calls = 0
 
     def handler(req: LlmRequest) -> str:
+        nonlocal answer_calls
+        if "multiple questions" in req.system:
+            answer_calls += 1
+            return json.dumps(
+                {
+                    "answers": [
+                        {"index": 1, "text": answer, "source_ids": SRC[1]},
+                        {"index": 2, "text": answer, "source_ids": SRC[1]},
+                    ]
+                }
+            )
         if "answer one question" in req.system:
+            answer_calls += 1
             return json.dumps({"text": answer, "source_ids": SRC[1]})
         if "tailor a candidate's CV" in req.system:
             return json.dumps(CV_REPLY)
@@ -419,6 +432,20 @@ def test_a_question_is_answered_within_the_limit_on_the_report(client: TestClien
     assert r.status_code == 400 and "between 50 and 10000" in r.text
     r = client.post(f"/jobs/{sid}/report/question/0/delete")
     assert "characters</span>" not in r.text
+
+    # Multiple questions on the report page are answered in 1 single AI call
+    calls_before = answer_calls
+    r = client.post(
+        f"/jobs/{sid}/report/question",
+        data={
+            "question": ["Warum möchten Sie bei uns arbeiten?", "Erzählen Sie mehr über sich."],
+            "limit": ["300", ""],
+            "notes": ["", ""],
+        },
+    )
+    assert r.status_code == 200
+    assert answer_calls == calls_before + 1
+    assert "Erzählen Sie mehr über sich." in r.text
 
 
 def test_options_offer_collapsed_cv_and_letter_pickers_and_use_the_choice(

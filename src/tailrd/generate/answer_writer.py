@@ -3,6 +3,7 @@ same fact check as the letter and a hard check of the limit are applied."""
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 from pydantic import Field
@@ -33,7 +34,20 @@ from tailrd.models.profile import Profile
 MIN_LIMIT = 50
 MAX_LIMIT = 10_000
 MAX_QUESTION = 2000
+MAX_NOTES = 2000
+MAX_BATCH_QUESTIONS = 15
 MAX_JD_CHARS = 8000
+# Open-ended questions ("Tell us more about yourself") often come without a limit: aim for a
+# readable answer of a few short paragraphs and keep it below this many characters.
+OPEN_LIMIT = 1500
+NOTES_QUESTION = "Points I want to make in my answer to the question"
+
+
+@dataclass(frozen=True)
+class QuestionSpec:
+    question: str
+    limit: int | None = None
+    notes: str = ""
 
 
 class AnswerDraft(TailrdModel):
@@ -41,10 +55,20 @@ class AnswerDraft(TailrdModel):
     source_ids: list[str] = Field(default_factory=list)
 
 
+class BatchAnswerItem(TailrdModel):
+    index: int
+    text: str = ""
+    source_ids: list[str] = Field(default_factory=list)
+
+
+class BatchAnswerDraft(TailrdModel):
+    answers: list[BatchAnswerItem] = Field(default_factory=list)
+
+
 @dataclass
 class AnswerResult:
     question: str
-    limit: int
+    limit: int | None  # None: the form gives no limit (OPEN_LIMIT is used as a soft cap)
     text: str
     lang: Lang
     warnings: list[str] = field(default_factory=list)
@@ -53,23 +77,59 @@ class AnswerResult:
     def length(self) -> int:
         return len(self.text)
 
+    @property
+    def cap(self) -> int:
+        return self.limit or OPEN_LIMIT
+
+
+def check_limit(limit: int | None) -> None:
+    if limit is not None and not MIN_LIMIT <= limit <= MAX_LIMIT:
+        raise ProfileValidationError(
+            f"The character limit must be between {MIN_LIMIT} and {MAX_LIMIT}."
+        )
+
+
+def parse_limit(text: str) -> int | None:
+    """A limit typed into a form: empty means none, anything else must be a whole number."""
+    cleaned = text.strip().replace(".", "").replace(",", "")
+    if not cleaned:
+        return None
+    try:
+        limit = int(cleaned)
+    except ValueError as exc:
+        raise ProfileValidationError("The character limit must be a whole number.") from exc
+    check_limit(limit)
+    return limit
+
 
 def answer_request(
     jd: JobDescription,
     ledger: Ledger,
     lang: Lang,
     question: str,
-    limit: int,
+    limit: int | None,
     problems: list[str] | None = None,
     previous: str | None = None,
 ) -> LlmRequest:
+    posting = (
+        f"<job_posting>\n{jd.raw_text[:MAX_JD_CHARS]}\n</job_posting>"
+        if jd.raw_text.strip()
+        else "No job posting text is available. Say nothing about the company or the role "
+        "beyond their names."
+    )
+    size = (
+        f"Character limit: at most {limit} characters including spaces."
+        if limit
+        else f"No character limit is given: write about 120 to 220 words in two or three short "
+        f"paragraphs, at most {OPEN_LIMIT} characters including spaces."
+    )
     parts = [
         f"Write the answer in {'German' if lang == 'de' else 'English'}.",
         f"Company: {jd.company}\nRole: {jd.role_title}",
-        f"<job_posting>\n{jd.raw_text[:MAX_JD_CHARS]}\n</job_posting>",
+        posting,
         f"Candidate facts:\n{ledger.render()}",
         f"Question of the application form:\n{question}",
-        f"Character limit: at most {limit} characters including spaces.",
+        size,
     ]
     if previous:
         parts.append(f"Your previous answer ({len(previous)} characters):\n{previous}")
@@ -86,18 +146,31 @@ def answer_request(
     )
 
 
+def _paragraphs(text: str) -> list[str]:
+    return [
+        p.strip() for p in re.split(r"\n\s*\n", text.replace("\r\n", "\n").strip()) if p.strip()
+    ]
+
+
 def fit_to_limit(text: str, limit: int) -> str:
     """The longest run of whole sentences within the limit, or a cut at a word boundary."""
     if len(text) <= limit:
         return text
-    kept = ""
-    for sentence in sentences(text):
-        joined = f"{kept} {sentence}".strip()
-        if len(joined) > limit:
+    kept_paras: list[str] = []
+    for para in _paragraphs(text):
+        prefix = ("\n\n".join(kept_paras) + "\n\n") if kept_paras else ""
+        kept_para = ""
+        for sentence in sentences(para):
+            joined = f"{kept_para} {sentence}".strip()
+            if len(prefix) + len(joined) > limit:
+                break
+            kept_para = joined
+        if kept_para:
+            kept_paras.append(kept_para)
+        if len(kept_para) < len(para):
             break
-        kept = joined
-    if kept:
-        return kept
+    if kept_paras:
+        return "\n\n".join(kept_paras)
     return text[:limit].rsplit(" ", 1)[0].rstrip(" ,;:-") or text[:limit]
 
 
@@ -106,25 +179,30 @@ def write_answer(
     jd: JobDescription,
     llm: LlmClient | None,
     question: str,
-    limit: int,
+    limit: int | None,
     *,
     answers: list[tuple[str, str]] | None = None,
+    notes: str = "",
     max_repairs: int = 2,
 ) -> AnswerResult:
+    """Write one answer. `limit` None means the form gives none (open-ended questions); `notes`
+    are points the user typed for this answer and count as facts they confirmed."""
     question = question.strip()
+    notes = notes.strip()
     if not question or len(question) > MAX_QUESTION:
         raise ProfileValidationError(f"Enter the question (up to {MAX_QUESTION} characters).")
-    if not MIN_LIMIT <= limit <= MAX_LIMIT:
-        raise ProfileValidationError(
-            f"The character limit must be between {MIN_LIMIT} and {MAX_LIMIT}."
-        )
+    check_limit(limit)
+    if len(notes) > MAX_NOTES:
+        raise ProfileValidationError(f"Your notes can have at most {MAX_NOTES} characters.")
     if llm is None:
         raise ConfigError(
             "Writing an answer needs an AI model. Turn one on under Settings, then try again."
         )
     guess = detect_language(question).lang
     lang: Lang = guess if guess in ("de", "en") else jd.language
-    ledger = build_ledger(profile, answers)
+    facts = [*(answers or []), *([(NOTES_QUESTION, notes)] if notes else [])]
+    ledger = build_ledger(profile, facts)
+    cap = limit or OPEN_LIMIT
     warnings: list[str] = []
 
     def draft_for(problems: list[str] | None, previous: str | None) -> AnswerDraft:
@@ -133,42 +211,52 @@ def write_answer(
         )
 
     def check(text: str, sources: list[str]) -> list[Issue]:
-        draft = LetterDraft(paragraphs=[LetterParagraph(text=text, source_ids=sources)])
-        return _issues(draft, [text], jd, ledger, lang)
+        paras = _paragraphs(text)
+        if not paras:
+            return []
+        draft = LetterDraft(paragraphs=[LetterParagraph(text=p, source_ids=sources) for p in paras])
+        return _issues(draft, paras, jd, ledger, lang)
+
+    def clean(raw: str) -> str:
+        paras = _paragraphs(raw)
+        return "\n\n".join(fix_dashes(paras)) if paras else ""
 
     draft = draft_for(None, None)
-    text = fix_dashes([draft.text.strip()])[0]
+    text = clean(draft.text)
     sources = draft.source_ids
     issues = check(text, sources) if text else []
     repaired = 0
 
     def problems_of(current: str, found: list[Issue]) -> list[str]:
-        notes = [i.describe() for i in found]
-        notes += [f.describe() for f in scan_phrases([current], lang)]
-        if len(current) > limit:
-            notes.append(
-                f"it has {len(current)} characters; write at most {limit}, aim for about "
-                f"{int(limit * 0.9)}"
+        found_notes = [i.describe() for i in found]
+        found_notes += [f.describe() for f in scan_phrases(_paragraphs(current), lang)]
+        if len(current) > cap:
+            found_notes.append(
+                f"it has {len(current)} characters; write at most {cap}, aim for about "
+                f"{int(cap * 0.9)}"
             )
-        return notes
+        return found_notes
 
-    notes = problems_of(text, issues)
-    while (not text or notes) and repaired < max_repairs:
+    problems = problems_of(text, issues)
+    while (not text or problems) and repaired < max_repairs:
         repaired += 1
-        retry = draft_for(notes or ["the answer was empty"], text or None)
-        text = fix_dashes([retry.text.strip()])[0]
+        retry = draft_for(problems or ["the answer was empty"], text or None)
+        text = clean(retry.text)
         sources = retry.source_ids
         issues = check(text, sources) if text else []
-        notes = problems_of(text, issues)
+        problems = problems_of(text, issues)
 
     if not text:
         raise LlmUnavailableError("The AI model gave no answer. Please try again.")
     if issues:
         left_out = ", ".join(dict.fromkeys(i.text for i in issues[:6]))
+        paras = _paragraphs(text)
         kept, trimmed = _trim_unsupported(
-            LetterDraft(paragraphs=[LetterParagraph(text=text, source_ids=sources)]), [text], issues
+            LetterDraft(paragraphs=[LetterParagraph(text=p, source_ids=sources) for p in paras]),
+            paras,
+            issues,
         )
-        text = " ".join(kept)
+        text = "\n\n".join(kept)
         sources = trimmed.paragraphs[0].source_ids if trimmed.paragraphs else []
         issues = check(text, sources) if text else []
         if not text or issues:
@@ -178,7 +266,222 @@ def write_answer(
                 detail=left_out,
             )
         warnings.append(f"Sentences with claims your facts do not back were left out ({left_out}).")
-    if len(text) > limit:
-        text = fit_to_limit(text, limit)
-        warnings.append(f"The answer was shortened to fit the limit of {limit} characters.")
+    if len(text) > cap:
+        text = fit_to_limit(text, cap)
+        warnings.append(f"The answer was shortened to fit the limit of {cap} characters.")
     return AnswerResult(question, limit, text, lang, warnings)
+
+
+def _lang_for(question: str, jd: JobDescription) -> Lang:
+    guess = detect_language(question).lang
+    return guess if guess in ("de", "en") else jd.language
+
+
+def batch_answer_request(
+    jd: JobDescription,
+    ledger: Ledger,
+    items: list[tuple[int, QuestionSpec, Lang]],
+    problems_by_index: dict[int, list[str]] | None = None,
+    previous_by_index: dict[int, str] | None = None,
+) -> LlmRequest:
+    posting = (
+        f"<job_posting>\n{jd.raw_text[:MAX_JD_CHARS]}\n</job_posting>"
+        if jd.raw_text.strip()
+        else "No job posting text is available. Say nothing about the company or the role "
+        "beyond their names."
+    )
+    q_blocks: list[str] = []
+    for idx, spec, lang in items:
+        size = (
+            f"Character limit: at most {spec.limit} characters including spaces."
+            if spec.limit
+            else f"No character limit: write about 120 to 220 words in two or three short "
+            f"paragraphs, at most {OPEN_LIMIT} characters including spaces."
+        )
+        lines = [
+            f"Question {idx} (write in {'German' if lang == 'de' else 'English'}):",
+            spec.question,
+            size,
+        ]
+        if spec.notes:
+            lines.append(f"Candidate notes for question {idx}: {spec.notes}")
+        if previous_by_index and previous_by_index.get(idx):
+            prev = previous_by_index[idx]
+            lines.append(f"Your previous answer for question {idx} ({len(prev)} chars):\n{prev}")
+        if problems_by_index and problems_by_index.get(idx):
+            lines.append(
+                f"Problems in your previous answer for question {idx} (fix all of them):\n"
+                + "\n".join(f"- {p}" for p in problems_by_index[idx])
+            )
+        q_blocks.append("\n".join(lines))
+    parts = [
+        f"Company: {jd.company}\nRole: {jd.role_title}",
+        posting,
+        f"Candidate facts:\n{ledger.render()}",
+        "Questions to answer:\n\n" + "\n\n".join(q_blocks),
+    ]
+    return LlmRequest(
+        system=load_prompt("answer_write_batch").text,
+        user="\n\n".join(parts),
+        task="write",
+        temperature=0.3 if problems_by_index else 0.5,
+    )
+
+
+def write_answers_batch(
+    profile: Profile,
+    jd: JobDescription,
+    llm: LlmClient | None,
+    questions: list[QuestionSpec],
+    *,
+    answers: list[tuple[str, str]] | None = None,
+    max_repairs: int = 2,
+) -> list[AnswerResult]:
+    """Write answers to multiple form questions in ONE AI call, then verify and limit-check each."""
+    if not questions:
+        raise ProfileValidationError(
+            f"Enter at least one question (up to {MAX_QUESTION} characters)."
+        )
+    if len(questions) > MAX_BATCH_QUESTIONS:
+        raise ProfileValidationError(
+            f"You can answer at most {MAX_BATCH_QUESTIONS} questions in one batch."
+        )
+    cleaned: list[QuestionSpec] = []
+    for i, spec in enumerate(questions, start=1):
+        q = spec.question.strip()
+        n = spec.notes.strip()
+        if not q or len(q) > MAX_QUESTION:
+            raise ProfileValidationError(
+                f"Question {i}: enter the question (up to {MAX_QUESTION} characters)."
+            )
+        check_limit(spec.limit)
+        if len(n) > MAX_NOTES:
+            raise ProfileValidationError(
+                f"Question {i}: your notes can have at most {MAX_NOTES} characters."
+            )
+        cleaned.append(QuestionSpec(q, spec.limit, n))
+    if len(cleaned) == 1:
+        one = cleaned[0]
+        return [
+            write_answer(
+                profile,
+                jd,
+                llm,
+                one.question,
+                one.limit,
+                answers=answers,
+                notes=one.notes,
+                max_repairs=max_repairs,
+            )
+        ]
+    if llm is None:
+        raise ConfigError(
+            "Writing answers needs an AI model. Turn one on under Settings, then try again."
+        )
+
+    facts: list[tuple[str, str]] = list(answers or [])
+    indexed: list[tuple[int, QuestionSpec, Lang]] = []
+    for i, spec in enumerate(cleaned, start=1):
+        indexed.append((i, spec, _lang_for(spec.question, jd)))
+        if spec.notes:
+            facts.append((f"{NOTES_QUESTION} #{i}", spec.notes))
+    ledger = build_ledger(profile, facts)
+
+    def clean_text(raw: str) -> str:
+        paras = _paragraphs(raw)
+        return "\n\n".join(fix_dashes(paras)) if paras else ""
+
+    def check_one(text: str, sources: list[str], lang: Lang) -> list[Issue]:
+        paras = _paragraphs(text)
+        if not paras:
+            return []
+        draft = LetterDraft(paragraphs=[LetterParagraph(text=p, source_ids=sources) for p in paras])
+        return _issues(draft, paras, jd, ledger, lang)
+
+    def problems_one(text: str, found: list[Issue], lang: Lang, cap: int) -> list[str]:
+        if not text:
+            return ["the answer was empty or missing"]
+        notes_list = [issue.describe() for issue in found]
+        notes_list += [f.describe() for f in scan_phrases(_paragraphs(text), lang)]
+        if len(text) > cap:
+            notes_list.append(
+                f"it has {len(text)} characters; write at most {cap}, aim for about {int(cap * 0.9)}"
+            )
+        return notes_list
+
+    # 1 AI API call for the whole batch
+    batch = llm.complete_json(batch_answer_request(jd, ledger, indexed), BatchAnswerDraft)
+    by_idx: dict[int, tuple[str, list[str]]] = {}
+    for pos, item in enumerate(batch.answers, start=1):
+        key = item.index if 1 <= item.index <= len(indexed) else pos
+        if key not in by_idx:
+            by_idx[key] = (clean_text(item.text), list(item.source_ids))
+
+    repaired = 0
+    while repaired < max_repairs:
+        bad_items: list[tuple[int, QuestionSpec, Lang]] = []
+        bad_problems: dict[int, list[str]] = {}
+        bad_previous: dict[int, str] = {}
+        for idx, spec, lang in indexed:
+            text, sources = by_idx.get(idx, ("", []))
+            issues = check_one(text, sources, lang) if text else []
+            probs = problems_one(text, issues, lang, spec.limit or OPEN_LIMIT)
+            if probs:
+                bad_items.append((idx, spec, lang))
+                bad_problems[idx] = probs
+                if text:
+                    bad_previous[idx] = text
+        if not bad_items:
+            break
+        repaired += 1
+        retry = llm.complete_json(
+            batch_answer_request(jd, ledger, bad_items, bad_problems, bad_previous),
+            BatchAnswerDraft,
+        )
+        valid_ids = {idx for idx, _, _ in bad_items}
+        for pos, item in enumerate(retry.answers):
+            key = (
+                item.index
+                if item.index in valid_ids
+                else (bad_items[pos][0] if pos < len(bad_items) else -1)
+            )
+            if key in valid_ids:
+                by_idx[key] = (clean_text(item.text), list(item.source_ids))
+
+    results: list[AnswerResult] = []
+    for idx, spec, lang in indexed:
+        text, sources = by_idx.get(idx, ("", []))
+        cap = spec.limit or OPEN_LIMIT
+        warnings: list[str] = []
+        if not text:
+            raise LlmUnavailableError(
+                f"The AI model gave no answer for question {idx}. Please try again."
+            )
+        issues = check_one(text, sources, lang)
+        if issues:
+            left_out = ", ".join(dict.fromkeys(i.text for i in issues[:6]))
+            paras = _paragraphs(text)
+            kept, trimmed = _trim_unsupported(
+                LetterDraft(
+                    paragraphs=[LetterParagraph(text=p, source_ids=sources) for p in paras]
+                ),
+                paras,
+                issues,
+            )
+            text = "\n\n".join(kept)
+            sources = trimmed.paragraphs[0].source_ids if trimmed.paragraphs else []
+            issues = check_one(text, sources, lang) if text else []
+            if not text or issues:
+                raise VerificationError(
+                    f"Question {idx}: the answer could not be backed by your facts, so none was "
+                    "written: " + "; ".join(i.describe() for i in issues[:3]),
+                    detail=left_out,
+                )
+            warnings.append(
+                f"Sentences with claims your facts do not back were left out ({left_out})."
+            )
+        if len(text) > cap:
+            text = fit_to_limit(text, cap)
+            warnings.append(f"The answer was shortened to fit the limit of {cap} characters.")
+        results.append(AnswerResult(spec.question, spec.limit, text, lang, warnings))
+    return results

@@ -20,13 +20,15 @@ from tailrd.api.routes_jobs import (
 from tailrd.apply import build_preview, collect_answers, make_options
 from tailrd.config import Settings
 from tailrd.errors import ProfileValidationError, TailrdError
-from tailrd.generate.answer_writer import write_answer
+from tailrd.essays.store import AnswerSheetStore, SavedAnswer
+from tailrd.generate.answer_writer import QuestionSpec, parse_limit, write_answers_batch
 from tailrd.llm.payload import GuardedLlmClient
 from tailrd.models.analysis import Analysis
 from tailrd.models.profile import Profile, Skill
 from tailrd.pipeline import assets_for, run_application
 from tailrd.profile import choices as ch
 from tailrd.profile.answers import AnswersLog
+from tailrd.profile.registry import ProfileRegistry
 from tailrd.profile.service import ProfileService
 from tailrd.profile.store import ProfileStore
 from tailrd.rag.evidence import make_selector
@@ -320,9 +322,13 @@ def add_missing_skills(
 
 @router.post("/jobs/{sid}/report/question")
 def add_question(
-    request: Request, sid: str, question: str = Form(""), limit: str = Form("")
+    request: Request,
+    sid: str,
+    question: list[str] = Form([]),
+    limit: list[str] = Form([]),
+    notes: list[str] = Form([]),
 ) -> Response:
-    """Write an answer to one question of the application form, within a character limit."""
+    """Write answers to one or more form questions (in one AI call) and save in this job's folder."""
     session = get_session(request, sid)
     settings = request.app.state.settings
     store = ProfileStore(settings.profile_dir)
@@ -332,29 +338,72 @@ def add_question(
     if profile is None:
         return RedirectResponse(f"/jobs/{sid}/options", status_code=303)
     try:
-        try:
-            characters = int(limit.strip())
-        except ValueError as exc:
-            raise ProfileValidationError("The character limit must be a whole number.") from exc
+        count = max(len(question), len(limit), len(notes), 1)
+        specs: list[QuestionSpec] = []
+        for i in range(count):
+            q = _at(question, i)
+            lim = _at(limit, i)
+            nt = _at(notes, i)
+            if not (q.strip() or lim.strip() or nt.strip()) and count > 1:
+                continue
+            specs.append(QuestionSpec(q.strip(), parse_limit(lim), nt.strip()))
         llm = llm_for(request)
         inputs = collect_answers(AnswersLog(store.answers_path), session.answers)
-        result = write_answer(
-            _with_session_skills(profile, session), session.jd,
+        results = write_answers_batch(
+            _with_session_skills(profile, session),
+            session.jd,
             GuardedLlmClient(llm, profile) if llm is not None else None,
-            question, characters, answers=inputs.answers,
-        )  # fmt: skip
+            specs,
+            answers=inputs.answers,
+        )
+        profile_name = ProfileRegistry(settings.data_dir).active().name
+        sheet_store = AnswerSheetStore(session.run.files.archive_dir)
+        saved_list = sheet_store.add_many(
+            [
+                SavedAnswer(
+                    id="",
+                    question=res.question,
+                    text=res.text,
+                    limit=res.limit,
+                    lang=res.lang,
+                    profile=profile_name,
+                    notes=spec.notes,
+                    warnings=res.warnings,
+                )
+                for res, spec in zip(results, specs, strict=True)
+            ],
+            company=session.jd.company,
+            role=session.jd.role_title,
+            application_id=session.run.application.id,
+        )
     except TailrdError as exc:
         return job_error(request, exc, f"/jobs/{sid}/report")
-    session.questions.append(result)
-    return RedirectResponse(f"/jobs/{sid}/report", status_code=303)
+    return RedirectResponse(f"/jobs/{sid}/report#qa-{saved_list[-1].id}", status_code=303)
 
 
-@router.post("/jobs/{sid}/report/question/{index}/delete")
-def remove_question(request: Request, sid: str, index: int) -> Response:
+@router.post("/jobs/{sid}/report/question/{item}/edit")
+def edit_question(request: Request, sid: str, item: str, text: str = Form("")) -> Response:
     session = get_session(request, sid)
-    if session is not None and 0 <= index < len(session.questions):
-        del session.questions[index]
-    return RedirectResponse(f"/jobs/{sid}/report", status_code=303)
+    if session is None or session.run is None:
+        return RedirectResponse(f"/jobs/{sid}", status_code=303)
+    try:
+        AnswerSheetStore(session.run.files.archive_dir).update_text(item, text)
+    except TailrdError as exc:
+        return job_error(request, exc, f"/jobs/{sid}/report")
+    return RedirectResponse(f"/jobs/{sid}/report#qa-{item}", status_code=303)
+
+
+@router.post("/jobs/{sid}/report/question/{item}/delete")
+def remove_question(request: Request, sid: str, item: str) -> Response:
+    session = get_session(request, sid)
+    if session is not None and session.run is not None:
+        sheet_store = AnswerSheetStore(session.run.files.archive_dir)
+        if not sheet_store.delete(item) and item.isdigit():
+            saved = sheet_store.load().answers
+            idx = int(item)
+            if 0 <= idx < len(saved):
+                sheet_store.delete(saved[idx].id)
+    return RedirectResponse(f"/jobs/{sid}/report#questions", status_code=303)
 
 
 @router.get("/jobs/{sid}/progress")
@@ -386,11 +435,12 @@ async def report(request: Request, sid: str) -> Response:
         if profile is not None
         else []
     )
+    questions = AnswerSheetStore(run.files.archive_dir).load().answers
     ctx = {
         "sid": sid,
         "similar_apps": similar_apps,
         "skill_categories": categories,
-        "questions": session.questions,
+        "questions": questions,
         "ai_ready": llm_for(request) is not None,
         "skill_levels": ch.SKILL_LEVEL,
         "extra_skills": [s.name for s in session.extra_skills],

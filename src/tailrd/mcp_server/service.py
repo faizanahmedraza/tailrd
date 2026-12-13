@@ -22,8 +22,19 @@ from tailrd.ai_status import ai_status
 from tailrd.apply import build_preview, collect_answers, make_options
 from tailrd.config import Settings
 from tailrd.errors import PrivacyViolationError, ProfileValidationError, TailrdError
+from tailrd.essays.service import (
+    AnswerTarget,
+    find_tracker_matches,
+    list_sheets,
+    target_for_application,
+    target_for_folder,
+    target_for_job,
+    write_batch_and_save,
+)
+from tailrd.essays.store import SavedAnswer
 from tailrd.gaps.detector import detect_gaps
 from tailrd.gaps.service import AnswerChoice, record_for_draft
+from tailrd.generate.answer_writer import QuestionSpec, check_limit
 from tailrd.jd.drafts import DraftRecord, DraftStore
 from tailrd.jd.dupes import find_duplicate
 from tailrd.jd.extractor import ExtractResult, complete_jd, extract_jd
@@ -31,6 +42,7 @@ from tailrd.jd.intake import get_job_text
 from tailrd.llm.base import LlmClient, LlmRequest
 from tailrd.llm.factory import try_create_client
 from tailrd.llm.payload import (
+    GuardedLlmClient,
     build_ledger,
     check_request,
     redact_personal,
@@ -638,3 +650,220 @@ def search_jobs(
         warnings=run.warnings,
     )  # fmt: skip
     return guard_output(out, ctx.profile_or_none())
+
+
+# ---- open-ended application answers ------------------------------------------------------------
+
+
+class SavedAnswerOut(BaseModel):
+    id: str
+    question: str
+    text: str
+    limit: int | None = None
+    length: int
+    lang: str
+    profile: str = ""
+    edited: bool = False
+    warnings: list[str] = Field(default_factory=list)
+
+
+class QuestionIn(BaseModel):
+    question: str
+    limit: int | None = None
+    notes: str = ""
+
+
+class TrackerMatchOut(BaseModel):
+    application: ApplicationOut
+    kind: str
+    label: str
+
+
+class WrittenAnswerOut(BaseModel):
+    status: Literal["written", "needs_tracker_choice"]
+    company: str = ""
+    role: str = ""
+    application_id: int | None = None
+    folder: str = Field(
+        "", description="Relative folder under Tailrd's output directory (holds answers.json/md)"
+    )
+    answer: SavedAnswerOut | None = None
+    answers: list[SavedAnswerOut] = Field(default_factory=list)
+    tracker_matches: list[TrackerMatchOut] = Field(default_factory=list)
+    note: str = ""
+
+
+class AnswerSheetSummaryOut(BaseModel):
+    company: str
+    role: str
+    folder: str
+    count: int
+    application_id: int | None = None
+    status: str | None = None
+
+
+class ApplicationAnswersOut(BaseModel):
+    company: str = ""
+    role: str = ""
+    application_id: int | None = None
+    folder: str = ""
+    answers: list[SavedAnswerOut] = Field(default_factory=list)
+    sheets: list[AnswerSheetSummaryOut] = Field(default_factory=list)
+
+
+def _saved_out(a: SavedAnswer) -> SavedAnswerOut:
+    return SavedAnswerOut(
+        id=a.id,
+        question=a.question,
+        text=a.text,
+        limit=a.limit,
+        length=a.length,
+        lang=a.lang,
+        profile=a.profile,
+        edited=a.edited,
+        warnings=list(a.warnings),
+    )
+
+
+def _resolve_answer_target(
+    ctx: McpContext, application_id: int | None, folder_ref: str
+) -> AnswerTarget:
+    if application_id is not None:
+        found = ctx.tracker.get(application_id)
+        if found is None:
+            raise ProfileValidationError("That application is not in your tracker.")
+        return target_for_application(ctx.settings, found)
+    if folder_ref.strip():
+        return target_for_folder(ctx.settings, folder_ref)
+    raise ProfileValidationError("Pass application_id or folder_ref.")
+
+
+def write_application_answer(
+    ctx: McpContext,
+    question: str = "",
+    *,
+    questions: list[QuestionIn] | None = None,
+    application_id: int | None = None,
+    company: str = "",
+    role: str = "",
+    limit: int | None = None,
+    notes: str = "",
+    job_text: str = "",
+    job_url: str = "",
+    create_separate: bool = False,
+) -> WrittenAnswerOut:
+    """Write tailored answers to one or more open-ended questions (in 1 AI call) and save them in
+    the job's folder.
+
+    When company/role are passed without application_id and matching tracker applications exist
+    (in any status), returns needs_tracker_choice with tracker_matches so the user can tie the
+    answers to that application's folder or pass create_separate=True."""
+    profile = ctx.profile()
+    specs = (
+        [QuestionSpec(q.question, q.limit, q.notes) for q in questions]
+        if questions
+        else [QuestionSpec(question, limit, notes)]
+    )
+    for spec in specs:
+        check_limit(spec.limit)
+    if application_id is not None:
+        target = _resolve_answer_target(ctx, application_id, "")
+    else:
+        if not company.strip() or not role.strip():
+            raise ProfileValidationError("Pass application_id, or both company and role.")
+        matches = (
+            [] if create_separate else find_tracker_matches(ctx.tracker.list_all(), company, role)
+        )
+        if matches:
+            out = WrittenAnswerOut(
+                status="needs_tracker_choice",
+                company=company.strip(),
+                role=role.strip(),
+                tracker_matches=[
+                    TrackerMatchOut(application=_app_out(m.application), kind=m.kind, label=m.label)
+                    for m in matches
+                ],
+                note="Found matching application(s) in the tracker. Ask the user whether to tie "
+                "the answers to one of them (pass application_id) or keep a separate folder "
+                "(pass create_separate=True).",
+            )
+            return guard_output(out, profile)
+        text, source = (
+            get_job_text(job_text, job_url, proxy=ctx.settings.http_proxy)
+            if job_text.strip() or job_url.strip()
+            else ("", None)
+        )
+        target = target_for_job(ctx.settings, company, role, text, source)
+    if not target.jd.raw_text.strip() and (job_text.strip() or job_url.strip()):
+        text, source = get_job_text(job_text, job_url, proxy=ctx.settings.http_proxy)
+        target.job_text = text.strip()
+        target.jd = target.jd.model_copy(
+            update={"raw_text": text, "source_url": source or target.jd.source_url}
+        )
+    llm = ctx.llm(ctx.settings)
+    inputs = collect_answers(AnswersLog(ctx.store.answers_path))
+    saved_list = write_batch_and_save(
+        target,
+        profile,
+        GuardedLlmClient(llm, profile) if llm is not None else None,
+        specs,
+        answers=inputs.answers,
+        profile_name=ProfileRegistry(ctx.settings.data_dir).active().name,
+    )
+    out_answers = [_saved_out(s) for s in saved_list]
+    out = WrittenAnswerOut(
+        status="written",
+        company=target.company,
+        role=target.role,
+        application_id=target.application.id if target.application else None,
+        folder=target.ref,
+        answer=out_answers[0] if len(out_answers) == 1 else None,
+        answers=out_answers,
+        note="Saved as answers.json and answers.md in this job's folder (not in the database). "
+        "Let the user review and edit before copying.",
+    )
+    return guard_output(out, profile)
+
+
+def list_application_answers(
+    ctx: McpContext, application_id: int | None = None, folder_ref: str = ""
+) -> ApplicationAnswersOut:
+    """List saved answers for one job folder, or list every job folder that holds saved answers."""
+    profile = ctx.profile_or_none()
+    if application_id is not None or folder_ref.strip():
+        target = _resolve_answer_target(ctx, application_id, folder_ref)
+        sheet = target.store.load()
+        out = ApplicationAnswersOut(
+            company=target.company,
+            role=target.role,
+            application_id=target.application.id if target.application else None,
+            folder=target.ref,
+            answers=[_saved_out(a) for a in sheet.answers],
+        )
+        return guard_output(out, profile)
+    sheets = [
+        AnswerSheetSummaryOut(
+            company=s.company,
+            role=s.role,
+            folder=s.ref,
+            count=s.count,
+            application_id=s.application.id if s.application else None,
+            status=s.application.status if s.application else None,
+        )
+        for s in list_sheets(ctx.settings)
+    ]
+    return guard_output(ApplicationAnswersOut(sheets=sheets), profile)
+
+
+def update_application_answer(
+    ctx: McpContext,
+    answer_id: str,
+    text: str,
+    *,
+    application_id: int | None = None,
+    folder_ref: str = "",
+) -> SavedAnswerOut:
+    """Save the user's edited wording for an answer inside the job's folder."""
+    target = _resolve_answer_target(ctx, application_id, folder_ref)
+    updated = target.store.update_text(answer_id, text)
+    return guard_output(_saved_out(updated), ctx.profile_or_none())
