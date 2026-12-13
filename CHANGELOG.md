@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.33.2 (2026-12-13)
+
+- Cross-platform lifecycle hooks for Antigravity, Claude Code, and `mise` (Windows + macOS/Linux):
+  - Fixed `.agents/hooks.json` to invoke `python3 ../scripts/hooks/guard_command.py` and `python3 ../scripts/hooks/post_edit_check.py`, matching Antigravity's `.agents/` working directory and avoiding `cmd /c` quote/slash failures on Windows while working via `mise` shims or system `python3` across platforms.
+  - Added `mise exec` fallback (after project `.venv`) to `scripts/hooks/run_python.sh`, `scripts/hooks/run_python.cmd`, `scripts/hooks/run_mcp.sh`, and `scripts/hooks/run_mcp.cmd`.
+  - Updated `tests/unit/test_agent_hooks.py` to test Antigravity's `.agents/` working directory and live hook execution on the current platform, and to locate POSIX `sh` (including Git Bash on Windows) for the Codex hook test.
+
 ## 0.33.1 (2026-12-11)
 
 - Smarter additional-document attachments (`.agents/skills/tailor-application/SKILL.md`, `AGENTS.md`):

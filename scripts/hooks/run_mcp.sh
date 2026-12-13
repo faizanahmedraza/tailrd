@@ -10,6 +10,8 @@ if [[ -x "$REPO_ROOT/.venv/bin/tailrd" ]]; then
   exec "$REPO_ROOT/.venv/bin/tailrd" mcp
 elif [[ -x "$REPO_ROOT/.venv/Scripts/tailrd.exe" ]]; then
   exec "$REPO_ROOT/.venv/Scripts/tailrd.exe" mcp
+elif command -v mise >/dev/null 2>&1; then
+  exec mise exec -- tailrd mcp
 else
   exec tailrd mcp
 fi

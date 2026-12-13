@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "scripts/hooks/run_python.sh scripts/hooks/guard_command.py",
+            "command": "python3 ../scripts/hooks/guard_command.py",
             "timeout": 10
           }
         ]
@@ -20,7 +20,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "scripts/hooks/run_python.sh scripts/hooks/post_edit_check.py",
+            "command": "python3 ../scripts/hooks/post_edit_check.py",
             "timeout": 20
           }
         ]

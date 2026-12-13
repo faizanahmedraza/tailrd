@@ -6,6 +6,7 @@ import importlib.util
 import json
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import tomllib
@@ -468,32 +469,82 @@ def test_repo_automation_defaults_match_the_playbook() -> None:
         assert base["automation"][key] == "ask"
 
 
-def _hook_commands() -> list[str]:
+def _cursor_hook_commands() -> list[str]:
     cursor = json.loads((REPO_ROOT / ".cursor/hooks.json").read_text(encoding="utf-8"))
+    return [h["command"] for hooks in cursor["hooks"].values() for h in hooks]
+
+
+def _antigravity_hook_commands() -> list[str]:
     agy = json.loads((REPO_ROOT / ".agents/hooks.json").read_text(encoding="utf-8"))
-    commands = [h["command"] for hooks in cursor["hooks"].values() for h in hooks]
+    commands: list[str] = []
     for group in agy.values():
         for event in ("PreToolUse", "PostToolUse"):
             commands += [h["command"] for m in group.get(event, []) for h in m["hooks"]]
     return commands
 
 
-def test_cursor_and_antigravity_hook_commands_resolve_from_the_project_root() -> None:
-    """Both run project hooks from the project root: `../scripts` would point outside it."""
-    commands = _hook_commands()
-    assert len(commands) == 5
-    for command in commands:
+def test_cursor_and_antigravity_hook_commands_resolve_from_their_working_dirs() -> None:
+    """Cursor runs hooks from the repo root; Antigravity runs them from `.agents/`."""
+    cursor_commands = _cursor_hook_commands()
+    agy_commands = _antigravity_hook_commands()
+    assert len(cursor_commands) == 3
+    assert len(agy_commands) == 2
+
+    for command in cursor_commands:
         for part in shlex.split(command):
             assert (REPO_ROOT / part).is_file(), f"{part} not found from the project root"
 
+    agents_dir = REPO_ROOT / ".agents"
+    for command in agy_commands:
+        assert '"' not in command, "Antigravity escapes quotes in cmd /c on Windows"
+        parts = shlex.split(command)
+        assert len(parts) == 2
+        assert parts[0] in {"python", "python3"}
+        script = (agents_dir / parts[1]).resolve()
+        assert script.is_file(), f"{parts[1]} not found from .agents/"
+
+
+def test_antigravity_hook_runs_from_agents_dir_on_current_platform() -> None:
+    pre = _antigravity_hook_commands()[0]
+    payload = {
+        "hookEventName": "PreToolUse",
+        "toolCall": {"id": "1", "name": "run_command", "args": {"CommandLine": "rm -rf src"}},
+    }
+    proc = subprocess.run(  # noqa: S602 - matches Antigravity's sh -c / cmd /c execution
+        pre,
+        shell=True,
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+        cwd=REPO_ROOT / ".agents",
+        check=True,
+    )
+    assert json.loads(proc.stdout)["decision"] == "deny"
+
+
+def _find_posix_sh() -> str | None:
+    found = shutil.which("sh")
+    if found:
+        return found
+    for candidate in (
+        Path(r"C:\Program Files\Git\bin\sh.exe"),
+        Path(r"C:\Program Files\Git\usr\bin\sh.exe"),
+    ):
+        if candidate.is_file():
+            return str(candidate)
+    return None
+
 
 def test_codex_hooks_run_from_any_subfolder_and_speak_codex() -> None:
+    sh = _find_posix_sh()
+    if sh is None:
+        pytest.skip("POSIX sh not available on this machine")
     hooks = json.loads((REPO_ROOT / ".codex/hooks.json").read_text(encoding="utf-8"))["hooks"]
     pre = hooks["PreToolUse"][0]["hooks"][0]["command"]
     payload = {"hook_event_name": "PreToolUse", "tool_name": "Bash",
                "tool_input": {"command": "cat data/profile/profile.json"}}  # fmt: skip
     proc = subprocess.run(  # noqa: S603 - our own hook command
-        ["sh", "-c", pre], input=json.dumps(payload), capture_output=True, text=True,  # noqa: S607 - POSIX sh, as the agent runs it
+        [sh, "-c", pre], input=json.dumps(payload), capture_output=True, text=True,
         cwd=REPO_ROOT / "src", check=True,
     )  # fmt: skip
     assert json.loads(proc.stdout)["hookSpecificOutput"]["permissionDecision"] == "deny"
