@@ -305,6 +305,13 @@ _CLAUSE_NEGATION = _rx(
 )
 # Conditional sentences in receipts ("If shortlisted, we will invite you to an interview").
 _CONDITIONAL_START = _rx(r"^\s*(?:if|should|falls|sofern|sobald|bei\s+(?:eignung|positiver))\b")
+# ...and trailing ones ("will be in touch to arrange an interview if your application aligns").
+_CONDITIONAL_AFTER = _rx(
+    r"^[^.!?\n]{0,60}?\b(?:if|should|falls|sofern|wenn)\s+(?:"
+    r"your\s+(?:application|profile|experience|skills|background|qualifications|cv|resume)|"
+    r"you(?:'re|\s+are)?\s+(?:shortlisted|selected|successful)|"
+    r"(?:ihre|deine)\s+(?:bewerbung|qualifikation|unterlagen|erfahrung|profil))\b"
+)
 _CLAUSE_BREAK = re.compile(r"[.!?\n;,]")
 _SENTENCE_BREAK = re.compile(r"[.!?\n]")
 
@@ -371,8 +378,10 @@ def _text(message: MailMessage) -> tuple[str, str]:
     return subject, body
 
 
-def _is_blocked_positive(text: str, start: int) -> bool:
+def _is_blocked_positive(text: str, start: int, end: int) -> bool:
     """True when a positive match (interview/offer) sits inside a negated or conditional clause."""
+    if _CONDITIONAL_AFTER.search(text[end:]):
+        return True
     window_start = max(0, start - 90)
     prefix = text[window_start:start]
     clause = _CLAUSE_BREAK.split(prefix)[-1]
@@ -391,7 +400,7 @@ def _is_hedged(text: str, start: int) -> bool:
 def _first_valid_hit(pattern: re.Pattern[str], text: str, *, guard_positive: bool) -> str | None:
     hedge_check = pattern in _MENTIONS
     for hit in pattern.finditer(text):
-        if guard_positive and _is_blocked_positive(text, hit.start()):
+        if guard_positive and _is_blocked_positive(text, hit.start(), hit.end()):
             continue
         if hedge_check and _is_hedged(text, hit.start()):
             continue

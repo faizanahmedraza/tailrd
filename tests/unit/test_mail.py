@@ -228,6 +228,13 @@ def _add(
             "rejection",
         ),
         (
+            "We received your application",
+            "Thank you for applying to Acme. We have successfully received your application. "
+            "Our hiring team will review your submission and will be in touch to arrange an "
+            "interview if your application aligns with the role requirements.",
+            "receipt",
+        ),
+        (
             "Absage - Entwickler",
             "Wir haben uns für einen anderen Kandidaten entschieden.",
             "rejection",

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.34.6 (2026-12-14)
+
+- Guarded trailing conditional interview/offer clauses in `mail/classify.py` (`_CONDITIONAL_AFTER`, e.g., `"will be in touch to arrange an interview if your application aligns..."`), so application receipts with future conditional interview phrasing classify as `receipt` rather than `interview`, with regression coverage in `tests/unit/test_mail.py`.
+
 ## 0.34.5 (2026-12-14)
 
 - Expanded English rejection detection rules in `mail/classify.py` to match progressive forms (`won't be proceeding/moving/continuing/...`) and object-phrase variants such as `"continue the selection process with other candidates"`, with regression tests in `tests/unit/test_mail.py`.
