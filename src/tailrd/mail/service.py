@@ -10,9 +10,15 @@ from datetime import UTC, date, datetime, timedelta
 from tailrd.config import Settings
 from tailrd.errors import MailError
 from tailrd.logging_setup import get_logger
-from tailrd.mail.classify import classify
+from tailrd.mail.classify import classify, is_bulk_sender
 from tailrd.mail.gmail import GmailImapSource, MailSource, Relevant
-from tailrd.mail.match import Match, best_match, company_tokens, is_ats
+from tailrd.mail.match import (
+    Match,
+    best_match,
+    company_tokens,
+    is_ats,
+    is_searchable_job_id,
+)
 from tailrd.mail.models import (
     FOLDER_LABELS,
     FOLDERS,
@@ -55,7 +61,7 @@ def folders_from(settings: Settings, chosen: Sequence[str] | None = None) -> lis
     wanted = [f.strip().lower() for f in (chosen or settings.mail_folders.split(","))]
     picked = [f for f in FOLDERS if f in wanted]
     if not picked:
-        raise MailError("Choose at least one folder: Primary, Updates, All Mail, Spam or Trash.")
+        raise MailError("Choose at least one folder: Primary, Updates, Spam, Trash or All Mail.")
     return picked
 
 
@@ -83,7 +89,7 @@ def header_filter(apps: list[Application]) -> Relevant:
         elif tokens:
             generic_groups.append(tokens)
         ref = a.job_id.strip().casefold()
-        if len(ref) >= 4 and not ref.startswith("ref-"):
+        if is_searchable_job_id(ref):
             refs.add(ref)
     # Long names also match inside a domain or joined word ("brose" in "brosegroup"); short ones
     # only at a word start, so "ai" never matches "mail".
@@ -93,6 +99,8 @@ def header_filter(apps: list[Application]) -> Relevant:
     company_rx = re.compile("|".join(parts)) if parts else None
 
     def relevant(message: MailMessage) -> bool:
+        if is_bulk_sender(message.sender_address):
+            return False
         if _APPLICATION_WORDS.search(message.subject) or is_ats(message.sender_domain):
             return True
         head = f"{message.sender_name} {message.sender_address} {message.subject}".casefold()
@@ -178,6 +186,14 @@ def _utc_key(dt: datetime | None) -> datetime:
     if dt is None:
         return datetime.min.replace(tzinfo=UTC)
     return dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt.astimezone(UTC)
+
+
+def _dedupe_pending(proposals: Sequence[Proposal]) -> list[Proposal]:
+    """Keep only the latest (decisive) proposal per application for Pending review."""
+    latest: dict[int, Proposal] = {}
+    for p in proposals:
+        latest[p.app_id] = p
+    return list(latest.values())
 
 
 def scan(
@@ -277,13 +293,19 @@ def scan(
             )
         )
     if auto_apply:
-        # Auto-apply unambiguous matches; ambiguous multi-role matches stay for user review.
-        auto_items = [p for p in found if not p.also_ids]
-        pending_items = [p for p in found if p.also_ids]
+        # Auto-apply unambiguous matches; ambiguous multi-role matches and direct draft->rejected
+        # jumps (without an application receipt) stay for user review.
+        def _can_auto(p: Proposal) -> bool:
+            if p.also_ids:
+                return False
+            return not (p.current_status == "draft" and p.proposed_status == "rejected")
+
+        auto_items = [p for p in found if _can_auto(p)]
+        pending_items = _dedupe_pending([p for p in found if not _can_auto(p)])
         if auto_items:
             result.applied = apply_proposals(settings, auto_items, today=today)
     else:
-        pending_items = found
+        pending_items = _dedupe_pending(found)
     result.proposals = with_apps(
         sorted(pending_items, key=lambda p: _utc_key(p.received), reverse=True), repo
     )

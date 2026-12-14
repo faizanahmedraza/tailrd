@@ -10,9 +10,16 @@ from fastapi.responses import HTMLResponse, Response
 from tailrd.api.routes_profile import error_page, redirect, render_page, set_flash
 from tailrd.config import Settings
 from tailrd.errors import TailrdError
-from tailrd.mail.models import FOLDER_LABELS, FOLDERS, Proposal
-from tailrd.mail.service import apply_proposals, scan, with_apps
+from tailrd.mail.models import (
+    FOLDER_DESCRIPTIONS,
+    FOLDER_LABELS,
+    FOLDER_PRESETS,
+    FOLDERS,
+    Proposal,
+)
+from tailrd.mail.service import apply_proposals, folders_from, scan, with_apps
 from tailrd.models.application import Status
+from tailrd.settings_store import update_env_file
 from tailrd.tracker.repo import TrackerRepo
 
 router = APIRouter()
@@ -32,6 +39,9 @@ async def tracker_mail_page(request: Request) -> Response:
     s: Settings = request.app.state.settings
     flash, request.app.state.flash = request.app.state.flash, None
     pending = _live_pending(request)
+    default_folders = [f.strip() for f in s.mail_folders.split(",") if f.strip()]
+    selected_folders = request.app.state.mail_last_folders or default_folders
+    scan_days = request.app.state.mail_last_days or s.mail_scan_days
     ctx = {
         "configured": s.gmail_configured or request.app.state.mail_source is not None,
         "gmail_address": s.gmail_address,
@@ -40,8 +50,10 @@ async def tracker_mail_page(request: Request) -> Response:
         "unmatched": request.app.state.mail_unmatched,
         "folders": FOLDERS,
         "folder_labels": FOLDER_LABELS,
-        "selected_folders": [f.strip() for f in s.mail_folders.split(",") if f.strip()],
-        "days": s.mail_scan_days,
+        "folder_descriptions": FOLDER_DESCRIPTIONS,
+        "folder_presets": FOLDER_PRESETS,
+        "selected_folders": selected_folders,
+        "days": scan_days,
         "proposable_statuses": PROPOSABLE_STATUSES,
         "flash": flash,
     }
@@ -51,7 +63,7 @@ async def tracker_mail_page(request: Request) -> Response:
 @router.post("/tracker/mail/scan")
 def tracker_mail_scan(
     request: Request,
-    days: str = Form("30"),
+    days: str = Form("10"),
     folders: list[str] = Form(default=[]),
     auto_apply: str = Form(""),
 ) -> Response:
@@ -74,6 +86,8 @@ def tracker_mail_scan(
 
     request.app.state.mail_pending = result.proposals
     request.app.state.mail_unmatched = result.unmatched
+    request.app.state.mail_last_folders = list(result.folders)
+    request.app.state.mail_last_days = chosen_days
     folder_names = ", ".join(FOLDER_LABELS[f] for f in result.folders)
     updated_items = [a for a in result.applied if a.done]
     misfiled = sum(1 for p in result.proposals if p.misfiled) + sum(
@@ -109,6 +123,42 @@ def tracker_mail_scan(
             "found in Spam or Trash."
         )
     set_flash(request, " ".join(parts))
+    return redirect("/tracker/mail")
+
+
+@router.post("/tracker/mail/defaults")
+def tracker_mail_save_defaults(
+    request: Request,
+    days: str = Form("10"),
+    folders: list[str] = Form(default=[]),
+) -> Response:
+    s: Settings = request.app.state.settings
+    try:
+        chosen_days = int(days.strip()) if days.strip() else s.mail_scan_days
+    except ValueError:
+        chosen_days = s.mail_scan_days
+    chosen_days = min(max(chosen_days, 1), 365)
+    try:
+        picked = folders_from(s, folders)
+        csv_folders = ",".join(picked)
+        update_env_file(
+            request.app.state.env_path,
+            {
+                "TAILRD_MAIL_FOLDERS": csv_folders,
+                "TAILRD_MAIL_SCAN_DAYS": str(chosen_days),
+            },
+        )
+    except TailrdError as exc:
+        return error_page(request, exc, "/tracker/mail")
+    s.mail_folders = csv_folders
+    s.mail_scan_days = chosen_days
+    request.app.state.mail_last_folders = list(picked)
+    request.app.state.mail_last_days = chosen_days
+    names = ", ".join(FOLDER_LABELS[f] for f in picked)
+    set_flash(
+        request,
+        f"Saved default Gmail scan settings ({names}, last {chosen_days} days).",
+    )
     return redirect("/tracker/mail")
 
 

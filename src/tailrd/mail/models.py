@@ -10,15 +10,31 @@ from pydantic import Field
 from tailrd.models.application import Status
 from tailrd.models.base import TailrdModel
 
-Folder = Literal["primary", "updates", "all_mail", "spam", "trash"]
-FOLDERS: tuple[Folder, ...] = ("primary", "updates", "all_mail", "spam", "trash")
+Folder = Literal["primary", "updates", "spam", "trash", "all_mail"]
+FOLDERS: tuple[Folder, ...] = ("primary", "updates", "spam", "trash", "all_mail")
 FOLDER_LABELS: dict[str, str] = {
     "primary": "Primary",
     "updates": "Updates",
-    "all_mail": "All Mail",
     "spam": "Spam",
     "trash": "Trash",
+    "all_mail": "All Mail",
 }
+FOLDER_DESCRIPTIONS: dict[str, str] = {
+    "primary": "Main inbox & direct recruiter replies",
+    "updates": "ATS confirmations & status updates",
+    "spam": "Misfiled interviews, offers & rejections",
+    "trash": "Recently deleted employer replies",
+    "all_mail": "Archived mail & other tabs (Social, Promotions)",
+}
+FOLDER_PRESETS: tuple[tuple[str, str, tuple[Folder, ...]], ...] = (
+    ("Recommended", "primary,updates,spam,trash", ("primary", "updates", "spam", "trash")),
+    (
+        "Include archive",
+        "primary,updates,spam,trash,all_mail",
+        ("primary", "updates", "spam", "trash", "all_mail"),
+    ),
+    ("Inbox only", "primary,updates", ("primary", "updates")),
+)
 MailKind = Literal["receipt", "interview", "offer", "rejection"]
 KIND_LABELS: dict[str, str] = {
     "receipt": "Application received",

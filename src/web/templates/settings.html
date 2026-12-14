@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_layout_picker.html" import layout_picker %}
+{% from "_mail_folders.html" import mail_folder_picker %}
 {% block title %}Settings - Tailrd{% endblock %}
 {% block content %}
 <div class="page-head">
@@ -172,22 +173,13 @@
         <input id="gmail_app_password" name="gmail_app_password" type="password" autocomplete="new-password" placeholder="Leave empty to keep current ({{ 'set' if gmail_password_set else 'missing' }})">
       </div>
     </div>
-    <div class="two-col" style="margin-top:8px">
-      <div>
-        <label for="mail_scan_days" style="margin-top:0">Default lookback window (days)</label>
-        <input id="mail_scan_days" name="mail_scan_days" type="number" min="1" max="365" value="{{ mail_scan_days | default(30) }}" style="max-width:10rem">
-      </div>
-      <div>
-        <span class="label" style="display:block;font-weight:600;margin-bottom:4px">Folders to check</span>
-        {% set active_folders = mail_folders | default(["primary", "updates", "spam", "trash"]) %}
-        <div class="actions" style="margin-top:0">
-          <label class="inline choice"><input type="checkbox" name="mail_folders" value="primary"{% if "primary" in active_folders %} checked{% endif %}> <span>Primary</span></label>
-          <label class="inline choice"><input type="checkbox" name="mail_folders" value="updates"{% if "updates" in active_folders %} checked{% endif %}> <span>Updates</span></label>
-          <label class="inline choice"><input type="checkbox" name="mail_folders" value="all_mail"{% if "all_mail" in active_folders %} checked{% endif %}> <span>All Mail</span></label>
-          <label class="inline choice"><input type="checkbox" name="mail_folders" value="spam"{% if "spam" in active_folders %} checked{% endif %}> <span>Spam</span></label>
-          <label class="inline choice"><input type="checkbox" name="mail_folders" value="trash"{% if "trash" in active_folders %} checked{% endif %}> <span>Trash</span></label>
-        </div>
-      </div>
+    <div style="margin-top:10px">
+      <label for="mail_scan_days" style="margin-top:0">Default lookback window (days)</label>
+      <input id="mail_scan_days" name="mail_scan_days" type="number" min="1" max="365" value="{{ mail_scan_days | default(10) }}" style="max-width:10rem">
+    </div>
+    <div style="margin-top:12px">
+      {% set active_folders = mail_folders | default(["primary", "updates", "spam", "trash"]) %}
+      {{ mail_folder_picker("mail_folders", all_mail_folders, folder_labels, folder_descriptions, folder_presets, active_folders, heading="Default folders to scan") }}
     </div>
     <details style="margin-top:8px">
       <summary>How to create a Google App Password</summary>

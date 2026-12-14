@@ -1,0 +1,23 @@
+{% macro mail_folder_picker(field_name, folders, folder_labels, folder_descriptions, folder_presets, selected_folders, heading="Folders to scan") %}
+<div class="folder-picker" data-folder-picker>
+  <div class="folder-picker-head">
+    <span class="folder-picker-title">{{ heading }}</span>
+    <div class="folder-presets" role="group" aria-label="Folder presets">
+      {% for label, csv_value, preset_list in folder_presets %}
+      <button type="button" class="button sm folder-preset-btn" data-folder-preset="{{ csv_value }}">{{ label }}</button>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="folder-grid">
+    {% for f in folders %}
+    <label class="folder-tile">
+      <input type="checkbox" name="{{ field_name }}" value="{{ f }}"{% if f in selected_folders %} checked{% endif %}>
+      <span class="folder-tile-body">
+        <span class="folder-tile-name">{{ folder_labels[f] }}</span>
+        <span class="folder-tile-desc">{{ folder_descriptions[f] }}</span>
+      </span>
+    </label>
+    {% endfor %}
+  </div>
+</div>
+{% endmacro %}

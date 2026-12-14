@@ -585,14 +585,153 @@ def test_scan_does_not_repeat_proposals_for_one_application(
     )  # fmt: skip
     res = scan(settings, source=src, folders=("primary", "updates"), today=date(2026, 12, 5))
     assert res.replies == 4
-    # One receipt (draft -> applied), then the rejection; the duplicate and late receipts add nothing.
-    assert sorted((p.key, p.proposed_status) for p in res.proposals) == [
-        ("r1", "applied"),
-        ("rej", "rejected"),
-    ]
+    # Pending review shows at most one (the latest, decisive) proposal per application.
+    assert [(p.key, p.proposed_status) for p in res.proposals] == [("rej", "rejected")]
     applied = apply_proposals(settings, res.proposals, today=date(2026, 12, 5))
     assert all(a.done for a in applied)
     assert repo.get(acme.id).status == "rejected"  # type: ignore[union-attr]
+    assert no_network == []
+
+
+def test_linkedin_html_card_rejection_and_footer_isolation(
+    tmp_path: Path, no_network: list[str]
+) -> None:
+    mp = EmailMessage()
+    mp["From"] = "LinkedIn <jobs-noreply@linkedin.com>"
+    mp["Subject"] = "Your application to Senior Backend Engineer (Berlin) at Triosys"
+    mp["Date"] = "Mon, 14 Dec 2026 09:00:00 +0000"
+    mp["Message-ID"] = "<li-triosys@linkedin.com>"
+    # Stripped plain-text fallback (>40 chars) that omits the employer's rejection paragraph.
+    mp.set_content(
+        "Your update from Triosys\nSenior Backend Engineer (Berlin)\n"
+        "View application status on LinkedIn: https://www.linkedin.com/comm/jobs/view/123456\n"
+        "LinkedIn Corporation, 1000 W Maude Ave, Sunnyvale, CA."
+    )
+    mp.add_alternative(
+        "<html><body>"
+        "<h2>Your update from Triosys</h2>"
+        "<p>Senior Backend Engineer (Berlin) · Triosys · Berlin, Germany</p>"
+        "<p>Thank you for your interest in the Senior Backend Engineer (Berlin) position at "
+        "Triosys in Berlin, Germany. Unfortunately, we will not be moving forward with your "
+        "application, but we appreciate your time and interest in Triosys.</p>"
+        "<p>Regards, Triosys</p>"
+        "<h3>Top jobs looking for your skills</h3>"
+        "<p>(Senior) Agentic AI Algorithm Engineer (w/m/d) - CARIAD · Munich, Bavaria, Germany</p>"
+        "</body></html>",
+        subtype="html",
+    )
+    extracted = body_text(mp.as_bytes())
+    assert "will not be moving forward" in extracted
+
+    msg = _msg(
+        key="li-triosys",
+        folder="primary",
+        sender_name="LinkedIn",
+        sender_address="jobs-noreply@linkedin.com",
+        subject="Your application to Senior Backend Engineer (Berlin) at Triosys",
+        body=extracted,
+        day=date(2026, 12, 14),
+    )
+    verdict = classify(msg)
+    assert verdict is not None and verdict.kind == "rejection"
+
+    settings = Settings(_env_file=None, TAILRD_DATA_DIR=str(tmp_path / "data"))  # type: ignore[call-arg]
+    repo = TrackerRepo(settings.data_dir / "tailrd.db")
+    triosys = _add(repo, "Triosys", "Senior Backend Engineer (Berlin)", status="applied")
+    cariad = _add(repo, "CARIAD SE", "Agentic AI Algorithm Engineer", status="applied")
+    assert triosys.id is not None and cariad.id is not None
+
+    # Matches Triosys and auto-updates it to rejected.
+    res = scan(settings, source=_FakeSource([msg]), today=date(2026, 12, 14), auto_apply=True)
+    assert [(a.proposal.app_id, a.proposal.proposed_status) for a in res.applied] == [
+        (triosys.id, "rejected")
+    ]
+    assert repo.get(triosys.id).status == "rejected"  # type: ignore[union-attr]
+    assert repo.get(cariad.id).status == "applied"  # type: ignore[union-attr]
+
+    # Even if Triosys were absent, CARIAD in "Top jobs looking for your skills" must NEVER match.
+    assert best_match([cariad], msg)[0] is None
+    assert no_network == []
+
+
+def test_generic_multiword_company_word_job_id_and_draft_guard(
+    tmp_path: Path, no_network: list[str]
+) -> None:
+    settings = Settings(_env_file=None, TAILRD_DATA_DIR=str(tmp_path / "data"))  # type: ignore[call-arg]
+    repo = TrackerRepo(settings.data_dir / "tailrd.db")
+    ml_reply = _add(
+        repo,
+        "Machine Learning Reply",
+        "Agentic AI Software Engineer",
+        job_id="Machine",
+        status="draft",
+    )
+    _add(repo, "Iterable", "Machine Learning Engineer", status="rejected")
+    _add(
+        repo,
+        "HelloFresh",
+        "Senior Machine Learning Product Engineer",
+        status="rejected",
+    )
+    assert ml_reply.id is not None
+
+    unrelated = [
+        _msg(
+            key="iter-rej",
+            folder="trash",
+            sender_name="Iterable Hiring Team",
+            sender_address="no-reply@iterable.com",
+            subject="Following up on your application for the role at Iterable",
+            body=(
+                "Thank you for applying for the Machine Learning Engineer role at Iterable. "
+                "Unfortunately we are unable to move forward at this time. Please do not reply."
+            ),
+            day=date(2026, 12, 7),
+        ),
+        _msg(
+            key="hf-rcpt",
+            folder="trash",
+            sender_name="HelloFresh",
+            sender_address="no-reply@hellofresh.com",
+            subject="Thank you for applying to HelloFresh!",
+            body=(
+                "Thank you for applying for the Senior Machine Learning Product Engineer role. "
+                "Please do not reply to this automated message."
+            ),
+            day=date(2026, 12, 5),
+        ),
+        _msg(
+            key="li-alert",
+            folder="primary",
+            sender_name="LinkedIn Job Alerts",
+            sender_address="jobalerts-noreply@linkedin.com",
+            subject=(
+                "Simi Reality Motion Systems Machine Learning Engineer and 39 other jobs "
+                "you may be interested in"
+            ),
+            body="Machine Learning Engineer jobs matching your profile. Please do not reply.",
+            day=date(2026, 12, 8),
+        ),
+    ]
+    res = scan(settings, source=_FakeSource(unrelated), today=date(2026, 12, 14))
+    assert res.proposals == []
+    assert repo.get(ml_reply.id).status == "draft"  # type: ignore[union-attr]
+
+    # A real rejection directly naming "Machine Learning Reply" matches, but a draft->rejected
+    # jump waits for review even when auto_apply=True.
+    real_rej = _msg(
+        key="mlr-rej",
+        folder="primary",
+        sender_name="Machine Learning Reply Recruiting",
+        sender_address="jobs@smartrecruiters.com",
+        subject="Your application at Machine Learning Reply",
+        body="Unfortunately, we will not be moving forward with your application.",
+        day=date(2026, 12, 10),
+    )
+    res2 = scan(settings, source=_FakeSource([real_rej]), today=date(2026, 12, 14), auto_apply=True)
+    assert res2.applied == []
+    assert [(p.app_id, p.proposed_status) for p in res2.proposals] == [(ml_reply.id, "rejected")]
+    assert repo.get(ml_reply.id).status == "draft"  # type: ignore[union-attr]
     assert no_network == []
 
 
@@ -1161,6 +1300,39 @@ def test_settings_saves_gmail_without_echoing_password(
     assert "TAILRD_GMAIL_APP_PASSWORD=abcdefghijklmnop" in env_text
     assert "TAILRD_MAIL_SCAN_DAYS=45" in env_text
     assert "TAILRD_MAIL_FOLDERS=primary,spam" in env_text
+
+    # Folders render in canonical order (Primary, Updates, Spam, Trash, All Mail) with presets.
+    settings_html = client.get("/settings").text
+    positions = [
+        settings_html.index(f'value="{f}"')
+        for f in ("primary", "updates", "spam", "trash", "all_mail")
+    ]
+    assert positions == sorted(positions)
+    assert "Recommended" in settings_html and "Include archive" in settings_html
+
+    mail_html = client.get("/tracker/mail").text
+    mail_positions = [
+        mail_html.index(f'value="{f}"') for f in ("primary", "updates", "spam", "trash", "all_mail")
+    ]
+    assert mail_positions == sorted(mail_positions)
+
+    # Saving defaults directly from /tracker/mail updates .env and active settings cleanly.
+    saved_defaults = client.post(
+        "/tracker/mail/defaults",
+        data={"days": "10", "folders": ["trash", "updates", "primary", "spam"]},
+    )
+    assert saved_defaults.status_code == 200
+    assert "Saved default Gmail scan settings" in saved_defaults.text
+    env_after = (tmp_path / ".env").read_text(encoding="utf-8")
+    assert "TAILRD_MAIL_SCAN_DAYS=10" in env_after
+    assert "TAILRD_MAIL_FOLDERS=primary,updates,spam,trash" in env_after
+
+    # Settings validator normalizes folder order cleanly and defaults to 10 days / all except All Mail.
+    defaults = Settings(_env_file=None)  # type: ignore[call-arg]
+    assert defaults.mail_scan_days == 10
+    assert defaults.mail_folders == "primary,updates,spam,trash"
+    reordered = Settings(_env_file=None, TAILRD_MAIL_FOLDERS="trash,all_mail,primary")  # type: ignore[call-arg]
+    assert reordered.mail_folders == "primary,trash,all_mail"
 
     # Doctor reports Gmail configured without exposing the full address or password.
     checks = {c.name: c for c in run_checks(client.app.state.settings)}  # type: ignore[attr-defined]

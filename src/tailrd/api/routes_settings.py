@@ -15,6 +15,7 @@ from tailrd.api.routes_profile import error_page, profile_service, redirect, ren
 from tailrd.config import DEFAULT_EXTRACT_MODELS, DEFAULT_WRITE_MODELS, Provider, Settings
 from tailrd.errors import ConfigError, ProfileValidationError, TailrdError
 from tailrd.llm.ollama import list_models
+from tailrd.mail.models import FOLDER_DESCRIPTIONS, FOLDER_LABELS, FOLDER_PRESETS, FOLDERS
 from tailrd.output.mirror import (
     count_local_files,
     is_wsl,
@@ -110,6 +111,10 @@ async def settings_page(request: Request) -> Response:
         "gmail_configured": s.gmail_configured,
         "mail_scan_days": s.mail_scan_days,
         "mail_folders": [f.strip() for f in s.mail_folders.split(",") if f.strip()],
+        "all_mail_folders": FOLDERS,
+        "folder_labels": FOLDER_LABELS,
+        "folder_descriptions": FOLDER_DESCRIPTIONS,
+        "folder_presets": FOLDER_PRESETS,
     }
     return render_page(request, "settings.html", ctx)
 
@@ -214,11 +219,7 @@ async def settings_save(
                 except ValueError:
                     chosen_mail_days = s.mail_scan_days
                 mail_updates["TAILRD_MAIL_SCAN_DAYS"] = str(chosen_mail_days)
-            picked_folders = [
-                f
-                for f in ("primary", "updates", "all_mail", "spam", "trash")
-                if f in {x.strip().lower() for x in mail_folders}
-            ]
+            picked_folders = [f for f in FOLDERS if f in {x.strip().lower() for x in mail_folders}]
             if picked_folders:
                 chosen_mail_folders = ",".join(picked_folders)
                 mail_updates["TAILRD_MAIL_FOLDERS"] = chosen_mail_folders
@@ -286,6 +287,8 @@ async def settings_save(
             s.gmail_app_password = SecretStr(clean_gmail_pw)
         s.mail_scan_days = chosen_mail_days
         s.mail_folders = chosen_mail_folders
+        request.app.state.mail_last_folders = None
+        request.app.state.mail_last_days = None
 
         # Also sync preferred_layout into saved profile preferences if a profile exists.
         store = profile_service(request).store

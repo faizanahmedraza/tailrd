@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.34.4 (2026-12-14)
+
+- Improved Gmail reply scanning, matching, and folder settings:
+  - Prefer rendered HTML email bodies (`text/html`) over stripped `text/plain` fallbacks in `mail/gmail.py` (with zero-width character stripping), catching LinkedIn and modern ATS rejection/update cards previously missed.
+  - Strip appended job-recommendation footers (`"Top jobs looking for your skills"`, `"Recommended jobs"`, `"Passende Jobs"`, etc.) before classification and matching (`mail/classify.py`, `mail/match.py`) and skip dedicated job-alert senders (`jobalerts-noreply@`).
+  - Hardened company & job-ID matching (`mail/match.py`, `mail/service.py`): expanded generic tokens (`machine`, `learning`, `reply`, etc.), required contiguous phrase matching for multi-word company names, required digit-bearing non-year ATS reference codes in `is_searchable_job_id()`, held direct `draft -> rejected` transitions for review, and deduplicated `Pending review` to at most one decisive proposal per application.
+  - Reordered Gmail folders canonically to **Primary → Updates → Spam → Trash → All Mail**, changed default lookback window from 30 to **10 days** (`primary,updates,spam,trash` default), added a shared 5-tile folder picker with presets (**Recommended**, **Include archive**, **Inbox only**) across `/tracker/mail` and `/settings`, and added one-click **Save as default** (`POST /tracker/mail/defaults`, plus `formaction` support in `app.js`).
+
 ## 0.34.3 (2026-12-14)
 
 - Removed Web UI Demo page (`/demo`, `routes_demo.py`, `demo.html`) and replaced demo links in the footer, Home, and New application pages with **Take the tour** (CLI `tailrd demo` remains available).

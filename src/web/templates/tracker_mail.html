@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_mail_folders.html" import mail_folder_picker %}
 {% block title %}Check Gmail - Tailrd{% endblock %}
 {% block content %}
 <div class="page-head" style="max-width:none">
@@ -28,32 +29,23 @@
 </div>
 {% else %}
 <form method="post" action="/tracker/mail/scan" class="card" data-busy="Scanning Gmail (read-only)...">
-  <div class="two-col">
-    <div>
-      <span style="display:block;font-weight:600;margin-bottom:6px">Folders to scan</span>
-      <div class="actions" style="margin-top:0">
-        {% for f in folders %}
-        <label class="inline choice">
-          <input type="checkbox" name="folders" value="{{ f }}"{% if f in selected_folders %} checked{% endif %}>
-          <span>{{ folder_labels[f] }}</span>
-        </label>
-        {% endfor %}
-      </div>
-    </div>
-    <div>
+  {{ mail_folder_picker("folders", folders, folder_labels, folder_descriptions, folder_presets, selected_folders, heading="Folders to scan") }}
+  <div class="mail-scan-options">
+    <div class="mail-scan-days">
       <label for="scan-days" style="margin-top:0">Look back (days)</label>
-      <input id="scan-days" name="days" type="number" min="1" max="365" value="{{ days }}" style="max-width:10rem">
+      <input id="scan-days" name="days" type="number" min="1" max="365" value="{{ days }}" style="max-width:8.5rem">
     </div>
-  </div>
-  <div style="margin-top:10px">
-    <label class="inline choice">
-      <input type="checkbox" name="auto_apply" value="1" checked>
-      <span><strong>Automatically update matched application statuses in Applications tracker</strong> (rejected, interview, offer, applied). Ambiguous multi-role matches stay below for your review.</span>
-    </label>
+    <div class="mail-scan-auto">
+      <label class="inline choice" style="margin:0">
+        <input type="checkbox" name="auto_apply" value="1" checked>
+        <span><strong>Automatically update matched application statuses</strong> (rejected, interview, offer, applied). Ambiguous multi-role matches and unsubmitted drafts stay below for your review.</span>
+      </label>
+    </div>
   </div>
   <p class="hint">Connected as <code>{{ gmail_address or 'configured test source' }}</code>. Read-only IMAP (<code>EXAMINE</code> + <code>BODY.PEEK</code>); emails stay untouched and are checked locally with German and English rules (no AI key needed).</p>
   <div class="actions">
     <button type="submit" class="primary">Scan Gmail now</button>
+    <button type="submit" formaction="/tracker/mail/defaults" data-busy="Saving default Gmail settings...">Save as default</button>
     <a class="button" href="/tracker">&larr; Back to applications</a>
   </div>
 </form>

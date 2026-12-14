@@ -92,6 +92,8 @@ def create_app(settings: Settings | None = None, llm: LlmClient | None = None) -
     app.state.mail_source = None
     app.state.mail_pending = []
     app.state.mail_unmatched = []  # replies from the last scan that matched no application
+    app.state.mail_last_folders = None
+    app.state.mail_last_days = None
     templates = Jinja2Templates(
         directory=str(WEB_TEMPLATES_DIR),
         context_processors=[

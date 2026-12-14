@@ -322,13 +322,49 @@ THRESHOLD = 2
 # Bulk mail: job alerts and newsletters mention companies and "apply" without being a reply.
 _BULK = _rx(
     r"\b(?:job alerts?|jobalarm|jobs? for you|recommended jobs|jobempfehlungen|"
-    r"new jobs? (?:matching|for)|passende jobs|stellenangebote für sie|newsletter)\b"
+    r"new jobs? (?:matching|for)|other jobs? you may be interested in|"
+    r"passende jobs|stellenangebote für sie|newsletter)\b"
 )
+_BULK_SENDER = re.compile(r"^(?:job[-_]?alerts?|jobalarm)(?:[-_.+]|$)", re.IGNORECASE)
+
+# Appended job-recommendation footers in real LinkedIn / Indeed / JOIN / StepStone replies.
+# Stripped before classification and company matching so suggested jobs never hijack a reply.
+_REC_FOOTER = _rx(
+    r"(?:^|\n|\s{2,}|(?<=[.!?])\s+)(?:"
+    r"top jobs? looking for your skills|"
+    r"jobs? you may be interested in|"
+    r"jobs? recommended for you|"
+    r"recommended jobs?(?: for you)?|"
+    r"more jobs? for you|"
+    r"similar jobs?(?: for you)?|"
+    r"other jobs? you might like|"
+    r"jobs? (?:based on|matching) your|"
+    r"top-?jobs? für ihre fähigkeiten|"
+    r"passende jobs?|"
+    r"ähnliche jobs?|"
+    r"weitere jobs? für sie|"
+    r"jobempfehlungen"
+    r")\b"
+)
+
+
+def is_bulk_sender(address: str) -> bool:
+    """True for dedicated job-alert senders (e.g. jobalerts-noreply@linkedin.com)."""
+    local = address.strip().partition("@")[0]
+    return bool(local and _BULK_SENDER.match(local))
+
+
+def strip_job_recommendations(body: str) -> str:
+    """Drop appended 'Top jobs looking for your skills' / 'Recommended jobs' footers."""
+    match = _REC_FOOTER.search(body)
+    if match is not None and match.start() >= 40:
+        return body[: match.start()].rstrip()
+    return body
 
 
 def _text(message: MailMessage) -> tuple[str, str]:
     subject = re.sub(r"\s+", " ", message.subject).strip()
-    body = re.sub(r"\s+", " ", message.body).strip()
+    body = re.sub(r"\s+", " ", strip_job_recommendations(message.body)).strip()
     return subject, body
 
 
@@ -362,6 +398,8 @@ def _first_valid_hit(pattern: re.Pattern[str], text: str, *, guard_positive: boo
 
 def classify(message: MailMessage) -> Classification | None:
     """The kind of reply this email is, with the deciding phrase, or None when it is none."""
+    if is_bulk_sender(message.sender_address):
+        return None
     subject, body = _text(message)
     # Only check the subject for bulk alerts/newsletters: real Indeed/JOIN/LinkedIn confirmation
     # emails often put "Recommended jobs", "Job alerts", or "Newsletter" links in their footer.

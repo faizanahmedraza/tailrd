@@ -121,19 +121,21 @@ class Settings(BaseSettings):
     gmail_app_password: SecretStr = Field(
         SecretStr(""), validation_alias="TAILRD_GMAIL_APP_PASSWORD"
     )
-    mail_scan_days: int = Field(30, ge=1, le=365, validation_alias="TAILRD_MAIL_SCAN_DAYS")
+    mail_scan_days: int = Field(10, ge=1, le=365, validation_alias="TAILRD_MAIL_SCAN_DAYS")
     mail_folders: str = Field("primary,updates,spam,trash", validation_alias="TAILRD_MAIL_FOLDERS")
 
     @field_validator("mail_folders")
     @classmethod
     def _check_mail_folders(cls, value: str) -> str:
+        order = ("primary", "updates", "spam", "trash", "all_mail")
         chosen = [f.strip().lower() for f in value.split(",") if f.strip()]
-        bad = [f for f in chosen if f not in ("primary", "updates", "all_mail", "spam", "trash")]
+        bad = [f for f in chosen if f not in order]
         if bad or not chosen:
             raise ValueError(
-                "TAILRD_MAIL_FOLDERS takes primary, updates, all_mail, spam and/or trash, comma-separated"
+                "TAILRD_MAIL_FOLDERS takes primary, updates, spam, trash and/or all_mail, comma-separated"
             )
-        return ",".join(dict.fromkeys(chosen))
+        wanted = set(chosen)
+        return ",".join(f for f in order if f in wanted)
 
     max_cv_upload_bytes: int = 10 * 1024 * 1024
     max_photo_upload_bytes: int = 5 * 1024 * 1024

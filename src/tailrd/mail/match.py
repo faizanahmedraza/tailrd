@@ -6,6 +6,7 @@ import re
 from dataclasses import dataclass, field
 from functools import cached_property, lru_cache
 
+from tailrd.mail.classify import strip_job_recommendations
 from tailrd.mail.models import MailMessage
 from tailrd.models.application import Application
 
@@ -25,6 +26,14 @@ _GENERIC = {
     "code", "work", "team", "hire", "hiring", "apply", "product", "platform", "project",
     "research", "science", "security", "robotics", "embedded", "mobile", "web", "app", "scale",
     "core", "open", "next", "focus", "impact", "smart", "craft", "linear",
+    "machine", "learning", "reply", "artificial", "intelligence", "agentic", "analytics",
+    "automation", "autonomous", "aerospace", "ai", "ml", "it", "io", "hq", "search", "hub",
+    "mail", "email", "message", "hello", "welcome", "update", "status", "enterprise", "ventures",
+    "capital", "finance", "financial", "logistics", "mobility", "commerce", "marketing",
+    "payments", "management", "operations", "infrastructure", "electronics", "communications",
+    "information", "computing", "computer", "interactive", "creative", "innovation", "innovations",
+    "strategy", "strategic", "dynamics", "quantum", "cyber", "neural", "deep", "auto", "works",
+    "factory", "agency", "institute", "academy", "foundation", "center", "centre",
 }  # fmt: skip
 _ROLE_STOP = {
     "senior", "junior", "lead", "staff", "principal", "head", "mid", "and", "und", "for", "der",
@@ -68,12 +77,32 @@ def is_ats(domain: str) -> bool:
     return any(ats in domain for ats in ATS_DOMAINS)
 
 
+_YEAR_ONLY = re.compile(r"^(?:19|20)\d{2}$")
+
+
+def is_searchable_job_id(ref: str) -> bool:
+    """True when a tracked job_id looks like a real ATS reference code, not a plain word or year."""
+    cleaned = ref.strip()
+    if len(cleaned) < 4 or cleaned.casefold().startswith("ref-"):
+        return False
+    if not any(ch.isdigit() for ch in cleaned):
+        return False
+    return _YEAR_ONLY.fullmatch(cleaned) is None
+
+
+@lru_cache(maxsize=4096)
+def _phrase_regex(tokens: tuple[str, ...]) -> re.Pattern[str]:
+    sep = r"[\s\-_&/.]+"
+    return re.compile(r"\b" + sep.join(re.escape(t) for t in tokens) + r"\b", re.IGNORECASE)
+
+
 class _View:
     """An email split into words once, however many applications it is compared with."""
 
     def __init__(self, message: MailMessage) -> None:
         self.message = message
-        self.text = f"{message.subject}\n{message.body}"
+        self.body = strip_job_recommendations(message.body)
+        self.text = f"{message.subject}\n{self.body}"
         self.domain = re.sub(r"[^a-z0-9]", "", message.sender_domain.rsplit(".", 1)[0])
         local = message.sender_address.partition("@")[0].casefold()
         self.local_words = (
@@ -106,31 +135,43 @@ def _company_score(app: Application, view: _View) -> tuple[int, str]:
     tokens, distinctive = _company_tokens(app.company)
     if not tokens:
         return 0, ""
-    needed = tokens[:1] if distinctive else tokens
     first = tokens[0]
     joined_company = "".join(tokens)
     domain = view.domain
-    if first == domain or (len(joined_company) >= 4 and joined_company == domain):
+    if len(joined_company) >= 4 and joined_company == domain:
+        return 5, "sender address"
+    if (distinctive or len(tokens) == 1) and first == domain:
         return 5, "sender address"
     if distinctive and len(first) >= 4 and first in domain:
         return 5, "sender address"
     if distinctive and (first in view.local_words or joined_company in view.local_words):
         return 5, "sender address"
-    if all(t in view.name_words for t in needed):
-        return 4, "sender name"
-    # Single common English/German words (e.g. a company literally named "develop") must match
-    # the sender, never casual words inside another company's email body or subject.
-    if not distinctive and len(needed) == 1:
-        return 0, ""
-    text_words = view.text_words
-    if all(t in text_words for t in needed) or (len(tokens) >= 2 and joined_company in text_words):
-        subject_words = view.subject_words
-        if all(t in subject_words for t in needed) or joined_company in subject_words:
+    if len(tokens) == 1:
+        if first in view.name_words:
+            return 4, "sender name"
+        # Single common English/German words (e.g. a company literally named "develop") must match
+        # the sender, never casual words inside another company's email body or subject.
+        if not distinctive:
+            return 0, ""
+        if first in view.subject_words:
             return 4, "subject"
-        # A distinctive company name as an exact whole word in the body (common for ATS portals
-        # like JOIN, LinkedIn, Ashby, Greenhouse) is strong enough on its own, while still
-        # ranking below a sender or subject match for another company.
-        return (3, "email text") if distinctive else (2, "email text")
+        if first in view.text_words:
+            # A distinctive company name as an exact whole word in the body (common for ATS portals
+            # like JOIN, LinkedIn, Ashby, Greenhouse) is strong enough on its own, while still
+            # ranking below a sender or subject match for another company.
+            return 3, "email text"
+        return 0, ""
+    # Multi-word company names: match the contiguous phrase (or joined form) so scattered common
+    # words ("Machine Learning ... please do not reply") never false-match "Machine Learning Reply".
+    phrase = _phrase_regex(tokens)
+    if phrase.search(view.message.sender_name) or (
+        distinctive and all(t in view.name_words for t in tokens)
+    ):
+        return 4, "sender name"
+    if phrase.search(view.message.subject) or joined_company in view.subject_words:
+        return 4, "subject"
+    if phrase.search(view.text) or joined_company in view.text_words:
+        return (3, "email text") if (distinctive or len(tokens) >= 3) else (2, "email text")
     return 0, ""
 
 
@@ -154,7 +195,7 @@ def _role_score(app: Application, text_words: set[str]) -> int:
 
 def _job_id_hit(app: Application, subject_body: str) -> bool:
     ref = app.job_id.strip()
-    if len(ref) < 4 or ref.casefold().startswith("ref-"):  # generated slugs are not in emails
+    if not is_searchable_job_id(ref):
         return False
     return (
         re.search(rf"(?<![\w-]){re.escape(ref)}(?![\w-])", subject_body, re.IGNORECASE) is not None

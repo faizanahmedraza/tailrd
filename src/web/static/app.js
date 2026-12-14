@@ -782,9 +782,13 @@
       const label = (sub && (sub.dataset.confirmLabel || sub.textContent.trim())) || "Confirm";
       if (!(await confirmDialog(form.dataset.confirm, label))) return;
     }
-    // A field named "action" would shadow form.action, so read the attribute.
-    const formUrl = new URL(form.getAttribute("action") || window.location.href, window.location.href).href;
     const button = ev.submitter || form.querySelector("[type=submit]");
+    // A field named "action" would shadow form.action, so read attributes (respecting button formaction).
+    const actionAttr =
+      (button && button.getAttribute("formaction")) ||
+      form.getAttribute("action") ||
+      window.location.href;
+    const formUrl = new URL(actionAttr, window.location.href).href;
     // Capture FormData BEFORE disabling the submitter button so its name/value (e.g. action=confirm) is included!
     const formData = new FormData(form, ev.submitter || undefined);
     if (ev.submitter && ev.submitter.name && !formData.has(ev.submitter.name)) {
@@ -793,7 +797,10 @@
     const origButtonText = button ? button.textContent : "";
     const openInNewTab = form.hasAttribute("data-new-tab");
     const newTab = openInNewTab ? window.open("", "_blank") : null;
-    const busyText = form.dataset.busy || "Processing... Please wait.";
+    const busyText =
+      (button && button.getAttribute("data-busy")) ||
+      form.dataset.busy ||
+      "Processing... Please wait.";
     const notifyTitle = (button && button.getAttribute("data-notify-title")) || form.getAttribute("data-notify-title") || "";
     const notifyBody = (button && button.getAttribute("data-notify-body")) || form.getAttribute("data-notify-body") || "";
     if (newTab && !newTab.closed) {
@@ -1337,6 +1344,42 @@
       }
     });
   }
-  document.addEventListener("DOMContentLoaded", () => formatLocalTimes());
-  document.addEventListener("tailrd:page-updated", () => formatLocalTimes());
+  // Wire Gmail folder preset pills (Recommended / Include archive / Inbox only).
+  function wireFolderPickers(root = document) {
+    root.querySelectorAll("[data-folder-picker]").forEach((picker) => {
+      if (picker.dataset.folderPickerWired) return;
+      picker.dataset.folderPickerWired = "1";
+      const boxes = () => Array.from(picker.querySelectorAll('input[type="checkbox"]'));
+      const presets = Array.from(picker.querySelectorAll("[data-folder-preset]"));
+      const syncPresets = () => {
+        const active = boxes()
+          .filter((b) => b.checked)
+          .map((b) => b.value)
+          .join(",");
+        presets.forEach((btn) => {
+          btn.setAttribute("aria-pressed", btn.dataset.folderPreset === active ? "true" : "false");
+        });
+      };
+      presets.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const wanted = new Set((btn.dataset.folderPreset || "").split(",").filter(Boolean));
+          boxes().forEach((b) => {
+            b.checked = wanted.has(b.value);
+          });
+          syncPresets();
+        });
+      });
+      picker.addEventListener("change", syncPresets);
+      syncPresets();
+    });
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    formatLocalTimes();
+    wireFolderPickers();
+  });
+  document.addEventListener("tailrd:page-updated", () => {
+    formatLocalTimes();
+    wireFolderPickers();
+  });
 })();

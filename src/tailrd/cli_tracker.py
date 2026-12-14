@@ -194,7 +194,7 @@ def scan_mail(
     folders: str | None = typer.Option(
         None,
         "--folders",
-        help="Comma-separated Gmail folders: primary,updates,all_mail,spam,trash (default: TAILRD_MAIL_FOLDERS).",
+        help="Comma-separated Gmail folders: primary,updates,spam,trash,all_mail (default: TAILRD_MAIL_FOLDERS).",
     ),
     apply: bool = typer.Option(
         False,
@@ -208,7 +208,7 @@ def scan_mail(
         "and emails about a tracked company whose meaning was unclear.",
     ),
 ) -> None:
-    """Scan Gmail (Primary, Updates, All Mail, Spam, Trash) for employer replies."""
+    """Scan Gmail (Primary, Updates, Spam, Trash, All Mail) for employer replies."""
     settings = get_settings()
     chosen_folders = [f.strip() for f in folders.split(",") if f.strip()] if folders else None
     result = scan(settings, folders=chosen_folders, days=days)

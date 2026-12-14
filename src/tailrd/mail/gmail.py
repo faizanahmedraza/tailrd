@@ -131,6 +131,13 @@ def _received(msg: EmailMessage) -> datetime | None:
     return dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt.astimezone(UTC)
 
 
+_INVISIBLE = re.compile(r"[\u200b-\u200f\u00ad\ufeff]+")
+
+
+def _clean_text(text: str) -> str:
+    return _INVISIBLE.sub("", text).strip()
+
+
 def _part_text(part: MIMEPart | None) -> str:
     if part is None:
         return ""
@@ -140,17 +147,22 @@ def _part_text(part: MIMEPart | None) -> str:
         return ""
     if not isinstance(content, str):
         return ""
-    return html_to_text(content) if part.get_content_subtype() == "html" else content.strip()
+    raw = html_to_text(content) if part.get_content_subtype() == "html" else content
+    return _clean_text(raw)
 
 
 def body_text(raw: bytes) -> str:
-    """Plain text of a full email (text part preferred, falling back to HTML if plain is empty/stub)."""
+    """Readable text of a full email (HTML preferred when present, falling back to plain text).
+
+    Modern portals such as LinkedIn often put the actual employer update only in the HTML card
+    while leaving a stripped URL/footer fallback in text/plain.
+    """
     msg = _header_text(raw)
-    plain = _part_text(msg.get_body(preferencelist=("plain",)))
-    if len(plain) >= 40:
-        return plain[:MAX_TEXT_CHARS]
     html = _part_text(msg.get_body(preferencelist=("html",)))
-    chosen = html if len(html) > len(plain) else plain
+    if len(html) >= 40:
+        return html[:MAX_TEXT_CHARS]
+    plain = _part_text(msg.get_body(preferencelist=("plain",)))
+    chosen = plain if len(plain) > len(html) else html
     return chosen[:MAX_TEXT_CHARS]
 
 

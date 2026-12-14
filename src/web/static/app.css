@@ -1594,3 +1594,60 @@ details.drafts-details > summary.drafts-head::before { top: 18px; }
 details.drafts-details[open] > summary.drafts-head::before { top: 15px; }
 details.drafts-details > summary.drafts-head h2 { margin: 0; }
 details.drafts-details[open] > summary.drafts-head { margin-bottom: var(--s2); }
+
+/* ---------- Gmail folder picker ---------- */
+.folder-picker { display: flex; flex-direction: column; gap: var(--s3); }
+.folder-picker-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2) var(--s3);
+}
+.folder-picker-title { font-weight: 600; font-size: var(--fs-sm); color: var(--text); }
+.folder-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.folder-preset-btn[aria-pressed="true"] {
+  border-color: var(--primary);
+  background: var(--primary-soft, rgba(13, 148, 136, 0.14));
+  color: var(--text);
+}
+.folder-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: var(--s2);
+}
+.folder-tile {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+.folder-tile:hover { border-color: var(--border-strong); }
+.folder-tile:has(input:checked) {
+  border-color: var(--primary);
+  background: var(--primary-soft, rgba(13, 148, 136, 0.08));
+}
+.folder-tile input[type="checkbox"] {
+  margin: 3px 0 0;
+  flex: none;
+}
+.folder-tile-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.folder-tile-name { font-weight: 600; font-size: var(--fs-sm); line-height: 1.25; color: var(--text); }
+.folder-tile-desc { font-size: var(--fs-xs); line-height: 1.35; color: var(--text-muted); }
+.mail-scan-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3) var(--s5);
+  margin-top: var(--s4);
+  padding-top: var(--s4);
+  border-top: var(--rule);
+}
+.mail-scan-days { flex: 0 0 auto; }
+.mail-scan-auto { flex: 1 1 280px; }
