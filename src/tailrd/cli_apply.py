@@ -19,6 +19,7 @@ from tailrd.cli_common import handle_errors, optional_llm
 from tailrd.cli_job import ask_gap_questions, check_duplicate, read_job
 from tailrd.config import Settings, get_settings
 from tailrd.errors import ProfileValidationError
+from tailrd.jd.drafts import DraftStore
 from tailrd.jd.extractor import extract_jd
 from tailrd.llm.base import LlmClient
 from tailrd.models.documents import ApplicationOptions, PersonalField
@@ -235,7 +236,14 @@ def apply(
 
     jd, llm = read_job(settings, file, url, paste, no_ai, draft)
     check_duplicate(settings, jd, yes)
-    records = ask_gap_questions(store, profile, jd) if ask and not yes else []
+    saved = DraftStore(settings.data_dir / "drafts").load(draft) if draft else None
+    earlier = saved.answers if saved is not None else []  # answers given before for this job
+    asked = (
+        ask_gap_questions(store, profile, jd, {r.question_key for r in earlier})
+        if ask and not yes
+        else []
+    )
+    records = [*earlier, *asked]
 
     registry = TemplateRegistry()
     assets = assets_for(profile, store)

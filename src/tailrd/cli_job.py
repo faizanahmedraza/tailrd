@@ -124,11 +124,18 @@ def check_duplicate(settings: Settings, jd: JobDescription, yes: bool) -> None:
 
 
 def ask_gap_questions(
-    store: ProfileStore, profile: Profile, jd: JobDescription
+    store: ProfileStore, profile: Profile, jd: JobDescription, handled: set[str] | None = None
 ) -> list[AnswerRecord]:
-    """Ask what the profile cannot answer. Returns the answers given for this job."""
+    """Ask what the profile cannot answer, skipping questions in `handled` (already answered
+    for this job). Returns the answers given now."""
     log = AnswersLog(store.answers_path)
-    gaps = detect_gaps(profile, jd, log.answered(only_saved=True), log.known_gaps(), date.today())
+    gaps = [
+        g
+        for g in detect_gaps(
+            profile, jd, log.answered(only_saved=True), log.known_gaps(), date.today()
+        )
+        if g.question.key not in (handled or set())
+    ]
     if not gaps:
         typer.echo("\nYour profile covers this job. Nothing to ask.")
         return []

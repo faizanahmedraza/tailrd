@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.34.8 (2026-12-14)
+
+- Reused previously saved per-job answers when continuing an unfinished job with `tailrd apply --draft <id>` (`cli_apply.py`, `cli_job.py` `ask_gap_questions(handled=...)`), skipping questions already answered for that job, with integration coverage in `tests/integration/test_cli_apply.py` and updated `docs/Tasks.md` (`P14-05`, `P14-06`) / `docs/Memory.md`.
+
 ## 0.34.7 (2026-12-14)
 
 - Expanded DE/EN humanizer rules (`banned_de.yaml`, `banned_en.yaml`, `generate/humanizer.py`) and writing prompts (`cv_write.md` v8, `letter_write.md` v5, `answer_write.md` v4, `answer_write_batch.md` v2) to catch Wikipedia's *Signs of AI writing* / *Anzeichen für KI-generierte Inhalte* (puffed-up significance, promotional phrasing, AI vocabulary, negative parallelisms, narrator hype, vague attributions, chatbot talk, hedges, German semicolons, and leftover markup/placeholders), with unit coverage in `tests/unit/test_letter_humanizer.py`.

@@ -118,3 +118,33 @@ def test_apply_continues_an_unfinished_job_by_its_draft_id(home: Path) -> None:
     )
     assert done.exit_code == 0, done.output
     assert "No unfinished jobs." in runner.invoke(app, ["job", "open"]).output
+
+
+def test_apply_draft_does_not_ask_again_what_was_answered_for_that_job(home: Path) -> None:
+    from datetime import date
+
+    from tailrd.gaps.detector import detect_gaps
+    from tailrd.jd.drafts import DraftRecord, DraftStore
+    from tailrd.jd.extractor import extract_jd
+    from tailrd.models.profile import AnswerRecord
+
+    profile = Profile.model_validate_json(
+        (ROOT / "samples/profile.sample.json").read_text(encoding="utf-8")
+    )
+    ProfileStore(home / "data" / "profile").save(profile)
+    jd = extract_jd((ROOT / "samples" / "jd_en.txt").read_text(encoding="utf-8"), None).jd
+    gaps = detect_gaps(profile, jd, {}, set(), date.today())
+    assert len(gaps) >= 2, "the sample job must leave at least two questions open"
+    first = gaps[0].question
+    earlier = AnswerRecord(
+        id="a1", question_key=first.key, question=first.text, answer="Yes", status="answered"
+    )
+    DraftStore(home / "data" / "drafts").save(
+        DraftRecord(id="pastedjob2", source="rules", result_jd=jd, jd=jd, answers=[earlier])
+    )
+    done = runner.invoke(
+        app, ["apply", "--draft", "pastedjob2", "--no-ai", "--lang", "en"], input="\n" * 40
+    )
+    assert done.exit_code == 0, done.output
+    assert first.text not in done.output
+    assert gaps[1].question.text in done.output
