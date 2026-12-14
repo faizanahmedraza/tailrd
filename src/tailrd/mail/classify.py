@@ -64,14 +64,17 @@ _RULES: dict[MailKind, list[tuple[re.Pattern[str], int]]] = {
             _rx(
                 r"\b(?:won't|will not|cannot|can't|unable|not (?:be )?(?:able|in a position)) "
                 r"(?:be )?(?:to )?(?:offer|consider|progress|proceed|move|advance|continue|"
-                r"invite|take your application)\b"
+                r"invite|take your application|offering|considering|progressing|proceeding|"
+                r"moving|advancing|continuing|inviting)\b"
             ),
             2,
         ),
         (
             _rx(
                 r"\b(?:move|moving|go|going|proceed|proceeding|advance|advancing|continue|"
-                r"continuing) (?:forward |ahead )?with (?:other|another|different) "
+                # "continue the selection process with other candidates"
+                r"continuing) (?:forward |ahead )?(?:(?:the|our|this) [\w-]+ (?:[\w-]+ )?)?"
+                r"with (?:other|another|different) "
                 r"(?:candidates?|applicants?)"
             ),
             2,

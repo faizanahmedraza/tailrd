@@ -214,6 +214,20 @@ def _add(
             "rejection",
         ),
         (
+            "Acme - Thank you for your application as Senior Backend Engineer (m/w/d)",
+            "Thank you for applying for the Senior Backend Engineer position at Acme. After "
+            "careful consideration, we have unfortunately decided to continue the selection "
+            "process with other candidates whose profiles align slightly better.",
+            "rejection",
+        ),
+        (
+            "Thank you from Acme",
+            "Thank you for your interest in Acme and the Senior Rust Developer opportunity. After "
+            "carefully considering your application, we wish to inform you that we won't be "
+            "proceeding with your candidacy at this time.",
+            "rejection",
+        ),
+        (
             "Absage - Entwickler",
             "Wir haben uns für einen anderen Kandidaten entschieden.",
             "rejection",
