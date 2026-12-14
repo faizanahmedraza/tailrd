@@ -17,8 +17,9 @@
       </thead>
       <tbody>
       {% for a in draft_apps %}
+        {% set app_url = "/tracker?" ~ ({'q': '#' ~ a.id} | urlencode) %}
         <tr class="draft-row">
-          <td class="cell-text" data-label="Job"><span class="muted">#{{ a.id }}</span> <strong>{{ a.role }}</strong>{% if a.company %} <span class="muted">at {{ a.company }}</span>{% endif %}</td>
+          <td class="cell-text" data-label="Job"><a href="{{ app_url }}" title="Show #{{ a.id }} in Applications tracker"><span class="muted">#{{ a.id }}</span> <strong>{{ a.role }}</strong>{% if a.company %} <span class="muted">at {{ a.company }}</span>{% endif %}</a></td>
           <td data-label="Stage">Ready to apply</td>
           {% set saved_dt = a.last_changed.astimezone() %}
           <td class="col-date" data-label="Saved"><time datetime="{{ saved_dt.isoformat() }}" data-local-time="datetime" title="{{ saved_dt.strftime('%d %b %Y, %H:%M').lstrip('0') }}"><span class="dt-date">{{ saved_dt.strftime('%d %b %Y').lstrip('0') }}</span><span class="dt-time">{{ saved_dt.strftime('%H:%M') }}</span></time></td>

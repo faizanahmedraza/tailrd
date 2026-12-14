@@ -8,11 +8,11 @@
   <link rel="icon" href="data:,">
   <link rel="preload" href="/fonts/IBMPlexSans-Regular.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/IBMPlexSerif-Medium.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/static/app.css?v=26">
+  <link rel="stylesheet" href="/static/app.css?v=28">
   <script src="/static/theme.js?v=6"></script>
   <script src="/static/notify.js?v=1" defer></script>
   <script src="/static/app.js?v=27" defer></script>
-  <script src="/static/tour.js?v=1" defer></script>
+  <script src="/static/tour.js?v=3" defer></script>
   {% block head %}{% endblock %}
 </head>
 <body>
@@ -83,7 +83,6 @@
       <span>&copy; 2026 Tailrd &middot; Local-first: your data stays on this computer unless you choose a remote AI model.</span>
       <nav aria-label="Footer">
         <button type="button" class="link-button" data-tour-start>Take the tour</button>
-        <a href="/demo"{% if current_path and current_path.startswith("/demo") %} aria-current="page"{% endif %}>Demo &amp; Guide</a>
       </nav>
     </div>
   </footer>

@@ -1,59 +1,118 @@
-// Guided tour for new users: a short walk through the main pages, one highlighted part at a time.
-// The current step lives in sessionStorage so the tour can move from page to page; Esc ends it.
+// Guided tour for Tailrd: walks through the main pages, highlighting one part at a time.
+// State lives in sessionStorage so the tour continues across page navigations; Esc ends it.
 (() => {
   const KEY = "tailrd-tour";
   const STEPS = [
     {
-      path: "/", target: null, title: "Welcome to Tailrd",
-      text: "This tour shows the places you will use, in about two minutes. Leave it any time with Esc or Skip tour.",
+      path: "/", section: "Overview", target: null, title: "Welcome to Tailrd",
+      text: "Tailrd turns one master profile into tailored, fact-checked DE/EN CVs, cover letters, and portal essay answers — all local-first on your computer.",
+      points: [
+        "Zero fabrication: every claim is verified against your real profile facts.",
+        "Privacy boundary: personal details, photo, signature & EEO data never leave your PC.",
+        "Works in the Web UI, CLI, and with AI agents via MCP.",
+      ],
     },
     {
-      path: "/", target: "nav", title: "Everything is one click away",
-      text: "Home, Roles, Profile, Applications and Settings. Job search appears here once you turn it on in Settings. The badge on the right names the AI model and says whether it runs on this computer; with several profiles, a switcher shows next to it.",
+      path: "/", section: "Navigation", target: "nav", openMenu: "nav-apply-menu",
+      title: "Compact dropdown navigation",
+      text: "Everything is organized into four clean top-level tabs so the header stays uncluttered:",
+      points: [
+        "Apply: New application, Applications tracker, Application answers, optional Job search & Gmail replies.",
+        "Profile: My profile, Best-fit roles & Master CV, and Photo & signature.",
+        "Header right: switch active profile anytime and see your current AI provider.",
+      ],
     },
     {
-      path: "/", target: "home-profile", title: "1. Your profile comes first",
-      text: "Tailrd writes only from facts in your profile, so you set it up once: upload your CV or paste its text.",
+      path: "/", section: "Home", target: "home-profile", title: "1. Build your master profile once",
+      text: "Upload your CV (PDF/DOCX/TXT) or paste its text. Tailrd extracts your experience, education, projects, and skills for you to review before saving.",
+      points: [
+        "Keep multiple profiles side by side (e.g. Data vs Backend).",
+        "Reuse confirmed gap answers automatically on future jobs.",
+      ],
     },
     {
-      path: "/", target: "home-start", title: "2. Then paste a job",
-      text: "Paste a job ad or a link. Tailrd reads the requirements and asks short questions about anything your profile does not cover.",
+      path: "/", section: "Home", target: "home-start", title: "2. Paste a job ad or link",
+      text: "Start any application by pasting the job description or URL right here.",
+      points: [
+        "Extracts must-have & nice-to-have requirements automatically.",
+        "Asks short questions only for gaps your profile does not already cover.",
+      ],
     },
     {
-      path: "/", target: "home-ai", title: "AI is optional",
-      text: "With an AI model the CV and letter are tailored to the job. Without one, Tailrd still works from your own wording. Your name, contact details, photo and signature are never sent.",
+      path: "/", section: "Privacy & AI", target: "home-ai", title: "Local-first, privacy-guarded AI",
+      text: "Run completely offline with Ollama, connect a cloud API (Gemini, OpenAI, Anthropic), or generate without AI at all.",
+      points: [
+        "Every LLM call passes through GuardedLlmClient with strict PII redaction.",
+        "Built-in humanizer removes robotic AI clichés before rendering PDFs & DOCX.",
+      ],
     },
     {
-      path: "/profile", target: "profile-main", title: "Your profile",
-      text: "Import your CV here. You review every field before anything is saved, and you can edit or remove any entry later.",
+      path: "/profile", section: "Profile", target: "profile-main", title: "Your profile & multiple profiles",
+      text: "Your single source of truth for every CV, cover letter, and portal answer.",
+      points: [
+        "Mark roles 'Only if relevant' so irrelevant jobs stay off targeted CVs.",
+        "Store local-only personal/EEO fields (gender, race/ethnicity, disability, veteran status, children) for fast portal filling.",
+        "Manage your Photo & signature under Profile → Photo & signature (auto-skipped if a posting asks for no photo).",
+      ],
     },
     {
-      path: "/jobs/new", target: "stepper", title: "Four steps for every job",
-      text: "Job description, review and questions, options, then the fit report with your PDFs. Unfinished jobs are kept as drafts, so you can come back later.",
+      path: "/jobs/new", section: "Apply", target: "stepper", title: "Four steps for every job",
+      text: "Every tailored application follows four transparent steps:",
+      points: [
+        "1. Job description → 2. Review & gap questions → 3. Layout, language & privacy options.",
+        "4. Fit report & PDFs: deterministic ATS score, live PDF preview, DOCX export, interview prep, and batch portal questions.",
+      ],
     },
     {
-      path: "/roles", target: "roles-main", title: "Best-fit roles and Master CV",
-      text: "Tailrd reads your profile and suggests the roles that fit you best, with the gaps to watch. For any of them it can write a Master CV in German and English.",
+      path: "/answers", section: "Answers", target: "answers-main", title: "Open-ended application answers",
+      text: "Handle portal essay questions ('Tell us more', 'Why us?') for any company and role — without starting a full CV run.",
+      points: [
+        "Add multiple questions and answer all of them in a single AI request.",
+        "Search tracked apps by #number (e.g. #12) or auto-tie to matching tracker applications in any status.",
+        "Review, edit, and copy — saved as answers.json & answers.md inside each job's folder, never in the database.",
+      ],
     },
     {
-      path: "/tracker", target: "tracker", title: "Find any application fast",
-      text: "Every job you generate is listed here. Results update as you type: separate names with commas, use #12 or #10-15 for numbers, or company: and status: to pick a field.",
+      path: "/roles", section: "Roles", target: "roles-main", title: "Best-fit roles & Master CV",
+      text: "Not sure which titles fit your profile best? Let Tailrd analyse your active profile.",
+      points: [
+        "Suggests strong-fit and good-fit target roles with clear reasoning and gaps to watch.",
+        "Generate reusable German & English Master CVs for any suggested role in one click.",
+      ],
     },
     {
-      path: "/tracker", target: "tracker-actions", title: "Check Gmail, export and import",
-      text: "Check Gmail looks for employer replies (read-only) and proposes status changes you confirm. Export or import your list as CSV. When a follow-up is due, a Time to follow up panel appears above the table with Done and Snooze, one at a time or all at once.",
+      path: "/tracker", section: "Applications", target: "tracker", title: "Find, resume & compare applications",
+      text: "Every generated application is tracked with status, timestamps, files, and notes.",
+      points: [
+        "Instant live search: use commas, #12 or #10-15, company:, role:, or status:.",
+        "Collapsible Drafts bar lists every 'Ready to apply' app — click #number to filter or Continue to reopen Fit report & PDFs directly.",
+        "Compare any two tailored CVs line-by-line at the bottom of this page.",
+      ],
     },
     {
-      path: "/settings", target: "settings-ai", title: "Choose your AI model",
-      text: "Use Ollama on this computer, or paste an API key for Gemini, OpenAI or Anthropic. Keys are saved in .env and never shown again. Gmail check and Job search are optional and set up further down.",
+      path: "/tracker", section: "Applications", target: "tracker-actions", title: "Gmail check, CSV & follow-ups",
+      text: "Stay on top of replies and reminders without manual spreadsheets:",
+      points: [
+        "Check Gmail scans employer replies locally (read-only, never sent to AI) and proposes status updates you confirm.",
+        "Due follow-up reminders appear in one panel with Done and Snooze (individually or all at once).",
+        "Export or import your full tracker history as CSV anytime.",
+      ],
     },
     {
-      path: "/settings", target: "settings-notify", title: "Desktop notifications",
-      text: "Turn these on to get a browser notification when a long task finishes in a background tab or a follow-up is due. Clicking a reminder opens the Applications table with only those applications.",
+      path: "/settings", section: "Settings", target: "settings-ai", title: "AI models, Gmail & extra docs",
+      text: "Configure your preferred providers and folders in one place:",
+      points: [
+        "API keys & Gmail App Password are stored in .env and never echoed back.",
+        "Enable optional live Job search, set default CV/letter layouts, and point to your additional documents folder (transcripts, certificates, references).",
+      ],
     },
     {
-      path: "/demo", target: "demo-run", title: "Try it with made-up data",
-      text: "Run the demo to see the whole flow with a sample profile. Your own profile and applications are not touched. That is the tour!",
+      path: "/settings", section: "Settings", target: "settings-notify", title: "Notifications, theme & automation",
+      text: "Finish setting up your workspace:",
+      points: [
+        "Turn on desktop notifications for long runs and due follow-up reminders, and pick light or dark theme.",
+        "Power tip: connect Tailrd's CLI & MCP server to AI coding agents for automated job search, tailoring, and portal filling.",
+      ],
     },
   ];
 
@@ -73,6 +132,26 @@
   let current = -1;
   let opener = null;
   let frame = 0;
+  let openedMenuId = null;
+
+  function setTourMenu(menuId) {
+    if (openedMenuId && openedMenuId !== menuId) {
+      const prevMenu = document.getElementById(openedMenuId);
+      const prevBtn = document.querySelector(`[aria-controls="${openedMenuId}"]`);
+      if (prevMenu) prevMenu.hidden = true;
+      if (prevBtn) prevBtn.setAttribute("aria-expanded", "false");
+      openedMenuId = null;
+    }
+    if (menuId) {
+      const menu = document.getElementById(menuId);
+      const btn = document.querySelector(`[aria-controls="${menuId}"]`);
+      if (menu && btn) {
+        menu.hidden = false;
+        btn.setAttribute("aria-expanded", "true");
+        openedMenuId = menuId;
+      }
+    }
+  }
 
   // Scroll and resize fire many times per frame; reposition once per frame.
   function schedulePlace() {
@@ -81,6 +160,7 @@
   }
 
   function end() {
+    setTourMenu(null);
     state.clear();
     current = -1;
     if (frame) { window.cancelAnimationFrame(frame); frame = 0; }
@@ -101,6 +181,7 @@
     if (index >= STEPS.length) { end(); return; }
     state.set({ i: index });
     if (window.location.pathname !== STEPS[index].path) {
+      setTourMenu(null);
       window.location.href = STEPS[index].path;
       return;
     }
@@ -139,25 +220,66 @@
     current = index;
     if (!layer) layer = build();
     const step = STEPS[index];
+    setTourMenu(step.openMenu || null);
     const { card } = layer;
     card.textContent = "";
 
+    const head = document.createElement("div");
+    head.className = "tour-head";
     const kicker = document.createElement("span");
     kicker.className = "kicker";
-    kicker.textContent = `Step ${index + 1} of ${STEPS.length}`;
+    kicker.textContent = `Step ${index + 1} of ${STEPS.length} \u00b7 ${step.section}`;
+    const close = button("\u00d7", "data-tour-skip", "tour-close");
+    close.setAttribute("aria-label", "Close tour");
+    close.title = "Close tour (Esc)";
+    head.append(kicker, close);
+
     const title = document.createElement("h2");
     title.id = "tour-title";
     title.textContent = step.title;
     const text = document.createElement("p");
     text.id = "tour-text";
     text.textContent = step.text;
+
+    const pointsList = document.createElement("ul");
+    pointsList.className = "tour-points";
+    (step.points || []).forEach((pt) => {
+      const li = document.createElement("li");
+      li.textContent = pt;
+      pointsList.appendChild(li);
+    });
+
+    const defaultHint = "Tip: use \u2190 / \u2192 keys or click any bar to jump \u00b7 Esc to close";
+    const hint = document.createElement("p");
+    hint.className = "tour-keys";
+    hint.textContent = defaultHint;
+
     const dots = document.createElement("ol");
     dots.className = "tour-dots";
-    dots.setAttribute("aria-hidden", "true");
-    STEPS.forEach((_, i) => {
-      const dot = document.createElement("li");
-      if (i <= index) dot.className = "is-on";
-      dots.appendChild(dot);
+    dots.setAttribute("aria-label", "Tour steps");
+    STEPS.forEach((s, i) => {
+      const li = document.createElement("li");
+      const dotBtn = document.createElement("button");
+      dotBtn.type = "button";
+      dotBtn.className = "tour-dot-btn" + (i < index ? " is-done" : i === index ? " is-on" : "");
+      dotBtn.setAttribute("data-tour-jump", String(i));
+      dotBtn.setAttribute("aria-label", `Go to step ${i + 1}: ${s.title}`);
+      if (i === index) dotBtn.setAttribute("aria-current", "step");
+      dotBtn.title = `${i + 1}. ${s.title}`;
+      dotBtn.addEventListener("mouseenter", () => {
+        hint.textContent = `Jump to step ${i + 1}: ${s.title}`;
+      });
+      dotBtn.addEventListener("mouseleave", () => {
+        hint.textContent = defaultHint;
+      });
+      dotBtn.addEventListener("focus", () => {
+        hint.textContent = `Jump to step ${i + 1}: ${s.title}`;
+      });
+      dotBtn.addEventListener("blur", () => {
+        hint.textContent = defaultHint;
+      });
+      li.appendChild(dotBtn);
+      dots.appendChild(li);
     });
 
     const row = document.createElement("div");
@@ -170,7 +292,10 @@
     const next = button(last ? "Finish" : "Next", "data-tour-next", "sm primary");
     nav.appendChild(next);
     row.append(skip, nav);
-    card.append(kicker, title, text, dots, row);
+
+    card.append(head, title, text);
+    if (pointsList.children.length) card.append(pointsList);
+    card.append(dots, hint, row);
 
     const target = step.target ? document.querySelector(`[data-tour="${step.target}"]`) : null;
     if (target) {
@@ -220,7 +345,10 @@
 
     let x = Math.min(Math.max(16, r.left), vw - cardW - 16);
     let y;
-    if (vh - bottom >= cardH + gap) y = bottom + gap;
+    // Keep extra clearance below the open nav dropdown on Step 2.
+    const extraBelow = step.openMenu ? 210 : 0;
+    if (vh - (bottom + extraBelow) >= cardH + gap) y = bottom + extraBelow + gap;
+    else if (vh - bottom >= cardH + gap && !step.openMenu) y = bottom + gap;
     else if (top >= cardH + gap) y = top - gap - cardH;
     else if (vw - r.right - pad >= cardW + gap + 16) {
       x = r.right + pad + gap; // beside a tall part, on the right
@@ -254,6 +382,12 @@
     const start = el.closest("[data-tour-start]");
     if (start) { opener = start; go(0); return; }
     if (!layer) return;
+    const jump = el.closest("[data-tour-jump]");
+    if (jump) {
+      const idx = Number(jump.getAttribute("data-tour-jump"));
+      if (!Number.isNaN(idx)) go(idx);
+      return;
+    }
     if (el.closest("[data-tour-next]")) go(current + 1);
     else if (el.closest("[data-tour-back]")) go(current - 1);
     else if (el.closest("[data-tour-skip]")) end();

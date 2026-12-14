@@ -145,7 +145,9 @@ def test_tracked_jobs_are_excluded_from_open_drafts_on_home_and_tracker(settings
         )
         assert app.id is not None
         assert DraftStore(settings.data_dir / "drafts").load(sid) is not None
-        assert "1 draft" in c.get("/").text and "1 unfinished" not in c.get("/").text
+        home_html = c.get("/").text
+        assert "1 draft" in home_html and "1 unfinished" not in home_html
+        assert f'href="/tracker?q=%23{app.id}"' in home_html
         assert "1 draft" in c.get("/tracker").text and "1 unfinished" not in c.get("/tracker").text
 
         # Once marked applied, Drafts disappears on both Home and Applications tracker.

@@ -314,14 +314,14 @@ def test_import_json_rejects_bad_files(client: TestClient) -> None:
     assert client.post("/profile/import-json").status_code == 400
 
 
-def test_no_sample_buttons_on_main_pages_and_demo_page_works(client: TestClient) -> None:
+def test_no_sample_buttons_on_main_pages_and_demo_page_removed(client: TestClient) -> None:
     for path in ("/", "/jobs/new", "/profile"):
         html = client.get(path).text
         assert "Try with a sample job posting" not in html
         assert "Load sample profile" not in html
         assert "&copy; 2026 Tailrd" in html
-    demo_page = client.get("/demo")
-    assert demo_page.status_code == 200 and "Demo &amp; How to Use Tailrd" in demo_page.text
+        assert "data-tour-start" in html
+    assert client.get("/demo").status_code == 404
 
 
 def test_experience_include_tag_round_trips_in_profile_ui(client: TestClient) -> None:

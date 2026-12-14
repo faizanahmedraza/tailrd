@@ -35,10 +35,10 @@ def image(fmt: str, size: tuple[int, int]) -> bytes:
     return buffer.getvalue()
 
 
-def test_settings_is_in_the_header_and_the_guide_in_the_footer(client: TestClient) -> None:
+def test_settings_is_in_the_header_and_the_tour_in_the_footer(client: TestClient) -> None:
     page = client.get("/").text
     footer = page.split("<footer")[1]
-    assert 'href="/demo"' in footer and "Settings" not in footer
+    assert "data-tour-start" in footer and 'href="/demo"' not in footer and "Settings" not in footer
     header = page.split("</header>")[0]
     assert (
         "data-theme-select" not in header

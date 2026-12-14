@@ -29,7 +29,6 @@ PAGES = [
     "/profile/assets",
     "/tracker",
     "/settings",
-    "/demo",
     "/tracker/compare?a=1&b=2",
 ]
 
@@ -241,9 +240,13 @@ def test_tour_walks_across_pages_and_ends_with_escape(base_url: str) -> None:
             page.locator("[data-tour-next]").click()
         page.wait_for_url("**/profile")
         page.locator(".tour-card").wait_for()
-        assert page.locator(".tour-card h2").inner_text() == "Your profile"
+        assert page.locator(".tour-card h2").inner_text() == "Your profile & multiple profiles"
         assert page.locator(".tour-spot").is_visible()  # the profile part is highlighted
         assert page.evaluate("document.activeElement.hasAttribute('data-tour-next')")
+        page.locator('[data-tour-jump="7"]').click()
+        page.wait_for_url("**/answers")
+        page.locator(".tour-card").wait_for()
+        assert page.locator(".tour-card h2").inner_text() == "Open-ended application answers"
         page.keyboard.press("Escape")
         assert page.locator(".tour-card").count() == 0
         page.reload()

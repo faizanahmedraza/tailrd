@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.34.3 (2026-12-14)
+
+- Removed Web UI Demo page (`/demo`, `routes_demo.py`, `demo.html`) and replaced demo links in the footer, Home, and New application pages with **Take the tour** (CLI `tailrd demo` remains available).
+- Enhanced **Take the tour** (`tour.js`, `app.css`, `answers.html`):
+  - Updated all 13 steps with scannable bullet highlights covering every feature (dropdown navigation with live Apply-menu preview, multi-profile & local-only EEO fields, Photo & signature, 4-step tailoring, open-ended Application answers with batching & `#number` jump, Best-fit roles & Master CV, Applications tracker with live search, collapsible Drafts, CV compare, Gmail check, and CLI/MCP automation).
+  - Added clickable progress bars with live hover/focus step preview to jump directly across pages, section labels, and a top-right close button.
+- Linked draft `#number` and job titles in `_drafts_card.html` to `/tracker?q=%23<id>` to jump straight to that application in the tracker.
+
 ## 0.34.2 (2026-12-13)
 
 - Unified Drafts section & live tracker counters:
