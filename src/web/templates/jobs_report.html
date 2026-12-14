@@ -1,11 +1,9 @@
 {% extends "base.html" %}
 {% from "_stepper.html" import stepper %}
+{% from "_fold.html" import fold %}
 {% block title %}Report - Tailrd{% endblock %}
 {% block content %}
-{{ stepper(4, sid, 4) }}
-
 <div class="page-head">
-  <span class="kicker">Step 4 &middot; Fit report</span>
   <h1>{{ jd.role_title }} at {{ jd.company }}</h1>
   {% if run.application %}
   <p class="lede">
@@ -13,6 +11,8 @@
   </p>
   {% endif %}
 </div>
+<div class="sheet">
+{{ stepper(4, sid, 4) }}
 {% if run.warnings %}
 {# A few notes stay open; a long list starts folded so it does not push the report down. #}
 <details class="notice" role="status" data-report-warnings{% if run.warnings | length <= 3 %} open{% endif %}>
@@ -26,28 +26,6 @@
   {% for a in similar_apps %}<a href="/tracker/{{ a.application_id }}">{{ a.label }}</a>{% if not loop.last %}, {% endif %}{% endfor %}. They do not change the scores.</p>
 {% endif %}
 
-{% if run.reviews %}
-<section class="card" aria-labelledby="second-opinions" data-second-opinions>
-  <h2 id="second-opinions">Second opinions (AI, not scored)</h2>
-  <p class="muted" style="margin-top:0">Three AI reviewers read the finished documents. Their notes are opinions: they do not change any score, and nothing was changed in your documents. Proposed wording is shown only when it passed the same fact check as the documents.</p>
-  {% for lang, notes in run.reviews.items() %}
-  {% if run.reviews | length > 1 %}<h3>{{ lang | upper }}</h3>{% endif %}
-  {% if notes %}
-  <ul>
-    {% for n in notes %}
-    <li><strong>{{ n.critic }}</strong> <span class="badge {% if n.severity == 'high' %}badge-danger{% elif n.severity == 'medium' %}badge-warning{% else %}badge-primary{% endif %}">{{ n.severity }}</span> {{ n.where }}: {{ n.issue }} {{ n.suggestion }}
-      {% if n.rewrite %}<br><span class="muted">Proposed wording (fact-checked):</span> {{ n.rewrite }}{% endif %}
-      {% if n.withheld %}<br><span class="muted">{{ n.withheld }}</span>{% endif %}
-    </li>
-    {% endfor %}
-  </ul>
-  {% else %}
-  <p>The reviewers had no notes.</p>
-  {% endif %}
-  {% endfor %}
-</section>
-{% endif %}
-
 {% set pdf_files = [] %}
 {% for index, name in files %}
   {% if name.endswith(".pdf") %}
@@ -55,52 +33,66 @@
   {% endif %}
 {% endfor %}
 
-<div class="report-grid">
+{% for lang, a in analyses %}
+<section class="report-top" aria-labelledby="report-{{ loop.index }}">
   <div>
-    {% for lang, a in analyses %}
-    <section aria-labelledby="report-{{ loop.index }}">
-      <h2 id="report-{{ loop.index }}" class="sr-only">Job fit ({{ lang }})</h2>
-
-      <div class="card">
-        <div class="verdict">
-          <div>
-            <span class="kicker">Job fit{% if analyses | length > 1 %} &middot; {{ lang | upper }}{% endif %}</span>
-            <h3 class="verdict-word">Apply recommendation: <strong>{{ a.recommendation }}</strong></h3>
-          </div>
-          <span class="badge {% if a.recommendation == 'Strong Yes' %}badge-success{% elif a.recommendation == 'Yes' %}badge-primary{% elif a.recommendation == 'Maybe' %}badge-warning{% else %}badge-danger{% endif %}">{{ a.recommendation }}</span>
+    <h2 id="report-{{ loop.index }}">How well you fit{% if analyses | length > 1 %} ({{ lang | upper }}){% endif %}</h2>
+    <div class="{% if a.ats.score >= 80 %}score-high{% elif a.ats.score >= 60 %}score-mid{% elif a.ats.score >= 40 %}score-warn{% else %}score-low{% endif %}">
+      <div class="score-line">
+        <span class="score-num" aria-hidden="true">{{ a.ats.score }}</span>
+        <div>
+          <h3 class="verdict-line">Apply recommendation: <strong>{{ a.recommendation }}</strong></h3>
+          <p class="muted" style="margin:0">ATS score: {{ a.ats.score }} / 100. {% if a.ats.score >= 80 %}Strong keyword and structure match.{% elif a.ats.score >= 60 %}Solid match, with room to show the missing terms.{% elif a.ats.score >= 40 %}Partial match. Review the missing requirements.{% else %}Low match against the listed requirements.{% endif %}</p>
         </div>
-        <ul>{% for r in a.reasons %}<li>{{ r }}</li>{% endfor %}</ul>
       </div>
+      <div class="score-bar" aria-hidden="true"><span class="score-num" style="width:{{ a.ats.score }}%"></span></div>
+    </div>
+    <ul>{% for r in a.reasons %}<li>{{ r }}</li>{% endfor %}</ul>
+  </div>
+  {% if loop.first %}
+  <div>
+    <h2 id="files-title">Your files</h2>
+    <ul class="file-list">
+      {% for index, name in files %}
+      <li><a href="/jobs/{{ sid }}/files/{{ index }}" target="_blank" rel="noopener"><span class="file-kind" aria-hidden="true">{{ name.rsplit(".", 1)[-1] | upper }}</span>{{ name }}</a></li>
+      {% endfor %}
+    </ul>
+    <details>
+      <summary>Where they are saved</summary>
+      <p class="hint">Files to apply with (PDF and Word), in the folder of this company and replaced on every run for it: {{ upload_ready | join(", ") }}.</p>
+      <p class="path-line"><code>{{ company_dir }}</code> <button type="button" class="sm" data-copy-text="{{ company_dir }}">Copy folder path</button></p>
+      <p class="hint">This job's own folder with the job text and analysis:</p>
+      <p class="path-line"><code>{{ archive_dir }}</code> <button type="button" class="sm" data-copy-text="{{ archive_dir }}">Copy archive path</button></p>
+      {% if link %}<p class="hint">Saved directly to your output destination (local output stays clean): <code>{{ link }}</code></p>{% endif %}
+    </details>
+  </div>
+  {% endif %}
+</section>
+{% endfor %}
 
-      <div class="card">
-        <div class="score-header">
-          <div class="score-circle {% if a.ats.score >= 80 %}score-high{% elif a.ats.score >= 60 %}score-mid{% elif a.ats.score >= 40 %}score-warn{% else %}score-low{% endif %}" aria-hidden="true">
-            <span class="score-num">{{ a.ats.score }}</span>
-            <span class="score-max">/ 100</span>
-          </div>
-          <div>
-            <h3>ATS score: {{ a.ats.score }} / 100</h3>
-            <p class="muted" style="margin:0">
-              {% if a.ats.score >= 80 %}Strong keyword and structure match.{% elif a.ats.score >= 60 %}Solid match, with room to show the missing terms.{% elif a.ats.score >= 40 %}Partial match. Review the missing requirements.{% else %}Low match against the listed requirements.{% endif %}
-            </p>
-          </div>
-        </div>
-
-        {% for label, key, top in [("Keyword match", "keywords", 45), ("Section structure", "structure", 20), ("Formatting", "formatting", 15), ("Seniority and experience fit", "experience_fit", 20)] %}
-        <div class="bar-row">
-          <div class="bar-label"><span>{{ label }}</span><strong>{{ a.ats.breakdown[key] }} / {{ top }}</strong></div>
-          <div class="bar-track" aria-hidden="true"><div class="bar-fill" style="width:{{ (a.ats.breakdown[key] / top * 100) | round | int }}%"></div></div>
-        </div>
+{% if pdf_files %}
+{% call fold("report-preview", "Preview", now="See your documents here", open=true, wide=true, pic="file") %}
+  <p><a id="pdf-download-link" href="/jobs/{{ sid }}/files/{{ pdf_files[0][0] }}" target="_blank" rel="noopener">Open {{ pdf_files[0][1] }} in new tab</a></p>
+      {% if pdf_files | length > 1 %}
+      <div class="tabs" role="tablist" aria-label="Document preview tabs">
+        {% for index, name in pdf_files %}
+        <button type="button" role="tab" class="tab-btn" aria-selected="{{ 'true' if loop.first else 'false' }}" data-pdf-url="/jobs/{{ sid }}/files/{{ index }}" data-pdf-name="{{ name }}">{{ "CV" if (name.startswith("CV_") or "_CV_" in name or "_CV." in name) else "Cover letter" }}{% if "_DE." in name %} (DE){% elif "_EN." in name %} (EN){% endif %}</button>
         {% endfor %}
+      </div>
+      {% endif %}
+      <object id="pdf-viewer" class="pdf-frame" data="/jobs/{{ sid }}/files/{{ pdf_files[0][0] }}" type="application/pdf" aria-label="Preview of {{ pdf_files[0][1] }}">
+        <p class="muted" style="padding:16px">Your browser does not display embedded PDFs. <a href="/jobs/{{ sid }}/files/{{ pdf_files[0][0] }}" target="_blank" rel="noopener">Open {{ pdf_files[0][1] }}</a>.</p>
+      </object>
+{% endcall %}
+{% endif %}
 
-        <dl class="term-list">
-          <dt>Matched</dt>
-          <dd>{{ a.ats.matched | join(", ") or "None" }}</dd>
-          <dt>Missing</dt>
-          <dd>{% if not a.ats.missing %}None{% else %}{{ a.ats.missing | join(", ") }}. <span class="muted">Tick the ones you really have, fill in the details, then add them all at once.</span>{% endif %}</dd>
-        </dl>
-        {% set ai = loop.index %}
-        {% if a.ats.missing %}
+{% for lang, a in analyses %}
+{% set tag = (" (" ~ (lang | upper) ~ ")") if analyses | length > 1 else "" %}
+{% set n = loop.index %}
+{% call fold("report-missing-" ~ n, "Missing keywords" ~ tag, now=((a.ats.missing | length) ~ " to check: " ~ (a.ats.missing | join(", "))) if a.ats.missing else "None", pic="search") %}
+  {% if a.ats.missing %}
+  <p>Tick the ones you really have and fill in the details. Your documents are then written again with them.</p>
+        {% set ai = n %}
         <form method="post" action="/jobs/{{ sid }}/report/skill" data-lock-page data-busy="Updating your CV and cover letter..." data-notify-title="Documents updated" data-notify-body="Your CV and cover letter have been regenerated." class="missing-form">
           <ul class="missing-list">
             {% for kw in a.ats.missing %}
@@ -138,69 +130,58 @@
           <p class="hint">Your CV and cover letter are written again once and replace the files of this run.</p>
           <div class="actions" style="margin-top:var(--s3)"><button type="submit" class="primary sm">Add ticked keywords and regenerate</button></div>
         </form>
-        {% endif %}
-        {% if extra_skills %}<p class="hint">Added for this application only: {{ extra_skills | join(", ") }}.</p>{% endif %}
-        {% if a.ats.covered %}<p class="hint">Not on this CV, but your profile or answers show them (or something close), so they count as matched and not as missing: {{ a.ats.covered | join(", ") }}. "SQL (as postgresql)" means the job says SQL and your profile says PostgreSQL.</p>{% endif %}
-      </div>
-
-      <div class="card">
-        <div class="chance">
-          <h3>Interview chance: {{ a.interview_chance }}</h3>
-          <span class="badge {% if a.interview_chance == 'High' %}badge-success{% elif a.interview_chance == 'Medium' %}badge-primary{% else %}badge-warning{% endif %}">{{ a.chance_range[0] }}&ndash;{{ a.chance_range[1] }}% estimate</span>
-        </div>
-        <p class="muted" style="margin:0">{{ a.chance_note }}</p>
-      </div>
-    </section>
-    {% endfor %}
+  {% else %}
+  <p>Every keyword of this job is in your CV, your profile or your answers.</p>
+  {% endif %}
+  {% if extra_skills %}<p class="hint">Added for this application only: {{ extra_skills | join(", ") }}.</p>{% endif %}
+  {% if a.ats.covered %}<p class="hint">Not on this CV, but your profile or answers show them (or something close), so they count as matched and not as missing: {{ a.ats.covered | join(", ") }}. "SQL (as postgresql)" means the job says SQL and your profile says PostgreSQL.</p>{% endif %}
+{% endcall %}
+{% call fold("report-score-" ~ n, "Score in detail" ~ tag, now=("Matched: " ~ (a.ats.matched | join(", "))) if a.ats.matched else "No keyword matched", pic="chart") %}
+  {% for label, key, top in [("Keyword match", "keywords", 45), ("Section structure", "structure", 20), ("Formatting", "formatting", 15), ("Seniority and experience fit", "experience_fit", 20)] %}
+  <div class="bar-row">
+    <div class="bar-label"><span>{{ label }}</span><strong>{{ a.ats.breakdown[key] }} / {{ top }}</strong></div>
+    <div class="bar-track" aria-hidden="true"><div class="bar-fill" style="width:{{ (a.ats.breakdown[key] / top * 100) | round | int }}%"></div></div>
   </div>
-
-  <section aria-labelledby="files-title">
-    <div class="card">
-      <h2 id="files-title">Your files</h2>
-      <ul class="file-list">
-        {% for index, name in files %}
-        <li><a href="/jobs/{{ sid }}/files/{{ index }}" target="_blank" rel="noopener"><span class="file-kind" aria-hidden="true">{{ name.rsplit(".", 1)[-1] | upper }}</span>{{ name }}</a></li>
-        {% endfor %}
-      </ul>
-      <p class="hint">Files to apply with (PDF and Word), in the folder of this company and replaced on every run for it: {{ upload_ready | join(", ") }}.</p>
-      <p class="path-line"><code>{{ company_dir }}</code> <button type="button" class="sm" data-copy-text="{{ company_dir }}">Copy folder path</button></p>
-      <p class="hint">This job's own folder with the job text and analysis:</p>
-      <p class="path-line"><code>{{ archive_dir }}</code> <button type="button" class="sm" data-copy-text="{{ archive_dir }}">Copy archive path</button></p>
-      {% if link %}<p class="hint">Saved directly to your output destination (local output stays clean): <code>{{ link }}</code></p>{% endif %}
-    </div>
-
-    {% if pdf_files %}
-    <div class="card">
-      <div class="card-head">
-        <h3>Preview</h3>
-        <a id="pdf-download-link" class="button sm" href="/jobs/{{ sid }}/files/{{ pdf_files[0][0] }}" target="_blank" rel="noopener">Open {{ pdf_files[0][1] }} in new tab</a>
-      </div>
-      {% if pdf_files | length > 1 %}
-      <div class="tabs" role="tablist" aria-label="Document preview tabs">
-        {% for index, name in pdf_files %}
-        <button type="button" role="tab" class="tab-btn" aria-selected="{{ 'true' if loop.first else 'false' }}" data-pdf-url="/jobs/{{ sid }}/files/{{ index }}" data-pdf-name="{{ name }}">{{ "CV" if (name.startswith("CV_") or "_CV_" in name or "_CV." in name) else "Cover letter" }}{% if "_DE." in name %} (DE){% elif "_EN." in name %} (EN){% endif %}</button>
-        {% endfor %}
-      </div>
-      {% endif %}
-      <object id="pdf-viewer" class="pdf-frame" data="/jobs/{{ sid }}/files/{{ pdf_files[0][0] }}" type="application/pdf" aria-label="Preview of {{ pdf_files[0][1] }}">
-        <p class="muted" style="padding:16px">Your browser does not display embedded PDFs. <a href="/jobs/{{ sid }}/files/{{ pdf_files[0][0] }}" target="_blank" rel="noopener">Open {{ pdf_files[0][1] }}</a>.</p>
-      </object>
-    </div>
-    {% endif %}
-  </section>
+  {% endfor %}
+  <dl class="term-list">
+    <dt>Matched</dt>
+    <dd>{{ a.ats.matched | join(", ") or "None" }}</dd>
+    <dt>Missing</dt>
+    <dd>{{ a.ats.missing | join(", ") or "None" }}</dd>
+  </dl>
+{% endcall %}
+{% call fold("report-chance-" ~ n, "Interview chance" ~ tag, now=a.interview_chance ~ ", " ~ a.chance_range[0] ~ " to " ~ a.chance_range[1] ~ "% estimate", pic="talk") %}
+  <h3>Interview chance: {{ a.interview_chance }}</h3>
+  <p>{{ a.chance_note }}</p>
+{% endcall %}
+{% endfor %}
+{% if run.reviews %}
+<div data-second-opinions>
+{% call fold("second-opinions", "Second opinions", now="Three AI reviewers, not scored", pic="people") %}
+  <p class="muted" style="margin-top:0">Three AI reviewers read the finished documents. Their notes are opinions: they do not change any score, and nothing was changed in your documents. Proposed wording is shown only when it passed the same fact check as the documents.</p>
+  {% for lang, notes in run.reviews.items() %}
+  {% if run.reviews | length > 1 %}<h3>{{ lang | upper }}</h3>{% endif %}
+  {% if notes %}
+  <ul>
+    {% for n in notes %}
+    <li><strong>{{ n.critic }}</strong> <span class="badge {% if n.severity == 'high' %}badge-danger{% elif n.severity == 'medium' %}badge-warning{% else %}badge-primary{% endif %}">{{ n.severity }}</span> {{ n.where }}: {{ n.issue }} {{ n.suggestion }}
+      {% if n.rewrite %}<br><span class="muted">Proposed wording (fact-checked):</span> {{ n.rewrite }}{% endif %}
+      {% if n.withheld %}<br><span class="muted">{{ n.withheld }}</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p>The reviewers had no notes.</p>
+  {% endif %}
+  {% endfor %}
+{% endcall %}
 </div>
+{% endif %}
 
-<div class="full-width-stack" style="margin-top:16px">
-  <section class="card" id="questions" aria-labelledby="questions-title">
-    <div class="card-head">
-      <h2 id="questions-title" style="margin-top:0">Answers to application questions</h2>
-      {% if run.application.id is not none %}
-      <a class="button sm" href="/answers?app={{ run.application.id }}">Open full answers view</a>
-      {% endif %}
-    </div>
-    <p class="muted">Some forms ask open-ended questions (&ldquo;Tell us more&rdquo;, &ldquo;Why do you want to work for us?&rdquo;). Add one or more questions below &mdash; Tailrd answers all of them in a single AI call from your facts and this posting, and saves them in this application&rsquo;s folder (<code>answers.json</code> &amp; <code>answers.md</code>).{% if not ai_ready %} This needs an AI model: turn one on under <a href="/settings">Settings</a>.{% endif %}</p>
+{% call fold("questions", "Questions from the form", now=((questions | length) ~ " answered") if questions else "Let Tailrd answer them", pic="question") %}
+    <p class="muted">Forms often ask things like &ldquo;Why do you want to work for us?&rdquo;. Add the questions here and Tailrd answers them from your facts and this posting, all in one AI call. The answers are saved in the folder of this application.{% if not ai_ready %} This needs an AI model: turn one on under <a href="/settings">Settings</a>.{% endif %}</p>
     {% for q in questions %}
-    <div class="card" id="qa-{{ q.id }}" style="background:var(--surface-2)">
+    <div class="answer-item" id="qa-{{ q.id }}">
       <div class="card-head">
         <strong>{{ q.question }}</strong>
         <div class="chips" style="margin:0">
@@ -214,7 +195,7 @@
         {% for w in q.warnings %}<p class="hint">{{ w }}</p>{% endfor %}
       </form>
       <div class="actions">
-        <button type="submit" form="edit-qa-{{ q.id }}" class="sm primary">Save changes</button>
+        <button type="submit" form="edit-qa-{{ q.id }}" class="sm">Save changes</button>
         <button type="button" class="sm" data-copy-target="qa-text-{{ q.id }}">Copy answer</button>
         <form method="post" action="/jobs/{{ sid }}/report/question/{{ q.id }}/delete" class="inline">
           <button type="submit" class="sm danger" aria-label="Remove the answer to: {{ q.question }}">Remove</button>
@@ -269,13 +250,14 @@
       </div>
       <p class="hint">Multiple questions are sent in one AI request to save API calls. Every fact is checked.</p>
     </form>
-  </section>
-</div>
+    {% if run.application.id is not none %}
+    <p><a href="/answers?app={{ run.application.id }}">Open full answers view</a></p>
+    {% endif %}
+{% endcall %}
 
 {% for lang, a in analyses %}
-<div class="full-width-stack report-extras">
-  <section class="card" aria-labelledby="steps-{{ loop.index }}">
-    <h2 id="steps-{{ loop.index }}">Next steps{% if analyses | length > 1 %} ({{ lang }}){% endif %}</h2>
+{% set tag = (" (" ~ (lang | upper) ~ ")") if analyses | length > 1 else "" %}
+{% call fold("report-steps-" ~ loop.index, "Next steps" ~ tag, now=(a.next_steps | map(attribute="text") | first) or "", pic="check") %}
     <ul class="checklist">
       {% for s in a.next_steps %}
       <li>
@@ -284,23 +266,20 @@
       </li>
       {% endfor %}
     </ul>
-  </section>
-
-  <section class="card" aria-labelledby="prep-{{ loop.index }}">
-    <h2 id="prep-{{ loop.index }}">Interview preparation{% if analyses | length > 1 %} ({{ lang }}){% endif %}</h2>
+{% endcall %}
+{% call fold("report-prep-" ~ loop.index, "Interview preparation" ~ tag, now="Topics, likely questions and what to ask", pic="talk") %}
     <details open><summary>Technical topics</summary><ul>{% for t in a.prep.technical_topics %}<li>{{ t }}</li>{% endfor %}</ul></details>
     <details><summary>Likely behavioral questions (STAR)</summary><ul>{% for h in a.prep.behavioral %}<li>{{ h.question }}<br><span class="muted">{{ h.hint }}</span></li>{% endfor %}</ul></details>
     <details><summary>Company research</summary><ul>{% for t in a.prep.company_research %}<li>{{ t }}</li>{% endfor %}</ul></details>
     <details><summary>Questions to ask</summary><ul>{% for t in a.prep.questions_to_ask %}<li>{{ t }}</li>{% endfor %}</ul></details>
     <details><summary>Gaps to address honestly</summary><ul>{% for t in a.prep.gaps_to_address %}<li>{{ t }}</li>{% else %}<li class="muted">No gaps found.</li>{% endfor %}</ul></details>
-  </section>
-</div>
+{% endcall %}
 {% endfor %}
 
 <div class="actions">
-  <a class="button primary" href="/jobs/new">Another job</a>
-  <a class="button" href="/jobs/{{ sid }}/options">Adjust options &amp; regenerate</a>
-  <a class="button" href="/tracker">View in applications</a>
-  <a class="button" href="/profile">My profile</a>
+  <a class="button" href="/jobs/{{ sid }}/options">Change options and write again</a>
+  <a class="button" href="/jobs/new">Another job</a>
+  <a class="button" href="/tracker">All applications</a>
+</div>
 </div>
 {% endblock %}

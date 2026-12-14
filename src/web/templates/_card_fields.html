@@ -1,17 +1,19 @@
 {% macro card_fields(fields, values, prefix="", strict=true) %}
+<div class="card-fields">
 {% for f in fields %}
 {% set fid = "f-" ~ prefix ~ loop.index %}
+<div class="field{% if f.kind in ("textarea", "bullets", "lines") %} field-wide{% endif %}">
 {% if f.kind == "date" %}
-<fieldset class="date-pair" style="border:0;padding:0;margin:0">
-  <legend style="padding:0;margin-top:14px;font-weight:600">{{ f.label }}{% if f.required %} (required){% endif %}</legend>
-  <div class="two-col" style="gap:10px;margin-top:6px">
-    <div><label for="{{ fid }}-y" style="margin-top:0">Year</label><input id="{{ fid }}-y" name="{{ prefix }}{{ f.name }}.year" type="number" min="1950" max="2100" value="{{ values.get(f.name ~ '.year', '') }}"{% if f.required and strict %} required{% endif %}></div>
-    <div><label for="{{ fid }}-m" style="margin-top:0">Month (optional)</label><input id="{{ fid }}-m" name="{{ prefix }}{{ f.name }}.month" type="number" min="1" max="12" value="{{ values.get(f.name ~ '.month', '') }}"></div>
+<fieldset class="date-pair">
+  <legend>{{ f.label }}{% if f.required %} (required){% endif %}</legend>
+  <div class="two-col">
+    <div><label for="{{ fid }}-y">Year</label><input id="{{ fid }}-y" name="{{ prefix }}{{ f.name }}.year" type="number" min="1950" max="2100" value="{{ values.get(f.name ~ '.year', '') }}"{% if f.required and strict %} required{% endif %}></div>
+    <div><label for="{{ fid }}-m">Month (optional)</label><input id="{{ fid }}-m" name="{{ prefix }}{{ f.name }}.month" type="number" min="1" max="12" value="{{ values.get(f.name ~ '.month', '') }}"></div>
   </div>
   {% if f.hint %}<p class="hint">{{ f.hint }}</p>{% endif %}
 </fieldset>
 {% else %}
-<label for="{{ fid }}"{% if loop.first %} style="margin-top:0"{% endif %}>{{ f.label }}{% if f.required %} (required){% endif %}</label>
+<label for="{{ fid }}">{{ f.label }}{% if f.required %} (required){% endif %}</label>
 {% if f.kind in ("textarea", "bullets", "lines") %}
 <textarea id="{{ fid }}" name="{{ prefix }}{{ f.name }}" rows="{{ 6 if f.kind != 'textarea' else 4 }}"{% if f.hint %} aria-describedby="{{ fid }}-h"{% endif %}>{{ values.get(f.name, "") }}</textarea>
 {% elif f.kind == "select" %}
@@ -29,5 +31,7 @@
 {% endif %}
 {% if f.hint %}<p class="hint" id="{{ fid }}-h">{{ f.hint }}</p>{% endif %}
 {% endif %}
+</div>
 {% endfor %}
+</div>
 {% endmacro %}

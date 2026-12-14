@@ -139,7 +139,6 @@ def test_guard_blocks_off_limits_paths(path: str) -> None:
         ".env.example",
         "AGENTS.md",
         "src/tailrd/cli.py",
-        "output/demo/analysis.md",
         ".agents/policy.json",
     ],
 )

@@ -38,7 +38,7 @@ class OffLimitsConfig:
         default_factory=lambda: frozenset({".env.example", ".env.sample", ".env.template"})
     )
     blocked_dirs: frozenset[str] = field(default_factory=lambda: frozenset({"data", "output"}))
-    allowed_subpaths: tuple[tuple[str, ...], ...] = (("output", "demo"),)
+    allowed_subpaths: tuple[tuple[str, ...], ...] = ()
     blocked_paths: tuple[tuple[str, ...], ...] = (
         (".claude", "settings.local.json"),
         (".agents", "policy.local.json"),

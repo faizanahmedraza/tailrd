@@ -193,19 +193,19 @@ def test_steps_link_back_to_every_level_reached(client: TestClient) -> None:
     assert f'href="/jobs/{sid}/options"' in back
 
 
-def test_home_shows_the_five_latest_applications_without_actions(client: TestClient) -> None:
+def test_home_shows_the_five_latest_sent_applications_without_actions(client: TestClient) -> None:
     repo = client.repo  # type: ignore[attr-defined]
-    for n in range(1, 8):
-        add(repo, n, f"Company {n}", "draft" if n % 2 else "applied")
+    for n in range(1, 13):
+        add(repo, n, f"Company {n}.", "draft" if n % 2 else "applied")
     page = client.get("/").text
     section = page.split('id="recent-title"')[1]
-    assert (
-        section.count('class="app-row"') == 5
-        and "Company 7" in section
-        and "Company 2" not in section
-    )
+    assert section.count('class="app-row"') == 5
+    assert "Company 12." in section and "Company 2." not in section
+    assert "Company 11." not in section  # drafts have a list of their own
+    drafts = page.split('id="drafts-title"')[1].split("</details>")[0]
+    assert "Company 11." in drafts and drafts.count("/resume") == 4 and "All drafts" in drafts
     assert "/resume" not in section and "/delete" not in section and ">Actions<" not in section
-    assert "View all (7)" in page
+    assert "View all (12)" in page
 
 
 def test_the_number_column_shows_each_applications_id_and_can_be_sorted(client: TestClient) -> None:
@@ -316,9 +316,9 @@ def test_open_drafts_are_listed_on_the_applications_page(client: TestClient) -> 
     client.post("/jobs/analyze", data={"text": DE})
     page = client.get("/tracker").text
     assert 'id="drafts-title"' in page and "Resume" in page
-    assert '<details class="card table-section drafts-details">' in page
+    assert '<details class="fold fold-wide drafts-details" id="drafts" data-fold>' in page  # closed
     home = client.get("/").text
-    assert '<details class="card table-section drafts-details" open>' in home
+    assert '<details class="fold" id="home-drafts" data-fold open>' in home and "Resume" in home
 
 
 def test_follow_up_reminders_can_be_done_snoozed_or_cleared(client: TestClient) -> None:
@@ -333,7 +333,7 @@ def test_follow_up_reminders_can_be_done_snoozed_or_cleared(client: TestClient) 
     back = "/tracker?status=&q=&per_page=10&sort=added&dir=desc&page=1&fu=1"
     done = client.post("/tracker/1/follow-up", data={"action": "done", "back": back})
     assert "Its reminder is removed" in done.text and "(2 applications)" in done.text
-    assert 'id="follow-up" class="notice" role="status" open' in done.text  # panel stays open
+    assert 'id="follow-up" class="fold fold-wide" data-fold open' in done.text  # panel stays open
     assert repo.get(1).follow_up_on is None and repo.get(1).status == "applied"
 
     client.post("/tracker/2/follow-up", data={"action": "snooze"})
@@ -346,6 +346,16 @@ def test_follow_up_reminders_can_be_done_snoozed_or_cleared(client: TestClient) 
     assert "Time to follow up" not in client.get("/tracker").text
     assert client.post("/tracker/3/follow-up", data={"action": "nope"}).status_code == 400
     assert repo.get(3).follow_up_on is None
+
+
+def test_a_reminder_done_on_home_returns_to_home(client: TestClient) -> None:
+    repo = client.repo  # type: ignore[attr-defined]
+    add(repo, 1, "Siemens")
+    repo.set_status(1, "applied", date(2026, 1, 1))
+    assert 'action="/tracker/1/follow-up"' in client.get("/").text
+    done = client.post("/tracker/1/follow-up", data={"action": "done", "back": "/"})
+    assert done.url.path == "/" and "Its reminder is removed" in done.text
+    assert "Time to follow up" not in done.text
 
 
 def test_follow_up_bulk_actions_and_filter_links(client: TestClient) -> None:

@@ -2,17 +2,18 @@
 {% from "_card_fields.html" import card_fields %}
 {% block title %}{{ title }} - Tailrd{% endblock %}
 {% block content %}
-<div class="card-head page-head" style="max-width:none">
+<div class="card-head page-head">
   <h1>{{ title }}</h1>
   <a class="button sm" href="/profile">Back to profile</a>
 </div>
+<div class="sheet">
 {% if flash %}<p class="notice" role="status" data-toast="info">{{ flash }}</p>{% endif %}
 {% if error %}<p id="err" class="alert" role="alert" data-toast="error"><strong>Could not save.</strong> {{ error }}</p>{% endif %}
 <section aria-label="{{ title }}" data-entry-scope data-prefix="e" data-next-index="{{ next_index }}">
   <form method="post" action="/profile/add/{{ list_path }}">
     <div data-entries>
       {% for e in entries %}
-      <div class="card entry" data-entry>
+      <div class="card" data-entry>
         <div class="card-head">
           <h2 style="margin:0;font-size:var(--fs-md)">Entry <span data-entry-no>{{ loop.index }}</span></h2>
           {% if not loop.first %}<button type="button" class="sm" data-remove-entry>Remove</button>{% endif %}
@@ -30,7 +31,7 @@
     </div>
   </form>
   <template data-entry-template>
-    <div class="card entry" data-entry>
+    <div class="card" data-entry>
       <div class="card-head">
         <h2 style="margin:0;font-size:var(--fs-md)">Entry <span data-entry-no></span></h2>
         <button type="button" class="sm" data-remove-entry>Remove</button>
@@ -39,4 +40,5 @@
     </div>
   </template>
 </section>
+</div>
 {% endblock %}

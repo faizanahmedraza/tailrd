@@ -1,8 +1,8 @@
 # Tailrd
 
-Your application, fitted to every job. Tailrd is a local-first app: you keep one profile, paste a job description (or give a link), and it writes a tailored, human-sounding CV and cover letter as PDFs, plus a job-fit analysis (ATS score, apply recommendation, interview chance, next steps, interview prep).
+Tailored to the role. True to your work. Tailrd runs on your own computer: keep one or more profiles, paste a job ad (or a link to it), and get tailored CVs, cover letters (PDF and Word), portal answers, and honest fit reports (ATS score, recommendation, interview chance, next steps, and interview prep).
 
-It never invents experience, degrees or numbers. Whatever it cannot support from your profile becomes a question to you. Your photo, signature and contact details are never sent to an AI model.
+It never makes up jobs, degrees, or numbers. Anything your profile does not cover becomes a short question for you. Your photo, signature, and personal details stay on your computer and are never sent to an AI model.
 
 ## What you need
 
@@ -39,27 +39,20 @@ Notes:
 - Behind a corporate proxy, set `HTTPS_PROXY` before `playwright install`, and `TAILRD_HTTP_PROXY` in `.env` for model calls.
 - `tailrd doctor` checks Python, fonts, the PDF renderer and the model settings.
 
-## Try the demo
-
-The demo uses a made-up profile (`samples/profile.sample.json`) and the sample job (`samples/jd_de.txt`, German; `--english` uses `samples/jd_en.txt`). It writes both a German and an English set to `output/demo/` and prints the report. Your own data is not touched.
-
-```powershell
-.\.venv\Scripts\tailrd.exe demo            # uses the model from .env
-.\.venv\Scripts\tailrd.exe demo --no-ai    # no model needed
-```
-
 ## Use it
 
 Web interface:
 
 ```powershell
-.\.venv\Scripts\tailrd.exe serve      # http://127.0.0.1:8000
+.\.venv\Scripts\tailrd.exe serve      # http://127.0.0.1:8000  (macOS and Linux: .venv/bin/tailrd serve)
 ```
 
-1. **Profile**: import your CV (PDF, DOCX or text) or paste it, review what was read, then fix or add anything. Upload a photo and a signature (JPEG or PNG, optional) on the same page. Keep several profiles (for example one per kind of job) and switch between them under "Manage profiles"; the selected profile is used for every application. When you import again, Tailrd asks whether to update the current profile or save the import as a new one.
-2. **New job**: paste the job text or a link. Tailrd shows what the job asks for and asks short questions about gaps. Skip any question you cannot answer truthfully. If an AI model is available, "Suggest options with AI" adds up to three answer options per question, built only from facts already in your profile; pick one or write your own (questions are collapsed, open one to answer). The job is saved as a **draft** at once: leave to edit your profile or settings, and resume it from the Home or New job page later (even after a restart). Reading the same job again continues its draft, and the four steps at the top link back to every level you reached.
-3. **Options**: language (same as the job, German, English or both), CV layout, photo and signature, place and date, optional personal details, "Keep the CV on one page", and a preview of exactly what is sent to the model. Without the one-page choice the CV can run as long as it needs; with it, Tailrd shrinks the type and drops the least relevant items, and stops with a message if it still does not fit, so you can shorten your profile. The cover letter always tries one page and uses a second only when it must. Editable Word files are created by default.
-4. **Report**: the PDFs, the fit analysis, a short next-steps list and interview preparation. Every job is one entry in **Applications** (search, filter by status, sort by any column, pages; rows open to edit status, reminder and note; Continue for drafts and Delete with confirmation in the Actions column); generating the same job again updates that entry instead of adding one.
+New here? Press **Take the tour** in the footer of any page for a quick 12-step walk through the app.
+
+1. **Profile**: upload your CV (PDF, DOCX, or text) or paste it, check what was read, and open any row to edit or add items. Upload an optional photo and signature under **Profile → Photo & signature**. Keep as many profiles as you need (for example, one per job track) and switch between them from the top bar or **Manage profiles**.
+2. **New application**: paste a job ad or a link right on **Home** (or **Apply → New application**). Tailrd lists what the role asks for and asks short questions only for gaps. Skip anything you cannot answer truthfully. Every job is saved as a **draft** right away so you can pause and continue later, even after a restart.
+3. **Options**: pick the language (auto, German, English, or both), CV and cover letter layout, optional photo/signature and personal details, or **Keep the CV on one page**, and preview the exact text before anything goes to an AI model. Editable Word files are created by default alongside PDFs.
+4. **Report, answers & tracker**: review your PDFs, fit score, next steps, interview prep, and open-ended portal answers (**Apply → Application answers**, saved in each job's folder). Every application is tracked under **Apply → Applications** with live search, follow-up reminders, CV comparison, Gmail reply checks, and CSV export.
 
 Command line:
 
@@ -116,7 +109,7 @@ Cover letters have four layouts: `din5008_de` (German, with fold marks), `standa
 
 ## Privacy
 
-- Sent to the model: your work history, education, skills, your answers, the job text. Photo, signature, name, contact details, birth date, nationality and marital status are never sent (the app blocks requests that contain them).
+- Sent to the model: your work history, education, skills, your answers, the job text. Photo, signature, name, contact details, birth date, birth place, nationality and marital status are never sent: they are not part of what is put together for the model. As a second check, the app stops any request that contains your name, email, phone number, street, birth date or the photo and signature file names.
 - Birth date, nationality, marital status and birth place stay off the CV unless you tick them for an application.
 - With a remote provider the sent text goes over the internet. Choose Ollama to stay fully local. The options page shows the exact payload before anything is sent.
 
@@ -255,7 +248,7 @@ Set fixed preferences (search engine, search criteria, review panel, submission 
 | **Job-tailoring skill** | `.agents/skills/tailor-application/SKILL.md`, `.claude/skills/tailor-application/SKILL.md` | On-demand playbook: profile check, credit-free job search, tracker de-duplication, language scope, gap Q&A, layouts, portal filling, review/autopilot submit and tracking |
 | **Plug-and-play MCP** | `.mcp.json` (Claude Code), `.codex/config.toml` (Codex), `.cursor/mcp.json`, `.vscode/mcp.json`, `scripts/hooks/run_mcp.sh` / `.cmd` | Auto-starts `tailrd mcp` from the repo root plus the local Playwright browser (`playwright`, needs Node.js) for portal filling, with zero hardcoded user paths |
 | **Policy & lifecycle hooks** | `.agents/policy.json`, `.agents/hooks.json` (Antigravity), `.claude/settings.json` (Claude Code), `.codex/hooks.json` (Codex), `.cursor/hooks.json` (Cursor and Grok Build's Agents Window), `scripts/hooks/guard_command.py`, `scripts/hooks/post_edit_check.py` | Allows safe read/test commands, blocks destructive commands and direct reads/writes to `.env`, `data/` and `output/`, requires confirmation to edit guardrails (Claude Code edits always follow your own permission mode), auto-formats Python with Ruff, enforces `TID251` (`GuardedLlmClient`), validates JSON/YAML, and scans for leaked API keys |
-| **Privacy index ignores** | `.cursorignore`, `.geminiignore` | Keeps `.env`, `data/` and `output/` (except `output/demo/`) out of IDE/agent semantic indexes |
+| **Privacy index ignores** | `.cursorignore`, `.geminiignore` | Keeps `.env`, `data/` and `output/` out of IDE/agent semantic indexes |
 
 To customize allowed commands or post-edit checks locally without modifying tracked files, add overrides in git-ignored `.agents/policy.local.json` (or `.claude/settings.local.json` for Claude Code).
 
@@ -311,6 +304,7 @@ Tailrd can scan your Gmail **Primary**, **Spam** and **Trash** folders (read-onl
 
 ```powershell
 .\scripts\check.ps1          # ruff, format check, mypy strict, pytest (incl. golden PDFs and Chromium)
+./scripts/check.sh           # the same on macOS and Linux
 .\.venv\Scripts\python.exe -m pytest tests/golden --update-golden   # after an intended layout change
 ```
 

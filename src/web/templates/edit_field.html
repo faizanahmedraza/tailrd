@@ -1,10 +1,11 @@
 {% extends "base.html" %}
 {% block title %}Edit - Tailrd{% endblock %}
 {% block content %}
-<div class="card-head page-head" style="max-width:none">
+<div class="card-head page-head">
   <h1>Edit field</h1>
   <a class="button sm" href="/profile">Back to profile</a>
 </div>
+<div class="sheet">
 <p class="muted"><code>{{ path }}</code></p>
 <section class="card" aria-label="Edit form">
   <form method="post" action="/profile/edit">
@@ -31,4 +32,5 @@
     </div>
   </form>
 </section>
+</div>
 {% endblock %}

@@ -140,8 +140,8 @@ def format_error_detail_terminal(exc: BaseException) -> str:
 
 
 GENERAL_HINT = (
-    "Nothing was saved. Go back, fix it, and try again. If it keeps happening, check the model "
-    "settings or run tailrd doctor in a terminal."
+    "Nothing was saved. Try again as it was, or go back and change something first. If it keeps "
+    "happening, check the model settings or run tailrd doctor in a terminal."
 )
 LINK_HINT = (
     "Nothing was saved. Open the job in your browser, copy the job text (Ctrl+A, then Ctrl+C) "

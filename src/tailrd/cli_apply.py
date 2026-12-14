@@ -1,4 +1,4 @@
-"""`tailrd apply` and `tailrd demo`: from a job text to tailored PDFs and a job-fit report."""
+"""`tailrd apply`: from a job text to tailored PDFs and a job-fit report."""
 
 from __future__ import annotations
 
@@ -15,17 +15,15 @@ from tailrd.apply import (
     make_options,
     personal_available,
 )
-from tailrd.cli_common import handle_errors, optional_llm
+from tailrd.cli_common import handle_errors
 from tailrd.cli_job import ask_gap_questions, check_duplicate, read_job
 from tailrd.config import Settings, get_settings
 from tailrd.errors import ProfileValidationError
 from tailrd.jd.drafts import DraftStore
-from tailrd.jd.extractor import extract_jd
 from tailrd.llm.base import LlmClient
 from tailrd.models.documents import ApplicationOptions, PersonalField
 from tailrd.models.jd import JobDescription
 from tailrd.models.profile import AnswerRecord, Profile
-from tailrd.paths import SAMPLES_DIR
 from tailrd.pipeline import RunResult, assets_for, run_application
 from tailrd.profile.answers import AnswersLog
 from tailrd.profile.store import ProfileStore
@@ -278,47 +276,5 @@ def apply(
     result = execute(
         settings, store, profile, jd, llm,
         options_for=options, this_job=records, show_payload=show_payload, confirm=not yes,
-    )  # fmt: skip
-    print_report(result, jd)
-
-
-@handle_errors
-def demo(
-    no_ai: bool = typer.Option(False, "--no-ai", help="Skip the AI model."),
-    english: bool = typer.Option(False, "--english", help="Use the English sample job."),
-) -> None:
-    """Run the sample profile against a sample job in both languages. Your own data stays untouched."""
-    base = get_settings()
-    settings = base.model_copy(
-        update={
-            "data_dir": base.data_dir / "demo",
-            "output_dir": base.output_dir / "demo",
-            "link_dir": "",
-        }
-    )
-    store = ProfileStore(settings.profile_dir)
-    sample_profile = SAMPLES_DIR / "profile.sample.json"
-    job_file = SAMPLES_DIR / ("jd_en.txt" if english else "jd_de.txt")
-    if not sample_profile.is_file() or not job_file.is_file():
-        raise ProfileValidationError(f"Sample files not found in {SAMPLES_DIR}.")
-    profile = Profile.model_validate_json(sample_profile.read_text(encoding="utf-8"))
-    store.save(profile)
-    typer.echo(
-        f"Demo profile: {profile.contact.full_name} (made up). Files go to {settings.output_dir}."
-    )
-
-    llm = None if no_ai else optional_llm(settings)
-    result_jd = extract_jd(job_file.read_text(encoding="utf-8"), llm)
-    jd = result_jd.jd
-    registry = TemplateRegistry()
-    options = make_options(
-        profile, jd, registry, assets_for(profile, store), date.today(), language="both"
-    )
-    typer.echo(
-        f"Job: {jd.role_title} at {jd.company} ({jd.language.upper()}). Creating DE and EN sets."
-    )
-    result = execute(
-        settings, store, profile, jd, llm,
-        options_for=options, this_job=[], show_payload=False, confirm=False,
     )  # fmt: skip
     print_report(result, jd)

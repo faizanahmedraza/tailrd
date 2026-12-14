@@ -1,24 +1,22 @@
 {% from "_dropzone.html" import dropzone %}
+{% from "_fold.html" import fold %}
 {% macro media_card(has_photo, has_signature) %}
-<section class="card" aria-labelledby="media-title">
-  <div class="card-head">
-    <h2 id="media-title" style="margin:0">Photo and signature</h2>
-    <a class="button sm" href="/profile/assets">Crop, draw or manage</a>
-  </div>
+{% call fold("profile-media", "Photo and signature", now="Optional" if not (has_photo or has_signature) else "Stored on this computer", pic="photo") %}
+  <p><a href="/profile/assets">Crop, draw or manage</a></p>
   <p class="hint" style="margin-top:0">Optional. Both stay on this computer and are never sent to an AI model. You choose per application whether to use them.</p>
   <div class="two-col">
     <form method="post" action="/profile/assets/photo" enctype="multipart/form-data" class="media-form">
       {% if has_photo %}<img class="media-thumb" src="/profile/assets/photo" alt="Your stored photo" width="90" height="120">{% endif %}
       <label for="quick-photo">Profile photo</label>
       {{ dropzone("quick-photo", "file", "image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp", "JPEG, PNG or WebP, up to 5 MB.", required=true, compact=true) }}
-      <div class="actions"><button type="submit" class="primary sm">{{ "Replace photo" if has_photo else "Upload photo" }}</button></div>
+      <div class="actions"><button type="submit" class="sm">{{ "Replace photo" if has_photo else "Upload photo" }}</button></div>
     </form>
     <form method="post" action="/profile/assets/signature" enctype="multipart/form-data" class="media-form">
       {% if has_signature %}<img class="media-thumb media-thumb-wide" src="/profile/assets/signature" alt="Your stored signature" width="180" height="60">{% endif %}
       <label for="quick-signature">Signature</label>
       {{ dropzone("quick-signature", "file", "image/png,image/jpeg,image/webp,.jpg,.jpeg,.png,.webp", "PNG or JPEG, up to 2 MB. A transparent PNG works best.", required=true, compact=true) }}
-      <div class="actions"><button type="submit" class="primary sm">{{ "Replace signature" if has_signature else "Upload signature" }}</button></div>
+      <div class="actions"><button type="submit" class="sm">{{ "Replace signature" if has_signature else "Upload signature" }}</button></div>
     </form>
   </div>
-</section>
+{% endcall %}
 {% endmacro %}

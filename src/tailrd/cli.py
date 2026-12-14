@@ -5,7 +5,7 @@ from __future__ import annotations
 import typer
 
 from tailrd import __version__
-from tailrd.cli_apply import apply, demo
+from tailrd.cli_apply import apply
 from tailrd.cli_job import job_app
 from tailrd.cli_profile import profile_app
 from tailrd.cli_rag import rag_app
@@ -23,7 +23,6 @@ app.add_typer(search_app, name="search")
 app.add_typer(tracker_app, name="tracker")
 app.add_typer(rag_app, name="rag")
 app.command("apply")(apply)
-app.command("demo")(demo)
 
 
 @app.callback()

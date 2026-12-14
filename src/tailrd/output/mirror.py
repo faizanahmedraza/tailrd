@@ -1,7 +1,7 @@
 """Output destination syncing (for example onto a Windows drive when working in WSL).
 
 When `TAILRD_LINK_DIR` is set, it becomes the final output folder: any existing files in local
-`output/` (excluding `demo/`) are synced there as real files, tracker paths are rebased, and local
+`output/` are synced there as real files, tracker paths are rebased, and local
 `output/` is cleaned so nothing duplicates locally. Clearing `TAILRD_LINK_DIR` switches back to
 local `output/`.
 """
@@ -72,7 +72,7 @@ def _copy_changed(source: Path, target: Path, *, skip_top: set[str] | None = Non
 
 
 def _clean_synced(source: Path, *, skip_top: set[str] | None = None) -> None:
-    """Remove all entries inside `source` except skipped top-level folders (such as `demo`)."""
+    """Remove all entries inside `source` except any explicitly skipped top-level folders."""
     if not source.is_dir():
         return
     skip = skip_top or set()
@@ -102,28 +102,24 @@ def _rebase_tracker_runs(db_path: Path | None, source: Path, target: Path) -> No
                 continue
             if resolved.is_relative_to(source) and resolved != source:
                 rel = resolved.relative_to(source)
-                if rel.parts and rel.parts[0] == "demo":
-                    continue
                 updates.append((str(target / rel), int(row["id"])))
         if updates:
             conn.executemany("UPDATE applications SET run_dir = ? WHERE id = ?", updates)
 
 
 def has_local_output(output_dir: Path) -> bool:
-    """True when local `output_dir` contains any non-demo files or folders."""
+    """True when local `output_dir` contains any files or folders."""
     if not output_dir.is_dir():
         return False
-    return any(entry.name != "demo" for entry in output_dir.iterdir())
+    return any(output_dir.iterdir())
 
 
 def count_local_files(output_dir: Path, *, limit: int = 51) -> int:
-    """Count non-demo files in `output_dir`, stopping early at `limit`."""
+    """Count files in `output_dir`, stopping early at `limit`."""
     if not output_dir.is_dir():
         return 0
     total = 0
     for entry in output_dir.iterdir():
-        if entry.name == "demo":
-            continue
         if entry.is_file():
             total += 1
         elif entry.is_dir():
@@ -146,7 +142,7 @@ def sync_and_clean_output(
     """Make `link_dir` the active output folder, moving anything in `output_dir` there first.
 
     If `link_dir` is empty, `output_dir` stays active. Existing files already in `link_dir` are
-    kept; `output_dir/demo` is left untouched. If `link_dir` cannot be used, nothing is deleted
+    kept. If `link_dir` cannot be used, nothing is deleted
     from `output_dir` and `output_dir` is returned with a warning.
     """
     if not link_dir.strip():
@@ -167,9 +163,9 @@ def sync_and_clean_output(
             target.mkdir(parents=True, exist_ok=True)
             moved = 0
             if has_local_output(source):
-                moved = _copy_changed(source, target, skip_top={"demo"})
+                moved = _copy_changed(source, target)
                 _rebase_tracker_runs(db_path, source, target)
-                _clean_synced(source, skip_top={"demo"})
+                _clean_synced(source)
                 log.info(
                     "Synced %d file(s) from %s to %s and cleaned local output",
                     moved,

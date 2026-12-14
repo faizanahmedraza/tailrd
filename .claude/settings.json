@@ -24,7 +24,6 @@
       "Bash(.venv/bin/tailrd doctor)",
       "Bash(.venv/bin/tailrd version)",
       "Bash(.venv/bin/tailrd graph)",
-      "Bash(.venv/bin/tailrd demo --no-ai)",
       "Bash(.venv/bin/tailrd profile list)",
       "Bash(.venv/bin/tailrd profile summary)",
       "Bash(.venv/bin/tailrd profile summary --json)",

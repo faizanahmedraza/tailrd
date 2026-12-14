@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.35.0 (2026-12-14)
+
+- Full Web UI redesign (PR #1):
+  - Collapsible summary rows (`.fold`, `_fold.html`, `_icons.html`) across Settings, Options, Profile, Report, and Applications showing each section's current value at a glance, with tab-scoped open state (`sessionStorage`) and auto-open on validation errors, hash links, or tour steps.
+  - Redesigned Home hero (`Tailored to the role. True to your work.`) with Blender-rendered Tailrd CV/letter artwork (`scripts/ui_art`, `static/art/home.webp`), single box for a job ad or lone link (`jd/intake.py` fetches lone pasted URLs automatically), roomier job textarea, side-by-side Reminders & Drafts, recent sent applications excluding drafts, and Home reminder "Done" staying on Home.
+  - Green page head, single white/dark sheet per page, amber primary CTA, line icons, and Barlow UI font (`OFL-Barlow.txt`, replacing IBM Plex Sans/Serif while keeping IBM Plex Mono for code/paths).
+  - Error pages now offer **Try again** (`lastSubmit` / `[data-retry]` in `app.js`), resending the exact failed request including uploaded files.
+  - Report puts fit & files first, followed by live preview and collapsible detail rows, restoring ruled list styling for missing keywords; Applications moves CSV import/export into one compact menu; `/answers` **Saved by job** fold spans full width; fixed `.sticky-actions` top spacing above action bars on `/profile/add/*` forms.
+  - Streamlined the guided tour to 12 non-overlapping steps with an elevated, high-contrast tour card, viewport clamping (avoiding overflow/overlap on compact screens), and tight heading spotlights on `/answers` and `/roles`.
+  - Removed the remaining CLI `tailrd demo` command and `output/demo` special-casing across `cli.py`, `cli_apply.py`, `output/mirror.py`, guardrail policies/ignores, `README.md`, `AGENTS.md`, and docs.
+  - Updated `README.md`, `docs/Design.md`, `docs/Architecture.md`, and test coverage (`test_intake.py`, `test_a11y.py`, `test_fonts.py`, `test_tracker_ui.py`).
+
 ## 0.34.8 (2026-12-14)
 
 - Reused previously saved per-job answers when continuing an unfinished job with `tailrd apply --draft <id>` (`cli_apply.py`, `cli_job.py` `ask_gap_questions(handled=...)`), skipping questions already answered for that job, with integration coverage in `tests/integration/test_cli_apply.py` and updated `docs/Tasks.md` (`P14-05`, `P14-06`) / `docs/Memory.md`.

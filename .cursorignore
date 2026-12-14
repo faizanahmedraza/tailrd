@@ -5,7 +5,6 @@
 
 /data/
 /output/
-!/output/demo/
 
 .claude/settings.local.json
 .agents/policy.local.json

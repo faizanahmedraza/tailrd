@@ -23,23 +23,6 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     get_settings.cache_clear()
 
 
-def test_demo_writes_both_sets_and_shows_the_report(home: Path) -> None:
-    result = runner.invoke(app, ["demo", "--no-ai"])
-    assert result.exit_code == 0, result.output
-    out = home / "out" / "demo"
-    names = {p.name for p in (out / "Isarwerk-Software-GmbH").glob("*.pdf")}
-    assert names == {
-        "CV_Lena_Schneider_DE.pdf",
-        "CV_Lena_Schneider_EN.pdf",
-        "CoverLetter_Lena_Schneider_DE.pdf",
-        "CoverLetter_Lena_Schneider_EN.pdf",
-    }
-    assert "Apply recommendation" in result.output and "ATS score" in result.output
-    assert "Interview chance" in result.output and "an estimate" in result.output
-    assert list((out / "Isarwerk-Software-GmbH").glob("*/analysis*.md"))
-    assert not (home / "data" / "profile" / "answers.json").exists()
-
-
 def test_apply_with_flags_and_personal_consent(home: Path) -> None:
     store = ProfileStore(home / "data" / "profile")
     sample = Profile.model_validate_json(

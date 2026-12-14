@@ -5,7 +5,7 @@
   const STEPS = [
     {
       path: "/", section: "Overview", target: null, title: "Welcome to Tailrd",
-      text: "Tailrd turns one master profile into tailored, fact-checked DE/EN CVs, cover letters, and portal essay answers — all local-first on your computer.",
+      text: "Tailrd turns one master profile into tailored, fact-checked DE/EN CVs, cover letters, and portal essay answers, all on your computer.",
       points: [
         "Zero fabrication: every claim is verified against your real profile facts.",
         "Privacy boundary: personal details, photo, signature & EEO data never leave your PC.",
@@ -14,8 +14,8 @@
     },
     {
       path: "/", section: "Navigation", target: "nav", openMenu: "nav-apply-menu",
-      title: "Compact dropdown navigation",
-      text: "Everything is organized into four clean top-level tabs so the header stays uncluttered:",
+      title: "The menu",
+      text: "Four entries hold everything:",
       points: [
         "Apply: New application, Applications tracker, Application answers, optional Job search & Gmail replies.",
         "Profile: My profile, Best-fit roles & Master CV, and Photo & signature.",
@@ -39,14 +39,6 @@
       ],
     },
     {
-      path: "/", section: "Privacy & AI", target: "home-ai", title: "Local-first, privacy-guarded AI",
-      text: "Run completely offline with Ollama, connect a cloud API (Gemini, OpenAI, Anthropic), or generate without AI at all.",
-      points: [
-        "Every LLM call passes through GuardedLlmClient with strict PII redaction.",
-        "Built-in humanizer removes robotic AI clichés before rendering PDFs & DOCX.",
-      ],
-    },
-    {
       path: "/profile", section: "Profile", target: "profile-main", title: "Your profile & multiple profiles",
       text: "Your single source of truth for every CV, cover letter, and portal answer.",
       points: [
@@ -65,11 +57,11 @@
     },
     {
       path: "/answers", section: "Answers", target: "answers-main", title: "Open-ended application answers",
-      text: "Handle portal essay questions ('Tell us more', 'Why us?') for any company and role — without starting a full CV run.",
+      text: "Handle questions like 'Tell us more' or 'Why us?' for any company and role, without starting a full CV run.",
       points: [
         "Add multiple questions and answer all of them in a single AI request.",
         "Search tracked apps by #number (e.g. #12) or auto-tie to matching tracker applications in any status.",
-        "Review, edit, and copy — saved as answers.json & answers.md inside each job's folder, never in the database.",
+        "Review, edit, and copy. They are saved as answers.json & answers.md inside each job's folder, never in the database.",
       ],
     },
     {
@@ -85,7 +77,7 @@
       text: "Every generated application is tracked with status, timestamps, files, and notes.",
       points: [
         "Instant live search: use commas, #12 or #10-15, company:, role:, or status:.",
-        "Collapsible Drafts bar lists every 'Ready to apply' app — click #number to filter or Continue to reopen Fit report & PDFs directly.",
+        "The Drafts row lists every application that is ready to send: click its #number to filter, or Continue to reopen Fit report & PDFs directly.",
         "Compare any two tailored CVs line-by-line at the bottom of this page.",
       ],
     },
@@ -99,19 +91,19 @@
       ],
     },
     {
-      path: "/settings", section: "Settings", target: "settings-ai", title: "AI models, Gmail & extra docs",
-      text: "Configure your preferred providers and folders in one place:",
+      path: "/settings", section: "Settings", target: "settings-ai", title: "AI models, privacy & extra docs",
+      text: "Run offline with Ollama, connect a cloud API (Gemini, OpenAI, Anthropic), or work without AI at all:",
       points: [
-        "API keys & Gmail App Password are stored in .env and never echoed back.",
+        "API keys & Gmail App Password stay in .env (never echoed); every LLM call strips personal data and runs the humanizer.",
         "Enable optional live Job search, set default CV/letter layouts, and point to your additional documents folder (transcripts, certificates, references).",
       ],
     },
     {
-      path: "/settings", section: "Settings", target: "settings-notify", title: "Notifications, theme & automation",
+      path: "/settings", section: "Settings", target: "settings-notify", title: "Notifications & theme",
       text: "Finish setting up your workspace:",
       points: [
-        "Turn on desktop notifications for long runs and due follow-up reminders, and pick light or dark theme.",
-        "Power tip: connect Tailrd's CLI & MCP server to AI coding agents for automated job search, tailoring, and portal filling.",
+        "Turn on desktop notifications for long runs and due follow-up reminders.",
+        "Switch between system, light, and dark theme anytime.",
       ],
     },
   ];
@@ -226,13 +218,13 @@
 
     const head = document.createElement("div");
     head.className = "tour-head";
-    const kicker = document.createElement("span");
-    kicker.className = "kicker";
-    kicker.textContent = `Step ${index + 1} of ${STEPS.length} \u00b7 ${step.section}`;
+    const count = document.createElement("span");
+    count.className = "tour-step";
+    count.textContent = `Step ${index + 1} of ${STEPS.length}`;
     const close = button("\u00d7", "data-tour-skip", "tour-close");
     close.setAttribute("aria-label", "Close tour");
     close.title = "Close tour (Esc)";
-    head.append(kicker, close);
+    head.append(count, close);
 
     const title = document.createElement("h2");
     title.id = "tour-title";
@@ -249,7 +241,7 @@
       pointsList.appendChild(li);
     });
 
-    const defaultHint = "Tip: use \u2190 / \u2192 keys or click any bar to jump \u00b7 Esc to close";
+    const defaultHint = "Arrow keys move, a click on a bar jumps, Esc closes.";
     const hint = document.createElement("p");
     hint.className = "tour-keys";
     hint.textContent = defaultHint;
@@ -298,22 +290,45 @@
     card.append(dots, hint, row);
 
     const target = step.target ? document.querySelector(`[data-tour="${step.target}"]`) : null;
-    if (target) {
-      // Tall parts start just under the header; short ones are centred.
+    const fold = target && target.closest("details");
+    if (fold) fold.open = true; // a closed row would show only its name
+    if (!target || target.closest("header.site-header")) {
+      window.scrollTo({ top: 0, behavior: "instant" }); // the header is always in view: show the page from the top
+    } else {
+      // Position the target near the top when centering it would leave too little room for the card
+      // above or below (otherwise the card has to overlap the highlighted area).
       const header = document.querySelector("header.site-header");
       const headerH = header ? header.offsetHeight : 0;
       const r = target.getBoundingClientRect();
-      const tall = r.height > window.innerHeight - headerH - 220;
-      const y = tall
+      const cardH = card.offsetHeight;
+      const needed = cardH + 28;
+      const centeredTop = (window.innerHeight - r.height) / 2;
+      const centeredBottomSpace = window.innerHeight - (centeredTop + r.height);
+      const needsTop =
+        r.height > window.innerHeight - headerH - 220 ||
+        (centeredTop < needed && centeredBottomSpace < needed);
+      const y = needsTop
         ? window.scrollY + r.top - headerH - 16
-        : window.scrollY + r.top - (window.innerHeight - r.height) / 2;
+        : window.scrollY + r.top - centeredTop;
       window.scrollTo({ top: Math.max(0, y), behavior: "instant" });
     }
     place();
-    next.focus();
+    schedulePlace();
+    next.focus({ preventScroll: true });
   }
 
-  // Places the highlight over the target and the card next to it (below, above, or at the bottom).
+  // The part to highlight: the target, together with the menu that is open below it.
+  function outline(target, menuId) {
+    const r = target.getBoundingClientRect();
+    const menu = menuId ? document.getElementById(menuId) : null;
+    if (!menu || menu.hidden) return r;
+    const m = menu.getBoundingClientRect();
+    const left = Math.min(r.left, m.left);
+    const top = Math.min(r.top, m.top);
+    return new DOMRect(left, top, Math.max(r.right, m.right) - left, Math.max(r.bottom, m.bottom) - top);
+  }
+
+  // Places the highlight over the target and the card next to it, always clamped inside the viewport.
   function place() {
     if (!layer || current < 0) return;
     const { backdrop, spot, card } = layer;
@@ -321,44 +336,60 @@
     const target = step.target ? document.querySelector(`[data-tour="${step.target}"]`) : null;
     const vw = window.innerWidth;
     const vh = window.innerHeight;
+    const margin = 16;
     const gap = 12;
     const cardW = card.offsetWidth;
     const cardH = card.offsetHeight;
+    const clampX = (val) => Math.min(Math.max(margin, val), Math.max(margin, vw - cardW - margin));
+    const clampY = (val) => Math.min(Math.max(margin, val), Math.max(margin, vh - cardH - margin));
 
     if (!target) {
       backdrop.classList.add("is-plain");
       spot.hidden = true;
-      card.style.left = `${Math.max(16, (vw - cardW) / 2)}px`;
-      card.style.top = `${Math.max(16, (vh - cardH) / 2)}px`;
+      card.style.left = `${clampX((vw - cardW) / 2)}px`;
+      card.style.top = `${clampY((vh - cardH) / 2)}px`;
       return;
     }
     backdrop.classList.remove("is-plain");
     spot.hidden = false;
-    const r = target.getBoundingClientRect();
+    const r = outline(target, step.openMenu);
     const pad = 8;
-    const top = Math.max(0, r.top - pad);
-    const bottom = Math.min(vh, r.bottom + pad);
-    spot.style.left = `${Math.max(0, r.left - pad)}px`;
+    const spotLeft = Math.max(4, r.left - pad);
+    const spotRight = Math.min(vw - 4, r.right + pad);
+    const top = Math.max(4, r.top - pad);
+    const bottom = Math.min(vh - 4, r.bottom + pad);
+    spot.style.left = `${spotLeft}px`;
     spot.style.top = `${top}px`;
-    spot.style.width = `${Math.min(vw, r.width + pad * 2)}px`;
+    spot.style.width = `${Math.max(0, spotRight - spotLeft)}px`;
     spot.style.height = `${Math.max(0, bottom - top)}px`;
 
-    let x = Math.min(Math.max(16, r.left), vw - cardW - 16);
+    let x = clampX(r.left);
     let y;
-    // Keep extra clearance below the open nav dropdown on Step 2.
-    const extraBelow = step.openMenu ? 210 : 0;
-    if (vh - (bottom + extraBelow) >= cardH + gap) y = bottom + extraBelow + gap;
-    else if (vh - bottom >= cardH + gap && !step.openMenu) y = bottom + gap;
-    else if (top >= cardH + gap) y = top - gap - cardH;
-    else if (vw - r.right - pad >= cardW + gap + 16) {
-      x = r.right + pad + gap; // beside a tall part, on the right
-      y = Math.min(Math.max(16, top), vh - cardH - 16);
-    } else if (r.left - pad >= cardW + gap + 16) {
-      x = r.left - pad - gap - cardW; // or on the left
-      y = Math.min(Math.max(16, top), vh - cardH - 16);
-    } else y = vh - cardH - 16;
-    card.style.left = `${Math.max(16, x)}px`;
-    card.style.top = `${Math.max(16, y)}px`;
+    const openMenu = step.openMenu ? document.getElementById(step.openMenu) : null;
+    const menuRect = openMenu && !openMenu.hidden ? openMenu.getBoundingClientRect() : null;
+    const besideRight = menuRect ? Math.max(menuRect.right + pad, spotRight) : 0;
+    if (menuRect && vw - besideRight >= cardW + gap + margin) {
+      // Open nav dropdown: sit beside the whole spotlight so neither dropdown nor border overlaps.
+      x = besideRight + gap;
+      y = menuRect.top;
+    } else if (menuRect && vw - (menuRect.right + pad) >= cardW + gap + margin) {
+      x = menuRect.right + pad + gap;
+      y = menuRect.top;
+    } else if (vh - bottom >= cardH + gap + margin) {
+      y = bottom + gap;
+    } else if (top >= cardH + gap + margin) {
+      y = top - gap - cardH;
+    } else if (vw - spotRight >= cardW + gap + margin) {
+      x = spotRight + gap; // beside a tall part, on the right
+      y = top;
+    } else if (spotLeft >= cardW + gap + margin) {
+      x = spotLeft - gap - cardW; // or on the left
+      y = top;
+    } else {
+      y = vh - cardH - margin;
+    }
+    card.style.left = `${clampX(x)}px`;
+    card.style.top = `${clampY(y)}px`;
   }
 
   function onKey(ev) {

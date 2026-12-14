@@ -1,11 +1,11 @@
 {% extends "base.html" %}
+{% from "_fold.html" import fold %}
 {% block title %}Application answers - Tailrd{% endblock %}
 {% block content %}
-<div class="card-head page-head" style="max-width:none" data-tour="answers-main">
-  <div>
-    <span class="kicker">Open-ended questions &middot; Active profile: {{ profile_name }}</span>
+<div class="card-head page-head">
+  <div data-tour="answers-main">
     <h1>Application answers</h1>
-    <p class="lede">Write tailored answers to open-ended form questions (&ldquo;Tell us more&rdquo;, &ldquo;Why us?&rdquo;) from your active profile and confirmed answers. Add multiple questions to answer them all in one AI call, then review, edit and copy &mdash; saved in each job&rsquo;s folder, not in the database.</p>
+    <p class="lede">For form questions like &ldquo;Tell us more&rdquo; or &ldquo;Why us?&rdquo;. Add several questions and get them all answered in one AI call. Answers are saved in the folder of each job.</p>
   </div>
   {% if target %}
   <div class="actions">
@@ -13,6 +13,7 @@
   </div>
   {% endif %}
 </div>
+<div class="sheet">
 
 {% if flash %}<p class="notice" role="status" data-toast="info">{{ flash }}</p>{% endif %}
 {% if error %}<p class="alert" role="alert" data-toast="error">{{ error }}</p>{% endif %}
@@ -48,7 +49,7 @@
       <label class="option match-option">
         <input type="radio" name="link" value="app:{{ a.id }}"{% if loop.first %} checked{% endif %}>
         <span>
-          <strong>#{{ a.id }} {{ a.company }}</strong> &mdash; {{ a.role }}
+          <strong>#{{ a.id }} {{ a.company }}</strong>, {{ a.role }}
           <span class="badge {% if a.status in ('offer', 'interview') %}badge-success{% elif a.status == 'applied' %}badge-primary{% elif a.status == 'rejected' %}badge-danger{% else %}badge-muted{% endif %}">{{ a.status | capitalize }}</span>
           <span class="muted">({{ m.label }})</span>
         </span>
@@ -56,7 +57,7 @@
       {% endfor %}
       <label class="option match-option">
         <input type="radio" name="link" value="new">
-        <span>Keep separate &mdash; save in a new folder for <strong>{{ form.get('company', '') }}</strong> ({{ form.get('role', '') }})</span>
+        <span>Keep separate: save in a new folder for <strong>{{ form.get('company', '') }}</strong> ({{ form.get('role', '') }})</span>
       </label>
     </fieldset>
     <div class="actions">
@@ -67,19 +68,18 @@
 </section>
 {% endif %}
 
-<div class="home-grid">
+<div>
   <div>
     {% if target %}
     <section class="card" aria-labelledby="current-job-title">
       <div class="card-head">
         <div>
-          <span class="kicker">Current job</span>
-          <h2 id="current-job-title">{{ target.company }} &mdash; {{ target.role }}</h2>
+          <h2 id="current-job-title">{{ target.company }}, {{ target.role }}</h2>
         </div>
         <div class="actions" style="margin:0">
           {% if target.application %}
           {% set a = target.application %}
-          <span class="badge {% if a.status in ('offer', 'interview') %}badge-success{% elif a.status == 'applied' %}badge-primary{% elif a.status == 'rejected' %}badge-danger{% else %}badge-muted{% endif %}">Tracker #{{ a.id }} &middot; {{ a.status | capitalize }}</span>
+          <span class="badge {% if a.status in ('offer', 'interview') %}badge-success{% elif a.status == 'applied' %}badge-primary{% elif a.status == 'rejected' %}badge-danger{% else %}badge-muted{% endif %}">Tracker #{{ a.id }}, {{ a.status | capitalize }}</span>
           <a class="button sm" href="/tracker?{{ {'q': '#' ~ a.id} | urlencode }}">View in tracker</a>
           {% else %}
           <span class="badge badge-muted">Standalone folder</span>
@@ -91,14 +91,13 @@
           {% endif %}
         </div>
       </div>
-      <p class="hint">Folder: <code>{{ target.folder }}</code> (<code>answers.json</code> &amp; <code>answers.md</code>){% if answers %} &middot; <a href="/answers/export.md?{{ target.query }}" target="_blank" rel="noopener">Open answers.md</a>{% endif %}</p>
+      <p class="hint">Folder: <code>{{ target.folder }}</code> (<code>answers.json</code> &amp; <code>answers.md</code>){% if answers %} <a href="/answers/export.md?{{ target.query }}" target="_blank" rel="noopener">Open answers.md</a>{% endif %}</p>
     </section>
     {% endif %}
 
     <section class="card" aria-labelledby="write-answer-title">
       <div class="card-head">
         <h2 id="write-answer-title">{{ "Write answers" if target else "Choose a job and write answers" }}</h2>
-        <span class="badge badge-muted">DE &amp; EN</span>
       </div>
       {% if not ai_ready %}
       <p class="notice">Writing answers needs an AI model. Turn one on under <a href="/settings">Settings</a>.</p>
@@ -117,7 +116,7 @@
           {% for a in jump_results %}
           <li class="tracker-match-row">
             <span>
-              <strong>#{{ a.id }} {{ a.company }}</strong> &mdash; {{ a.role }}
+              <strong>#{{ a.id }} {{ a.company }}</strong>, {{ a.role }}
               <span class="badge {% if a.status in ('offer', 'interview') %}badge-success{% elif a.status == 'applied' %}badge-primary{% elif a.status == 'rejected' %}badge-danger{% else %}badge-muted{% endif %}">{{ a.status | capitalize }}</span>
             </span>
             <a class="button sm" href="/answers?app={{ a.id }}">Open</a>
@@ -156,7 +155,7 @@
 
         {% if not has_jd %}
         <details style="margin-top:var(--s3)"{% if form.get('job_text') or form.get('job_url') %} open{% endif %}>
-          <summary>Job description or link (optional &mdash; gives better tailoring)</summary>
+          <summary>Job description or link (optional, gives better answers)</summary>
           <div style="padding:var(--s2) 0">
             <label for="ans-job-text" style="margin-top:0">Job posting text</label>
             <textarea id="ans-job-text" name="job_text" rows="5" placeholder="Paste the job ad so the answers reference real requirements from this posting.">{{ form.get('job_text', '') }}</textarea>
@@ -181,7 +180,7 @@
               <div>
                 <label for="ans-limit-{{ loop.index }}">Maximum characters (optional)</label>
                 <input id="ans-limit-{{ loop.index }}" name="limit" type="number" min="50" max="10000" value="{{ item.get('limit', '') }}" placeholder="Leave blank for open-ended">
-                <p class="hint">Blank = open-ended (~120&ndash;220 words, max {{ open_limit }} chars).</p>
+                <p class="hint">Leave it empty for about 120 to 220 words (at most {{ open_limit }} characters).</p>
               </div>
               <div>
                 <label for="ans-notes-{{ loop.index }}">Points to mention (optional)</label>
@@ -205,7 +204,7 @@
               <div>
                 <label data-for="l">Maximum characters (optional)</label>
                 <input data-id="l" name="limit" type="number" min="50" max="10000" placeholder="Leave blank for open-ended">
-                <p class="hint">Blank = open-ended (~120&ndash;220 words, max {{ open_limit }} chars).</p>
+                <p class="hint">Leave it empty for about 120 to 220 words (at most {{ open_limit }} characters).</p>
               </div>
               <div>
                 <label data-for="n">Points to mention (optional)</label>
@@ -233,7 +232,7 @@
       </div>
       {% if answers %}
       {% for a in answers | reverse %}
-      <article class="card answer-item" id="{{ a.id }}">
+      <article class="answer-item" id="{{ a.id }}">
         <div class="card-head">
           <h3 style="font-size:var(--fs-md);margin:0">{{ a.question }}</h3>
           <div class="chips" style="margin:0">
@@ -256,7 +255,7 @@
           {% if a.notes %}<p class="hint">Points used: {{ a.notes }}</p>{% endif %}
         </form>
         <div class="actions" style="margin-top:var(--s3)">
-          <button type="submit" form="edit-{{ a.id }}" class="sm primary">Save changes</button>
+          <button type="submit" form="edit-{{ a.id }}" class="sm">Save changes</button>
           <button type="button" class="sm" data-copy-target="ans-text-{{ a.id }}">Copy answer</button>
           <form method="post" action="/answers/delete" class="inline" data-confirm="Delete this saved answer?">
             <input type="hidden" name="answer_id" value="{{ a.id }}">
@@ -277,13 +276,11 @@
     {% endif %}
   </div>
 
-  <aside aria-label="Saved answer sheets">
-    <section class="card" aria-labelledby="sheets-title">
-      <h2 id="sheets-title" style="margin-top:0">Saved by job ({{ sheets | length }})</h2>
+  {% call fold("answers-saved", "Saved by job", wide=true, now=((sheets | length) ~ " with answers") if sheets else "Nothing saved yet", pic="folder") %}
       {% if sheets %}
-      <ul class="status-list" style="margin-bottom:0">
+      <ul class="plain-list">
         {% for s in sheets %}
-        <li class="status-item">
+        <li>
           <div class="card-head" style="margin-bottom:var(--s1)">
             <a href="/answers?{{ s.query }}"><strong>{{ s.company or "Job" }}</strong></a>
             <span class="badge badge-muted">{{ s.count }} {{ "answer" if s.count == 1 else "answers" }}</span>
@@ -291,7 +288,7 @@
           <p class="hint">{{ s.role }}</p>
           {% if s.application %}
           <p class="hint" style="margin-top:var(--s1)">
-            <span class="badge {% if s.application.status in ('offer', 'interview') %}badge-success{% elif s.application.status == 'applied' %}badge-primary{% elif s.application.status == 'rejected' %}badge-danger{% else %}badge-muted{% endif %}">#{{ s.application.id }} &middot; {{ s.application.status | capitalize }}</span>
+            <span class="badge {% if s.application.status in ('offer', 'interview') %}badge-success{% elif s.application.status == 'applied' %}badge-primary{% elif s.application.status == 'rejected' %}badge-danger{% else %}badge-muted{% endif %}">#{{ s.application.id }} {{ s.application.status | capitalize }}</span>
           </p>
           {% endif %}
         </li>
@@ -300,8 +297,8 @@
       {% else %}
       <p class="muted" style="margin-bottom:0">Answers you write are stored as <code>answers.json</code> and <code>answers.md</code> inside each job&rsquo;s folder so they stay right beside your CV and cover letter.</p>
       {% endif %}
-    </section>
-  </aside>
+  {% endcall %}
 </div>
 {% endif %}
+</div>
 {% endblock %}

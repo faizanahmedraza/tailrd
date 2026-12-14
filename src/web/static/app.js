@@ -3,6 +3,7 @@
 (() => {
   const tokenMeta = document.querySelector('meta[name="tailrd-token"]');
   const token = tokenMeta ? tokenMeta.content : "";
+  let lastSubmit = null; // the request behind the error page now shown, if any
 
   // The collapsed picker names the current choice.
   document.addEventListener("change", (ev) => {
@@ -160,6 +161,71 @@
     return withOptions;
   }
 
+  // ---------- Rows that open (.fold) ----------
+  // Which rows are open is remembered for this tab, so saving a form or coming back does not close them.
+  const FOLDS = "tailrd-folds";
+  const savedFolds = () => {
+    try { return JSON.parse(sessionStorage.getItem(FOLDS) || "{}"); } catch (_) { return {}; }
+  };
+  function rememberFolds() {
+    const all = savedFolds();
+    document.querySelectorAll("details[data-fold][id]").forEach((row) => { all[row.id] = row.open; });
+    try { sessionStorage.setItem(FOLDS, JSON.stringify(all)); } catch (_) { /* not remembered */ }
+  }
+  window.addEventListener("pagehide", rememberFolds);
+  function openAround(el) {
+    for (let row = el && el.closest("details"); row; row = row.parentElement && row.parentElement.closest("details")) {
+      row.open = true;
+    }
+  }
+  // A field the browser wants corrected may sit in a closed row: open it, or the form seems stuck.
+  document.addEventListener("invalid", (ev) => openAround(ev.target), true);
+  document.addEventListener("click", (ev) => {
+    const link = ev.target instanceof Element ? ev.target.closest('a[href^="#"]') : null;
+    const target = link && document.getElementById(link.getAttribute("href").slice(1));
+    if (target) openAround(target);
+    // A small menu closes when you click anywhere else.
+    document.querySelectorAll("details.menu[open]").forEach((menu) => {
+      if (!(ev.target instanceof Node) || !menu.contains(ev.target)) menu.open = false;
+    });
+  });
+  // The closed row says its current value: the labels of what is chosen in its [data-echo] fields.
+  function echoFold(row) {
+    const now = row.querySelector("[data-fold-now]");
+    const fields = row.querySelectorAll("[data-echo]");
+    if (!now || !fields.length) return;
+    const said = [];
+    fields.forEach((field) => {
+      let text = field.dataset.echo;
+      if (field.type === "radio" || field.type === "checkbox") {
+        if (!field.checked) text = field.dataset.echoOff || "";
+      } else if (!text) {
+        const option = field.tagName === "SELECT" ? field.selectedOptions[0] : null;
+        text = (option ? option.textContent : field.value).trim().replace(/\s*\(.*$/, "");
+      }
+      if (text) said.push(text);
+    });
+    now.textContent = said.join(", ");
+  }
+  document.addEventListener("input", (ev) => {
+    const row = ev.target instanceof Element ? ev.target.closest("[data-fold]") : null;
+    if (row) echoFold(row);
+  });
+  function setUpFolds() {
+    const saved = savedFolds();
+    document.querySelectorAll("details[data-fold]").forEach((row) => {
+      if (row.id in saved) row.open = saved[row.id];
+      echoFold(row);
+    });
+    openLinked();
+  }
+  function openLinked() {
+    const hash = window.location.hash.slice(1);
+    const target = hash && document.getElementById(hash);
+    if (target) openAround(target);
+  }
+  window.addEventListener("hashchange", openLinked);
+
   function initInteractive() {
     collectToasts();
     document.querySelectorAll("[data-question-key]").forEach((q) => {
@@ -182,6 +248,8 @@
         refreshQuestion(q);
       });
     });
+
+    setUpFolds();
 
     // Profile quick filter & section expand/collapse controls
     const profileFilter = document.getElementById("profile-filter");
@@ -557,6 +625,7 @@
   }
 
   function show(html) {
+    rememberFolds();
     const doc = new DOMParser().parseFromString(html, "text/html");
     document.title = doc.title;
     const newTokenMeta = doc.querySelector('meta[name="tailrd-token"]');
@@ -573,6 +642,7 @@
     });
     document.dispatchEvent(new CustomEvent("tailrd:page-updated"));
     initInteractive();
+    document.querySelectorAll("[data-retry]").forEach((b) => { b.hidden = !lastSubmit; });
     const target = document.querySelector("[aria-invalid=true]") || document.querySelector("h1");
     if (target) {
       if (target.tagName === "H1") target.setAttribute("tabindex", "-1");
@@ -794,32 +864,41 @@
     if (ev.submitter && ev.submitter.name && !formData.has(ev.submitter.name)) {
       formData.set(ev.submitter.name, ev.submitter.value);
     }
-    const origButtonText = button ? button.textContent : "";
-    const openInNewTab = form.hasAttribute("data-new-tab");
-    const newTab = openInNewTab ? window.open("", "_blank") : null;
     const busyText =
       (button && button.getAttribute("data-busy")) ||
       form.dataset.busy ||
       "Processing... Please wait.";
     const notifyTitle = (button && button.getAttribute("data-notify-title")) || form.getAttribute("data-notify-title") || "";
     const notifyBody = (button && button.getAttribute("data-notify-body")) || form.getAttribute("data-notify-body") || "";
+    const scrollTo = button && button.value === "search" ? form.dataset.scrollTarget : "";
+    await send({ form, formUrl, formData, busyText, notifyTitle, notifyBody, scrollTo }, button, form);
+  });
+
+  // Sends one form's data and shows the page that comes back. Kept separate from the submit event so
+  // a failed request can be sent again unchanged from the error page ("Try again"). By then the form
+  // has left the page: its attributes still count, but the busy note goes into `host`.
+  async function send(request, button, host) {
+    const { form, formUrl, formData, busyText, notifyTitle, notifyBody, scrollTo } = request;
+    const origButtonText = button ? button.textContent : "";
+    const openInNewTab = form.hasAttribute("data-new-tab");
+    const newTab = openInNewTab ? window.open("", "_blank") : null;
     if (newTab && !newTab.closed) {
       const cs = getComputedStyle(document.documentElement);
-      const bg = cs.getPropertyValue("--bg").trim() || "#F5F3EE";
+      const bg = cs.getPropertyValue("--bg").trim() || "#FBFCFB";
       const surface = cs.getPropertyValue("--surface").trim() || "#FFFFFF";
-      const text = cs.getPropertyValue("--text").trim() || "#1A1C20";
-      const muted = cs.getPropertyValue("--text-muted").trim() || "#575D67";
-      const primary = cs.getPropertyValue("--primary").trim() || "#0F6E6E";
-      const border = cs.getPropertyValue("--border").trim() || "#D8D3C8";
+      const text = cs.getPropertyValue("--text").trim() || "#16211D";
+      const muted = cs.getPropertyValue("--text-muted").trim() || "#53605A";
+      const primary = cs.getPropertyValue("--primary").trim() || "#1A5A46";
+      const border = cs.getPropertyValue("--border").trim() || "#D3DCD7";
       const d = newTab.document;
       d.open();
       d.write(
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>" +
           "<title>Opening job - Tailrd</title><style>" +
           "body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;" +
-          "background:" + bg + ";color:" + text + ";font:400 16px/1.5 'IBM Plex Sans',system-ui,sans-serif}" +
+          "background:" + bg + ";color:" + text + ";font:400 17px/1.5 Barlow,system-ui,sans-serif}" +
           ".box{max-width:460px;width:100%;padding:28px 32px;background:" + surface + ";" +
-          "border:1px solid " + border + ";border-left:3px solid " + primary + ";border-radius:2px}" +
+          "border:1px solid " + border + ";border-radius:4px}" +
           ".head{display:flex;align-items:center;gap:12px;margin-bottom:8px}" +
           ".spin{width:18px;height:18px;border:2px solid " + border + ";border-top-color:" + primary + ";" +
           "border-radius:50%;animation:r .8s linear infinite;flex-shrink:0}" +
@@ -842,7 +921,7 @@
       button.textContent = openInNewTab ? "Opening..." : "Working...";
     }
     let timer = null;
-    const existingBusy = form.querySelector(".busy-banner");
+    const existingBusy = host.querySelector(".busy-banner");
     if (existingBusy) existingBusy.remove();
     const note = document.createElement("div");
     note.className = "notice busy-banner";
@@ -954,11 +1033,11 @@
       note.focus();
     } else if (!openInNewTab) {
       const bar = button ? button.closest(".sticky-actions") : null;
-      if (bar && form.contains(bar)) {
+      if (bar && host.contains(bar)) {
         bar.before(note);
         note.scrollIntoView({ block: "center", behavior: "smooth" });
       } else {
-        form.appendChild(note);
+        host.appendChild(note);
       }
     }
     const controller = new AbortController();
@@ -1020,6 +1099,8 @@
       if (res.redirected && res.url) {
         window.history.pushState({}, "", res.url);
       }
+      // An error page can offer the very same request again.
+      lastSubmit = res.status >= 400 ? request : null;
       show(await res.text());
       if ((notifyTitle || form.hasAttribute("data-lock-page")) && window.TailrdNotify) {
         const errToast = document.querySelector("#toast-tray .toast-error");
@@ -1038,9 +1119,10 @@
         }
       }
       const hash = res.url ? new URL(res.url).hash : "";
-      const scrollSel = hash || (button && button.value === "search" ? form.dataset.scrollTarget : "");
+      const scrollSel = hash || scrollTo;
       const scrollTarget = scrollSel ? document.querySelector(scrollSel) : null;
       if (scrollTarget) {
+        openAround(scrollTarget);
         scrollTarget.scrollIntoView({ behavior: "smooth", block: "start" });
       } else {
         window.scrollTo({ top: 0, behavior: "smooth" });
@@ -1068,6 +1150,13 @@
     } finally {
       window.clearTimeout(abortTimer);
     }
+  }
+
+  // "Try again" on an error page: the same request, unchanged.
+  document.addEventListener("click", (ev) => {
+    const btn = ev.target instanceof Element ? ev.target.closest("[data-retry]") : null;
+    if (!btn || !lastSubmit) return;
+    send(lastSubmit, btn, btn.closest("section") || document.querySelector("main"));
   });
 
   document.addEventListener("DOMContentLoaded", initInteractive);
@@ -1117,9 +1206,6 @@
       const dlg = document.createElement("dialog");
       dlg.className = "confirm-dialog";
       dlg.setAttribute("aria-labelledby", "confirm-title");
-      const kicker = document.createElement("span");
-      kicker.className = "kicker";
-      kicker.textContent = "Please confirm";
       const text = document.createElement("p");
       text.className = "confirm-title";
       text.id = "confirm-title";
@@ -1134,7 +1220,7 @@
       ok.className = "danger";
       ok.textContent = okLabel;
       row.append(cancel, ok);
-      dlg.append(kicker, text, row);
+      dlg.append(text, row);
       cancel.addEventListener("click", () => dlg.close("cancel"));
       ok.addEventListener("click", () => dlg.close("ok"));
       dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close("cancel"); });

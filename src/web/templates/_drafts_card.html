@@ -1,14 +1,57 @@
+{% from "_icons.html" import icon %}
+{% macro drafts_count(drafts, draft_apps) -%}
+{%- set d_label = "draft" if draft_apps | length == 1 else "drafts" -%}
+{%- if draft_apps and drafts -%}{{ draft_apps | length }} {{ d_label }}, {{ drafts | length }} unfinished
+{%- elif draft_apps -%}{{ draft_apps | length }} {{ d_label }}
+{%- else -%}{{ drafts | length }} open{%- endif -%}
+{%- endmacro %}
+
+{# Home: the newest drafts as a short list. The table with every action is on the Applications page. #}
+{% macro drafts_list(drafts, draft_apps=(), limit=4) %}
+{% set bin %}<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M4 6h12M8 6V4h4v2M6 6l.7 10h6.6L14 6M8.5 9v4.5M11.5 9v4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>{% endset %}
+<details class="fold" id="home-drafts" data-fold open>
+  <summary><h2 id="drafts-title">{{ icon("file") }}Drafts <span class="fold-count">{{ drafts_count(drafts, draft_apps) }}</span></h2></summary>
+  <div class="fold-body">
+  <ul class="to-do">
+    {% for a in draft_apps[:limit] %}
+    <li>
+      <span class="to-do-what"><a href="/tracker?{{ {'q': '#' ~ a.id} | urlencode }}" title="Show #{{ a.id }} in Applications tracker">{{ a.role }}</a><span>{{ a.company }}{% if a.company %}, {% endif %}Ready to apply</span></span>
+      <span class="to-do-actions">
+        <form method="post" action="/tracker/{{ a.id }}/resume" data-lock-page data-busy="Opening your draft..."><button type="submit" class="sm" aria-label="Continue {{ a.role }} at {{ a.company }}">Continue</button></form>
+        <form method="post" action="/tracker/{{ a.id }}/delete" data-confirm="Delete the application at {{ a.company }} ({{ a.role }})? Its files in the output folder are kept.">
+          <input type="hidden" name="back" value="/">
+          <button type="submit" class="icon-btn danger" title="Delete" aria-label="Delete {{ a.company }}, {{ a.role }}">{{ bin }}</button>
+        </form>
+      </span>
+    </li>
+    {% endfor %}
+    {% for d in drafts[:[limit - draft_apps | length, 0] | max] %}
+    {% set jd = d.shown %}
+    {% set title = jd.role_title or "Untitled job" %}
+    <li>
+      <span class="to-do-what"><strong>{{ title }}</strong><span>{{ jd.company }}{% if jd.company %}, {% endif %}{% if not d.jd %}Company or title missing{% elif d.step == "options" %}Choosing options{% else %}Review and questions{% endif %}</span></span>
+      <span class="to-do-actions">
+        <a class="button sm" href="/jobs/{{ d.id }}{% if d.jd and d.step == 'options' %}/options{% endif %}" aria-label="Resume {{ title }}">Resume</a>
+        <form method="post" action="/jobs/{{ d.id }}/discard" data-confirm="Discard this draft?">
+          <input type="hidden" name="back" value="/">
+          <button type="submit" class="icon-btn danger" title="Discard" aria-label="Discard {{ title }}">{{ bin }}</button>
+        </form>
+      </span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% if draft_apps | length + drafts | length > limit %}<p class="to-do-more"><a href="/tracker">All drafts</a></p>{% endif %}
+  </div>
+</details>
+{% endmacro %}
+
 {% macro drafts_card(drafts, draft_apps=(), collapsed=False, back="/") %}
 {% if draft_apps or drafts %}
-<details class="card table-section drafts-details"{% if not collapsed %} open{% endif %}>
-  <summary class="card-head drafts-head">
-    <h2 id="drafts-title">Drafts</h2>
-    <span class="badge badge-muted">
-      {%- if draft_apps and drafts -%}{{ draft_apps | length }} draft &middot; {{ drafts | length }} unfinished
-      {%- elif draft_apps -%}{{ draft_apps | length }} draft
-      {%- else -%}{{ drafts | length }} open{%- endif -%}
-    </span>
+<details class="fold fold-wide drafts-details" id="drafts" data-fold{% if not collapsed %} open{% endif %}>
+  <summary>
+    <h2 id="drafts-title">{{ icon("file") }}Drafts <span class="fold-count">{{ drafts_count(drafts, draft_apps) }}</span></h2>
   </summary>
+  <div class="fold-body">
   <p class="hint" style="margin:0 0 var(--s3)">Applications in Draft status and unfinished jobs you started. Pick one up where you left off, or update its status in the table.</p>
   <div class="table-scroll" tabindex="0" role="region" aria-label="Open drafts, scrollable" style="max-height:none">
     <table class="tracker-table recent-table">
@@ -25,11 +68,11 @@
           <td class="col-date" data-label="Saved"><time datetime="{{ saved_dt.isoformat() }}" data-local-time="datetime" title="{{ saved_dt.strftime('%d %b %Y, %H:%M').lstrip('0') }}"><span class="dt-date">{{ saved_dt.strftime('%d %b %Y').lstrip('0') }}</span><span class="dt-time">{{ saved_dt.strftime('%H:%M') }}</span></time></td>
           <td class="col-action" data-label="Actions">
             <div class="row-actions">
-              <form method="post" action="/tracker/{{ a.id }}/resume" data-lock-page data-busy="Opening your draft..."><button type="submit" class="sm primary">Continue</button></form>
-              <a class="button sm" href="/answers?app={{ a.id }}" aria-label="Application answers for {{ a.company }}, {{ a.role }}">Answers</a>
+              <form method="post" action="/tracker/{{ a.id }}/resume" data-lock-page data-busy="Opening your draft..."><button type="submit" class="sm">Continue</button></form>
+              <a class="button sm quiet" href="/answers?app={{ a.id }}" aria-label="Application answers for {{ a.company }}, {{ a.role }}">Answers</a>
               <form method="post" action="/tracker/{{ a.id }}/delete" data-confirm="Delete the application at {{ a.company }} ({{ a.role }})? Its files in the output folder are kept.">
                 <input type="hidden" name="back" value="{{ back }}">
-                <button type="submit" class="sm danger" aria-label="Delete {{ a.company }}, {{ a.role }}">Delete</button>
+                <button type="submit" class="sm quiet danger" aria-label="Delete {{ a.company }}, {{ a.role }}">Delete</button>
               </form>
             </div>
           </td>
@@ -45,14 +88,15 @@
           <td class="col-action" data-label="Actions">
             <form method="post" action="/jobs/{{ d.id }}/discard" data-confirm="Discard this draft?" class="row-actions">
               <input type="hidden" name="back" value="{{ back }}">
-              <a class="button sm primary" href="/jobs/{{ d.id }}{% if d.jd and d.step == 'options' %}/options{% endif %}">Resume</a>
-              <button type="submit" class="sm">Discard</button>
+              <a class="button sm" href="/jobs/{{ d.id }}{% if d.jd and d.step == 'options' %}/options{% endif %}">Resume</a>
+              <button type="submit" class="sm quiet">Discard</button>
             </form>
           </td>
         </tr>
       {% endfor %}
       </tbody>
     </table>
+  </div>
   </div>
 </details>
 {% endif %}

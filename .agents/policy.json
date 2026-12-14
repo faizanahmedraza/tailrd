@@ -5,7 +5,7 @@
     "blocked_filename_prefixes": [".env."],
     "allowed_filename_exceptions": [".env.example", ".env.sample", ".env.template"],
     "blocked_dirs": ["data", "output"],
-    "allowed_subpaths": ["output/demo"],
+    "allowed_subpaths": [],
     "blocked_paths": [".claude/settings.local.json", ".agents/policy.local.json"],
     "read_only_dirs": [".venv", ".git"],
     "protected_guardrail_paths": [
@@ -30,8 +30,8 @@
     "^\\.venv\\\\Scripts\\\\(?:ruff|mypy|pytest|pip-audit)(?:\\.exe)?(?:\\s|$)",
     "^(?:\\.venv/bin/python|python3?)\\s+(?:-m\\s+(?:pytest|ruff|mypy|pip_audit)\\b|--version$)",
     "^\\.venv\\\\Scripts\\\\python(?:\\.exe)?\\s+(?:-m\\s+(?:pytest|ruff|mypy|pip_audit)\\b|--version$)",
-    "^(?:\\.venv/bin/)?tailrd\\s+(?:doctor|version|graph|demo\\s+--no-ai|profile\\s+(?:list|summary(?:\\s+--json)?|portal-fields(?:\\s+--(?:json|text))?|docs(?:\\s+--json)?)|search\\s+prefs|tracker\\s+(?:list|due|check\\b.*|stage-files\\b.*)|rag\\s+status)(?:\\s|$)",
-    "^\\.venv\\\\Scripts\\\\tailrd(?:\\.exe)?\\s+(?:doctor|version|graph|demo\\s+--no-ai|profile\\s+(?:list|summary(?:\\s+--json)?|portal-fields(?:\\s+--(?:json|text))?|docs(?:\\s+--json)?)|search\\s+prefs|tracker\\s+(?:list|due|check\\b.*|stage-files\\b.*)|rag\\s+status)(?:\\s|$)",
+    "^(?:\\.venv/bin/)?tailrd\\s+(?:doctor|version|graph|profile\\s+(?:list|summary(?:\\s+--json)?|portal-fields(?:\\s+--(?:json|text))?|docs(?:\\s+--json)?)|search\\s+prefs|tracker\\s+(?:list|due|check\\b.*|stage-files\\b.*)|rag\\s+status)(?:\\s|$)",
+    "^\\.venv\\\\Scripts\\\\tailrd(?:\\.exe)?\\s+(?:doctor|version|graph|profile\\s+(?:list|summary(?:\\s+--json)?|portal-fields(?:\\s+--(?:json|text))?|docs(?:\\s+--json)?)|search\\s+prefs|tracker\\s+(?:list|due|check\\b.*|stage-files\\b.*)|rag\\s+status)(?:\\s|$)",
     "^(?:\\./)?scripts/hooks/run_python\\.sh\\s+scripts/hooks/policy\\.py\\s+automation$",
     "^scripts\\\\hooks\\\\run_python\\.cmd\\s+scripts\\\\hooks\\\\policy\\.py\\s+automation$"
   ],
@@ -99,7 +99,7 @@
       "ignore_case": true
     },
     {
-      "pattern": "(?:^|[;&|]\\s*)(?:cat|head|tail|less|more|grep|rg|sed|awk|sqlite3|cp|mv|rm|scp|curl|Get-Content|gc|type)\\b[^\\n]*?(?:^|[\\s\"'@=]|(?<!src/tailrd)(?<!src\\\\tailrd)[/\\\\])(?:data[/\\\\](?:profile|profiles|tailrd\\.db|logs|drafts)|output[/\\\\](?!demo(?:[/\\\\]|$)))",
+      "pattern": "(?:^|[;&|]\\s*)(?:cat|head|tail|less|more|grep|rg|sed|awk|sqlite3|cp|mv|rm|scp|curl|Get-Content|gc|type)\\b[^\\n]*?(?:^|[\\s\"'@=]|(?<!src/tailrd)(?<!src\\\\tailrd)[/\\\\])(?:data[/\\\\](?:profile|profiles|tailrd\\.db|logs|drafts)|output[/\\\\])",
       "reason": "Directly reading, modifying, or sending user PII under `data/` or `output/` via shell is blocked.",
       "ignore_case": true
     }

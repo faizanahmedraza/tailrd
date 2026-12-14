@@ -2,19 +2,15 @@
 {% from "_mail_folders.html" import mail_folder_picker %}
 {% block title %}Check Gmail - Tailrd{% endblock %}
 {% block content %}
-<div class="page-head" style="max-width:none">
-  <div class="card-head" style="align-items:center;margin-bottom:var(--s2)">
-    <div>
-      <span class="kicker">Tracker &middot; Read-only IMAP</span>
-      <h1 style="margin:0">Check Gmail for replies</h1>
-    </div>
-    <div class="actions">
-      <a class="button sm" href="/tracker">&larr; Back to applications</a>
-      <a class="button sm" href="/settings">Gmail settings</a>
-    </div>
+<div class="page-head">
+  <h1>Check Gmail for replies</h1>
+  <p class="lede">Looks for replies from employers (receipts, interviews, offers, rejections) and proposes the new status for your applications. Read-only: no email is changed.</p>
+  <div class="actions">
+    <a class="button sm" href="/tracker">Back to applications</a>
+    <a class="button sm" href="/settings">Gmail settings</a>
   </div>
-  <p class="lede">Scan <strong>Primary</strong>, <strong>Updates</strong>, <strong>Spam</strong> and <strong>Trash</strong> (or <strong>All Mail</strong> for archived emails) for employer replies (receipts, interview invitations, offers and rejections) and update their status in your Applications tracker.</p>
 </div>
+<div class="sheet">
 
 {% if flash %}<p class="notice" role="status" data-toast="info">{{ flash }}</p>{% endif %}
 
@@ -24,7 +20,7 @@
   <p class="muted">Add your Gmail address and a Google App Password in <a href="/settings">Settings</a> (or set <code>TAILRD_GMAIL_ADDRESS</code> and <code>TAILRD_GMAIL_APP_PASSWORD</code> in <code>.env</code>). Access is strictly read-only: Tailrd never marks emails as read, moves or deletes them, and email text never leaves this computer.</p>
   <div class="actions">
     <a class="button primary" href="/settings">Open Settings</a>
-    <a class="button" href="/tracker">&larr; Back to applications</a>
+    <a class="button" href="/tracker">Back to applications</a>
   </div>
 </div>
 {% else %}
@@ -46,7 +42,7 @@
   <div class="actions">
     <button type="submit" class="primary">Scan Gmail now</button>
     <button type="submit" formaction="/tracker/mail/defaults" data-busy="Saving default Gmail settings...">Save as default</button>
-    <a class="button" href="/tracker">&larr; Back to applications</a>
+    <a class="button" href="/tracker">Back to applications</a>
   </div>
 </form>
 {% endif %}
@@ -108,7 +104,7 @@
           </td>
           <td class="col-status" data-label="Status change">
             <span class="badge badge-muted">{{ p.current_status | capitalize }}</span>
-            &rarr;
+            to
             <select name="status:{{ p.key }}" aria-label="New status for {{ p.company }}, {{ p.role }}" style="width:auto;display:inline-block;padding:4px 8px">
               {% for s in proposable_statuses %}
               <option value="{{ s }}"{% if s == p.proposed_status %} selected{% endif %}>{{ s | capitalize }}</option>
@@ -117,7 +113,7 @@
           </td>
           <td class="cell-text" data-label="Email">
             <strong>{{ p.subject or "(no subject)" }}</strong><br>
-            <span class="muted">{{ p.sender }}{% if p.received %} &middot; {{ p.received.date().isoformat() }}{% endif %}</span>
+            <span class="muted">{{ p.sender }}{% if p.received %}, {{ p.received.date().isoformat() }}{% endif %}</span>
           </td>
           <td class="cell-text" data-label="Matched phrase">
             <span>{{ p.kind_label }}</span><br>
@@ -156,7 +152,7 @@
           <td data-label="Folder"><span class="badge badge-muted">{{ u.folder_label }}</span></td>
           <td class="cell-text" data-label="Email">
             <strong>{{ u.subject or "(no subject)" }}</strong><br>
-            <span class="muted">{{ u.sender }}{% if u.received %} &middot; {{ u.received.date().isoformat() }}{% endif %}</span>
+            <span class="muted">{{ u.sender }}{% if u.received %}, {{ u.received.date().isoformat() }}{% endif %}</span>
           </td>
           <td class="cell-text" data-label="Looks like">
             <span>{{ u.kind_label }}</span><br>
@@ -169,4 +165,5 @@
   </div>
 </details>
 {% endif %}
+</div>
 {% endblock %}

@@ -170,6 +170,7 @@ def test_layout_pickers_are_collapsed_and_show_samples_when_opened(base_url: str
         browser = pw.chromium.launch()
         page = browser.new_page(viewport={"width": 1100, "height": 900})
         page.goto(base_url + "/settings")
+        page.locator("#set-layout > summary").click()  # the rows on Settings start closed
         pickers = page.locator("details.layout-details")
         assert pickers.count() == 2  # CV and cover letter
         assert page.locator("details.layout-details[open]").count() == 0  # collapsed by default
@@ -226,27 +227,66 @@ def test_filled_profile_has_no_axe_findings_and_fits_a_phone(profile_url: str, t
     assert not problems, "\n".join(problems)
 
 
-def test_tour_walks_across_pages_and_ends_with_escape(base_url: str) -> None:
+def test_tour_walks_across_pages_and_ends_with_escape(profile_url: str) -> None:
+    def assert_card_in_viewport(page, width: int, height: int) -> None:  # type: ignore[no-untyped-def]
+        box = page.locator(".tour-card").bounding_box()
+        assert box is not None
+        assert box["x"] >= 0 and box["y"] >= 0
+        assert box["x"] + box["width"] <= width + 1
+        assert box["y"] + box["height"] <= height + 1
+
+    def assert_no_spot_overlap(page) -> None:  # type: ignore[no-untyped-def]
+        spot = page.locator(".tour-spot").bounding_box()
+        card = page.locator(".tour-card").bounding_box()
+        assert spot and card
+        separated = (
+            card["y"] >= spot["y"] + spot["height"] - 1
+            or card["y"] + card["height"] <= spot["y"] + 1
+            or card["x"] >= spot["x"] + spot["width"] - 1
+            or card["x"] + card["width"] <= spot["x"] + 1
+        )
+        assert separated, f"tour card {card} overlaps spotlight {spot}"
+
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
-        page = browser.new_page(viewport={"width": 1280, "height": 900})
-        page.goto(base_url + "/")
+        page = browser.new_page(viewport={"width": 1280, "height": 680})
+        page.goto(profile_url + "/")
         page.locator("[data-tour-start]").first.click()
         card = page.locator(".tour-card")
         card.wait_for()
-        assert "Step 1 of 13" in (card.text_content() or "")
+        assert "Step 1 of 12" in (card.text_content() or "")
         assert card.get_attribute("role") == "dialog"
-        for _ in range(5):
+        assert_card_in_viewport(page, 1280, 680)
+        page.locator("[data-tour-next]").click()  # Step 2: open Apply dropdown
+        assert_card_in_viewport(page, 1280, 680)
+        menu_box = page.locator("#nav-apply-menu").bounding_box()
+        card_box = card.bounding_box()
+        assert menu_box and card_box and card_box["x"] >= menu_box["x"] + menu_box["width"]
+        for _ in range(3):
             page.locator("[data-tour-next]").click()
         page.wait_for_url("**/profile")
         page.locator(".tour-card").wait_for()
         assert page.locator(".tour-card h2").inner_text() == "Your profile & multiple profiles"
         assert page.locator(".tour-spot").is_visible()  # the profile part is highlighted
         assert page.evaluate("document.activeElement.hasAttribute('data-tour-next')")
-        page.locator('[data-tour-jump="7"]').click()
+        assert_card_in_viewport(page, 1280, 680)
+        assert_no_spot_overlap(page)
+        page.locator('[data-tour-jump="6"]').click()  # Step 7: Application answers
         page.wait_for_url("**/answers")
         page.locator(".tour-card").wait_for()
         assert page.locator(".tour-card h2").inner_text() == "Open-ended application answers"
+        assert_card_in_viewport(page, 1280, 680)
+        assert_no_spot_overlap(page)
+        spot7 = page.locator(".tour-spot").bounding_box()
+        assert spot7 and spot7["width"] < 1200  # tight around heading, not stretched edge-to-edge
+        page.locator("[data-tour-next]").click()  # Step 8: Best-fit roles
+        page.wait_for_url("**/roles")
+        page.locator(".tour-card").wait_for()
+        assert page.locator(".tour-card h2").inner_text() == "Best-fit roles & Master CV"
+        assert_card_in_viewport(page, 1280, 680)
+        assert_no_spot_overlap(page)
+        spot8 = page.locator(".tour-spot").bounding_box()
+        assert spot8 and spot8["width"] < 1200
         page.keyboard.press("Escape")
         assert page.locator(".tour-card").count() == 0
         page.reload()
@@ -261,7 +301,8 @@ def test_confirmation_is_the_app_dialog_and_cancel_keeps_the_entry(base_url: str
         page.on("dialog", lambda d: d.dismiss())  # a browser popup would be dismissed, not shown
         page.goto(base_url + "/tracker")
         rows = page.locator("tr.app-row").count()
-        page.locator("tr.app-row form[action$='/delete'] button").first.click()
+        # The Drafts card above has delete buttons too, but it is collapsed on this page.
+        page.locator("#tracker-results form[action$='/delete'] button").first.click()
         dialog = page.locator("dialog.confirm-dialog[open]")
         dialog.wait_for()
         assert "Delete the application at" in dialog.inner_text()
@@ -269,4 +310,55 @@ def test_confirmation_is_the_app_dialog_and_cancel_keeps_the_entry(base_url: str
         dialog.get_by_role("button", name="Cancel").click()
         page.locator("dialog.confirm-dialog").wait_for(state="detached")
         assert page.locator("tr.app-row").count() == rows
+        browser.close()
+
+
+def test_error_page_sends_the_same_request_again(base_url: str) -> None:
+    def is_import(url: str, method: str) -> bool:
+        return method == "POST" and url.endswith("/profile/import-json")
+
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        page = browser.new_page()
+        page.goto(base_url + "/profile")
+        page.locator("#profile-json > summary").click()
+        bad = {"name": "p.json", "mimeType": "application/json", "buffer": b"not json"}
+        page.set_input_files("#json-file", bad)
+        with page.expect_response(lambda r: is_import(r.url, r.request.method)) as first:
+            page.get_by_role("button", name="Import JSON").click()
+        assert first.value.status == 400
+        retry = page.locator("[data-retry]")
+        retry.wait_for()  # shown because there is a request to send again
+        with page.expect_response(lambda r: is_import(r.url, r.request.method)) as second:
+            retry.click()
+        assert second.value.status == 400  # the same file went out again, unchanged
+        page.locator("[data-retry]").wait_for()
+
+        page.goto(base_url + "/tracker/compare?a=1&b=99")  # an error page opened directly
+        assert page.locator("[data-retry]").is_hidden()  # nothing to resend
+        browser.close()
+
+
+def test_rows_say_their_value_stay_open_and_open_for_a_wrong_field(base_url: str) -> None:
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        page = browser.new_page()
+        page.goto(base_url + "/settings")
+        assert page.locator("details.fold[open]").count() == 0  # everything starts closed
+        theme = page.locator("#set-theme")
+        assert theme.locator("[data-fold-now]").inner_text() == "Same as my system"
+        theme.locator("summary").click()
+        page.locator("#theme").select_option("dark")
+        assert theme.locator("[data-fold-now]").text_content() == "Dark"
+
+        page.reload()
+        assert page.locator("details.fold[open]").count() == 1  # the open row is remembered
+
+        # A wrong value in a closed row: the browser could not point at it, so the row opens.
+        page.locator("#mail_scan_days").evaluate("e => { e.value = 9999; }")
+        page.get_by_role("button", name="Save settings").click()
+        assert page.locator("#set-gmail").evaluate("e => e.open")
+
+        page.goto(base_url + "/settings#set-output")
+        assert page.locator("#set-output").evaluate("e => e.open")  # a link opens its row
         browser.close()

@@ -1,6 +1,6 @@
 # Tailrd: Architecture
 
-Status: Draft v1 (2026-11-07).
+Status: v2 (2026-12-14), file tree and adapters brought in line with the code (0.34.4).
 
 ## 1. System architecture
 
@@ -20,7 +20,7 @@ flowchart LR
         subgraph Domain
             PROF["profile: parser, store, diff, answers, assets"]
             JD["jd: fetcher, extractor"]
-            GAP["gaps: detector, questions"]
+            GAP["gaps: detector, service, suggest"]
             GEN["generate: cv_writer, letter_writer, humanizer, verifier, fitter"]
             LANG["lang: detect, labels, dates, closings"]
             SCORE["scoring: ats, recommendation, interview, prep, report"]
@@ -39,7 +39,7 @@ flowchart LR
         TPL["src/templates/"]
     end
 
-    EXT["LLM provider (OpenAI-compatible / Anthropic / Ollama)"]
+    EXT["LLM provider (Gemini / OpenAI-compatible / Anthropic / Ollama)"]
     WEB["Job page (optional URL intake)"]
 
     UI --> API
@@ -83,26 +83,46 @@ tailrd/
   docs/                      PRD, Architecture, Rules, Design, Tasks, Memory
   src/
     tailrd/                  Python package
-      __init__.py
       config.py              settings from env and defaults (pydantic-settings)
+      settings_store.py      changes a few settings in .env without touching other lines
       errors.py              error taxonomy
       extras.py              optional AI integrations (pip extras) and their install hints
       logging_setup.py       redacting logger
-      cli.py                 Typer CLI
-      pipeline.py            orchestration: intake -> gaps -> generate -> render -> score -> write
+      paths.py  fsutil.py  textutil.py     shared paths, atomic writes, text normalising
+      skills.py              skill vocabulary and synonyms (JD reading, gaps, scoring)
+      ai_status.py           can the configured AI model be used right now, and if not, why
+      doctor.py              checks behind `tailrd doctor`
+      cli.py                 Typer entry point; cli_apply.py, cli_job.py, cli_profile.py,
+                             cli_tracker.py, cli_search.py, cli_rag.py, cli_common.py hold the commands
+      apply.py               steps shared by CLI and UI: answers, options, payload preview
+      pipeline.py            one run: write -> verify -> render -> fit -> score -> save
       models/                pydantic models
-        profile.py  jd.py  gaps.py  documents.py  analysis.py  application.py
+        base.py  profile.py  jd.py  gaps.py  documents.py  analysis.py  application.py
+        review.py
       profile/
         extract_text.py      PDF/DOCX/TXT -> text
+        ocr.py               optional local OCR for scanned PDFs (Tesseract)
         parser.py            text -> Profile (LLM with rule-based fallback)
+        rules.py  dateparse.py   rule-based CV reading and date parsing
         store.py             atomic JSON read/write, wipe
-        diff.py              structural diff for confirm screen
+        registry.py          several profiles and the active one
+        service.py           profile use cases shared by API and CLI
+        diff.py              structural diff for the review screen
+        edit.py              edit single fields by path
+        choices.py           fixed choices for select fields
+        views.py             what may appear in a CV (personal fields are opt-in)
         answers.py           answers log
-        assets.py            photo and signature handling (crop, compress, bg removal)
+        assets.py            photo and signature handling (crop, compress, background removal)
+        documents.py         additional documents and portal form-fill helpers (local only)
       jd/
-        fetcher.py           guarded URL fetch + HTML to text
-        extractor.py         text -> JobDescription
+        intake.py            job text from pasted text or a link
+        fetcher.py           guarded URL fetch
+        html_text.py         HTML to readable text
+        extractor.py         text -> JobDescription (LLM, checked against the posting)
+        rules.py             rule-based job reading (kinds, seniority, fallback parse)
         slug.py              job ID generation
+        dupes.py             same-job detection (text hash)
+        drafts.py            jobs started but not generated yet (data/drafts/)
       search/
         models.py            SearchPreferences, JobCandidate, VerifiedJob, SearchRun
         store.py             saved search preferences (data/job_search.json)
@@ -111,31 +131,43 @@ tailrd/
         finder.py            preference-only prompt -> remote AI web search
         verify.py            plain-code URL fetch, JobPosting JSON-LD / text check, dedupe
         service.py           remote-AI gating + search orchestration
+      essays/                answers to open application questions, saved in the job's folder
+        service.py  store.py
+      mail/                  read-only Gmail check for the tracker (rules, no AI)
+        gmail.py  classify.py  match.py  models.py  service.py
       gaps/
         detector.py          deterministic requirement vs profile comparison
-        questions.py         question batch builder (LLM-assisted wording, deterministic logic)
+        service.py           records the answers to a question batch
+        suggest.py           optional AI answer options, grounded in the fact ledger
       generate/
-        cv_writer.py         ProfileView + JD -> CvContent
+        cv_writer.py         profile + JD -> CvContent
         letter_writer.py     -> LetterContent
+        answer_writer.py     answers to free-text application questions
+        role_advisor.py      best-fit roles and Master CV
         humanizer.py         banned-phrase flags + rewrite pass
-        verifier.py          fact check against profile and answers
+        verifier.py          fact check against the ledger and answers
         fitter.py            page-fit loop
       lang/
-        detect.py  labels.py  dates.py  closings.py
+        detect.py  labels.py  dates.py  closings.py  names.py
       llm/
         base.py              LlmClient protocol, request/response types
+        factory.py           builds the configured client
         openai_compat.py  anthropic.py  gemini.py  ollama.py  fake.py
-        retry.py             exponential backoff with jitter
-        payload.py           allow-list builder + preview
-        prompts/             versioned prompt files (*.md) per task and language
+        http.py  retry.py    shared HTTP helpers, exponential backoff with jitter
+        payload.py           fact ledger (allow-list), request guard, preview
+        prompt_loader.py     loads versioned prompt files
+        prompts/             *.md, one per task
       render/
-        engine.py            template discovery, manifest validation, Jinja2 env
-        pdf.py               PdfRenderer protocol
-        chromium.py          Playwright renderer (default)
-        weasyprint_renderer.py  optional alternative
+        engine.py            template discovery, Jinja2 env
+        manifest.py          layout manifest model
+        context.py           the fixed variables a layout can use
+        pdf.py               PdfRenderer protocol, PDF analysis and checks
+        chromium.py          Playwright renderer
         fonts.py             font registry and embedding check
+        preview.py           PNG previews of layouts from made-up data
+        docx_export.py  docx_kit.py   Word files that follow the layout
       scoring/
-        ats.py  recommendation.py  interview.py  nextsteps.py  prep.py  report.py
+        constants.py  ats.py  recommendation.py  interview.py  nextsteps.py  prep.py  report.py
       mcp_server/            MCP server (extra [mcp]), see section 15
         service.py           tools as plain functions, guard_output on every result
         server.py            MCPServer wiring, annotations, consent, resources, prompt
@@ -149,38 +181,39 @@ tailrd/
         crew.py              the same critics as a CrewAI crew (extra [crew])
       output/
         naming.py            sanitising, file and folder names
-        writer.py            atomic writes, archive and upload-ready copies
+        writer.py            atomic writes, application folder and upload-ready copies
+        mirror.py            optional copy of the output folder (link folder)
       tracker/
-        db.py  repo.py
+        db.py  repo.py  export.py (CSV)  compare.py (CV diff)  lookup.py (by company)
       api/
         main.py              app factory, security middleware
-        routes_profile.py  routes_jobs.py  routes_assets.py  routes_search.py  routes_settings.py  routes_tracker.py
-    templates/               DOCUMENT templates (layouts), data-driven
-      cv/
-        lebenslauf_de/       manifest.json, layout.html.j2, style.css
-        international_en/
-        ats_safe/
-      letter/
-        din5008_de/
-        standard_en/
+        routes_profile.py  routes_profiles.py  routes_assets.py  routes_jobs.py  routes_generate.py
+        routes_layouts.py  routes_answers.py  routes_roles.py  routes_search.py  routes_tracker.py
+        routes_mail.py  routes_settings.py
+        profile_view.py  profile_forms.py  review_form.py   view models and form specs
+    templates/               DOCUMENT layouts, data-driven
+      cv/                    lebenslauf_de, international_en, ats_safe, modern_two_column,
+                             academic_compact, executive_banner, dark_sidebar, minimal_centered
+      letter/                din5008_de, standard_en, modern_letter, minimal_letter
     web/
       templates/             UI pages (Jinja2)
-      static/                compiled CSS, vendored htmx/alpine, icons
+      static/                app.css, app.js, assets.js, notify.js, theme.js, tour.js (no build step); art/ (the Home picture)
     assets/
-      fonts/                 document fonts (Source Sans 3 and others) and ui/ (IBM Plex for the app), OFL licences
+      fonts/                 document fonts (Source Sans 3 and others) and ui/ (Barlow and IBM Plex Mono for the app), OFL licences
       humanizer/             banned_en.yaml, banned_de.yaml
+      preview/               made-up CV, job and letter text for layout previews
+      rag_eval/              made-up cases for `tailrd rag eval`
   tests/
     unit/  integration/  golden/  fixtures/
+  scripts/                   check.sh, check.ps1, hooks/ (agent guardrails), ui_art/ (Home picture, Blender) and developer helpers
   data/                      git-ignored, user data
-    profile/
-      profile.json  answers.json
-      source/                raw uploaded CV
-      assets/                photo.<ext>, signature.png
-    tailrd.db
+    profile/                 profile.json, answers.json, source/, assets/ (more profiles: profiles/<name>/)
+    drafts/                  jobs started but not generated
+    tailrd.db                application tracker
     job_search.json          saved job search preference sets (no job listings stored)
   output/                    git-ignored
-    <Company>/<JobID>_<YYYYMMDD-HHMMSS>/
-    CV_<FullName>.pdf  CoverLetter_<FullName>.pdf
+    <Company>/CV_<FullName>.pdf, CoverLetter_<FullName>.pdf   to apply with
+    <Company>/<Role>[_<JobID>]/                               this job: PDFs, analysis.md, jd.txt
   samples/                   sample profile, sample JDs (DE and EN)
   .env.example  pyproject.toml  README.md
 ```
@@ -191,7 +224,7 @@ Note: `src/templates/` holds document layouts (what the PDF looks like). `src/we
 
 - `pipeline.py` is the only orchestrator. API routes and CLI commands are thin and call it.
 - Domain modules depend on `models/` and `errors.py` only; they never import from `api/` or `cli`.
-- `llm/` is called by `profile.parser`, `jd.extractor`, `gaps.questions`, `generate.*`, and `scoring.prep` (wording only). Everything else is pure Python.
+- `llm/` is called by `profile.parser`, `jd.extractor`, `gaps.suggest`, `generate` (`cv_writer`, `letter_writer`, `answer_writer`, `role_advisor`, `humanizer`), `review` and `search.finder`. Everything else, including all scoring, is pure Python.
 - `render/` receives fully-resolved content models plus asset paths; it does no content decisions.
 - `lang/` is a leaf module used by generate, render, scoring, output.
 
@@ -241,10 +274,10 @@ sequenceDiagram
 | API | FastAPI + Pydantic v2 | Typed models shared by API, storage, LLM schemas; async; auto docs | Flask: no native typing/validation |
 | UI | Server-rendered Jinja2 + a little vanilla JS + CSS tokens (Tailwind optional later; no Node on the dev machine) | Local-first, no Node build chain for runtime, works offline, accessible HTML by default, enough interactivity for crop and signature canvas | React + Tailwind: more tooling and a second type system. Streamlit: fast MVP but poor control of accessibility, canvas-based crop/draw, and layout; awkward for wizard state |
 | CLI | Typer | Typed, shares service layer | argparse: more boilerplate |
-| LLM | Own `LlmClient` protocol; adapters for OpenAI-compatible, Anthropic, Ollama | Provider-agnostic; OpenAI-compatible covers many vendors and local servers; Ollama gives offline mode | LangChain: heavy abstraction, hides prompts and payloads, conflicts with the "show exactly what is sent" rule |
-| Parsing | pdfplumber (primary), pypdf (fallback), python-docx, plain text | Good text and layout extraction; pure Python | OCR deferred; scanned PDFs get a clear error |
+| LLM | Own `LlmClient` protocol; adapters for Gemini, OpenAI-compatible, Anthropic, Ollama | Provider-agnostic; OpenAI-compatible covers many vendors and local servers; Ollama gives offline mode | LangChain: heavy abstraction, hides prompts and payloads, conflicts with the "show exactly what is sent" rule |
+| Parsing | pdfplumber (primary), pypdf (fallback), python-docx, plain text | Good text and layout extraction; pure Python | Scanned PDFs: optional local OCR with Tesseract (`profile/ocr.py`), otherwise a clear error |
 | Templates | Jinja2 + HTML/CSS per layout, with `manifest.json` | A layout is a folder; adding one needs no code change; CSS gives precise control (mm, pt) | reportlab: layouts require Python code per template, which breaks the "no code change" requirement |
-| HTML to PDF | Chromium via Playwright (default); WeasyPrint adapter (optional) | Chromium gives reliable fonts, selectable text, and installs cleanly on Windows. WeasyPrint needs GTK/Pango which is painful on Windows but is lighter where available | xhtml2pdf: weak CSS support. wkhtmltopdf: unmaintained |
+| HTML to PDF | Chromium via Playwright, behind a `PdfRenderer` interface | Chromium gives reliable fonts, selectable text, and installs cleanly on Windows. WeasyPrint was considered (lighter, but needs GTK/Pango, which is painful on Windows) and not built | xhtml2pdf: weak CSS support. wkhtmltopdf: unmaintained |
 | Images | Pillow; rembg-free background removal (threshold/flood-fill on near-white or alpha) | Small, local, no model download; for stubborn cases the user supplies a transparent PNG | rembg: large model download, heavier |
 | Storage | JSON files for profile and answers (human-readable); SQLite for tracker and run index | Profile must be diffable and editable by hand; tracker needs queries | All-SQLite: not human-readable; all-JSON: poor for tracker |
 | Settings | pydantic-settings, `.env` | Typed, API keys stay out of code | |
@@ -461,7 +494,7 @@ class LlmClient(Protocol):
     def complete_text(self, req: LlmRequest) -> str: ...
 ```
 
-- Adapters: `openai_compat` (base URL configurable, so it also works with local servers), `anthropic`, `ollama`, and `fake` (deterministic, used in tests and offline demo of the pipeline).
+- Adapters: `gemini`, `openai_compat` (base URL configurable, so it also works with local servers), `anthropic`, `ollama`, and `fake` (deterministic, used in tests). `ai_status.py` says whether the configured one can be used right now; an Ollama that is not running or lacks the model counts as no AI.
 - Structured outputs: every task has a Pydantic schema; responses are validated; on a schema failure the client retries once with the validation error appended.
 - Retry: exponential backoff with jitter on 429/5xx/timeouts (default 4 attempts, 1s base, 20s cap). Failure raises `LlmUnavailableError` with a clear user message and the option to retry or switch provider.
 - Prompts: versioned markdown files in `llm/prompts/`, one per task and language. Prompt version is recorded in `analysis.md` metadata.
@@ -680,4 +713,4 @@ Three critics read the **finished** CV and letter content (no name, contact data
 
 ## 16. Open decisions
 
-Tracked in `Memory.md`: renderer default on Windows (Chromium vs WeasyPrint), background removal approach, exact synonyms dictionary scope.
+None open. Decisions and their reasons are logged in `Memory.md`.

@@ -2,10 +2,11 @@
 {% block title %}Photo and signature - Tailrd{% endblock %}
 {% block head %}<script src="/static/assets.js" defer></script>{% endblock %}
 {% block content %}
-<div class="card-head page-head" style="max-width:none">
+<div class="card-head page-head">
   <h1>Photo and signature</h1>
   <a class="button sm" href="/profile">Back to profile</a>
 </div>
+<div class="sheet">
 {% if flash %}<p class="notice" role="status" data-toast="info">{{ flash }}</p>{% endif %}
 <p class="notice">Both images stay on this computer. They are never sent to an AI model. In Germany a photo is optional; it is normal to leave it out for applications through online portals or to international companies.</p>
 
@@ -66,8 +67,9 @@
     <label for="sig-file" style="margin-top:0">Or upload an image (PNG with transparent background, or a photo of your signature on white paper)</label>
     <input id="sig-file" name="file" type="file" accept="image/png,image/jpeg,image/webp" required>
     <p class="hint">The background is removed and the image is trimmed automatically.</p>
-    <div class="actions"><button type="submit" class="primary">Upload signature</button></div>
+    <div class="actions"><button type="submit">Upload signature</button></div>
   </form>
 </section>
+</div>
 </div>
 {% endblock %}

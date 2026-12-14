@@ -1,14 +1,15 @@
 {% extends "base.html" %}
 {% from "_stepper.html" import stepper %}
+{% from "_fold.html" import fold %}
 {% block title %}Job - Tailrd{% endblock %}
 {% block content %}
-{{ stepper(2, sid, reached | default(2)) }}
 {% if resumed is defined and resumed %}<p class="notice" role="status" data-toast="info">You already had this job as a draft, so Tailrd continued it instead of making a second one.</p>{% endif %}
 <div class="page-head">
-  <span class="kicker">Step 2 &middot; Review</span>
   <h1>{{ jd.role_title or "Job" }}{% if jd.company %} at {{ jd.company }}{% endif %}</h1>
   <p class="lede">Read with {% if source == "llm" %}the AI model{% else %}Tailrd's built-in rules{% endif %}. Check the details below; anything wrong here would end up in your letter.</p>
 </div>
+<div class="sheet">
+{{ stepper(2, sid, reached | default(2)) }}
 
 {% for w in session.result.warnings %}<p class="notice" role="status" data-toast="warning">{{ w }}</p>{% endfor %}
 {% if session.duplicate %}
@@ -37,21 +38,20 @@
 {% else %}
 
 <section class="card" aria-labelledby="facts-title">
-  <h2 id="facts-title" style="margin-top:0">What the job says</h2>
-  <dl>
+  <h2 id="facts-title" class="sr-only">What the job says</h2>
+  <dl class="facts">
     <div class="row"><dt>Company</dt><dd>{{ jd.company }}</dd></div>
     <div class="row"><dt>Job title</dt><dd>{{ jd.role_title }}</dd></div>
-    <div class="row"><dt>Reference</dt><dd>{{ jd.job_id }}{% if jd.job_id_generated %} (made up by Tailrd, not shown in documents){% endif %}</dd></div>
-    <div class="row"><dt>Location</dt><dd>{{ jd.location or "-" }}</dd></div>
+    <div class="row"><dt>Location</dt><dd>{{ jd.location or "Not stated" }}</dd></div>
     <div class="row"><dt>Language</dt><dd>{{ "German" if jd.language == "de" else "English" }}</dd></div>
     <div class="row"><dt>Seniority</dt><dd>{{ jd.seniority }}</dd></div>
-    <div class="row"><dt>Contact</dt><dd>{{ jd.contact_person or "-" }}</dd></div>
+    <div class="row"><dt>Contact</dt><dd>{{ jd.contact_person or "Not stated" }}</dd></div>
+    <div class="row"><dt>Reference</dt><dd>{{ jd.job_id }}{% if jd.job_id_generated %} (made up by Tailrd, not shown in documents){% endif %}</dd></div>
     <div class="row"><dt>Photo</dt><dd>{% if jd.no_photo_requested %}The job asks for no photo.{% else %}No restriction found.{% endif %}</dd></div>
-    <div class="row"><dt>Keywords</dt><dd>{{ jd.keywords | join(", ") or "-" }}</dd></div>
+    <div class="row row-wide"><dt>Keywords</dt><dd>{{ jd.keywords | join(", ") or "None found" }}</dd></div>
   </dl>
 </section>
-<section class="card" aria-labelledby="req-title">
-  <h2 id="req-title">Requirements</h2>
+{% call fold("job-requirements", "Requirements", now=((jd.must_have | length) ~ " must have, " ~ (jd.nice_to_have | length) ~ " nice to have"), pic="check") %}
   <div class="two-col">
     <div>
       <h3>Must have</h3>
@@ -62,7 +62,7 @@
       <ul>{% for r in jd.nice_to_have %}<li>{{ r.text }} <span class="muted">({{ r.kind }})</span></li>{% else %}<li class="muted">None found.</li>{% endfor %}</ul>
     </div>
   </div>
-</section>
+{% endcall %}
 
 {% if not has_profile %}
 <div class="empty card">
@@ -97,7 +97,7 @@
       </fieldset>
       {% set prev = similar.get(g.question.key) if similar is defined else none %}
       {% if prev %}
-      <p class="hint" data-similar-answer>You answered a similar question before: &ldquo;{{ prev.question }}&rdquo; &rarr; &ldquo;{{ prev.answer }}&rdquo;
+      <p class="hint" data-similar-answer>You answered a similar question before: &ldquo;{{ prev.question }}&rdquo; with &ldquo;{{ prev.answer }}&rdquo;
         <button type="button" class="sm" data-use-answer="{{ prev.answer }}">Use this answer</button></p>
       {% endif %}
       <p class="hint" data-no-options{% if not (suggested is defined and suggested and not opts) %} hidden{% endif %}>No options: your profile does not say anything about this. Write your own answer.</p>
@@ -125,4 +125,5 @@
 </div>
 {% endif %}
 {% endif %}
+</div>
 {% endblock %}

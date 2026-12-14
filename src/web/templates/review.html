@@ -2,13 +2,13 @@
 {% from "_card_fields.html" import card_fields %}
 {% block title %}Review import - Tailrd{% endblock %}
 {% block content %}
-<div class="card-head page-head" style="max-width:none">
+<div class="card-head page-head">
   <div>
-    <span class="kicker">Nothing is saved yet</span>
     <h1>Review before saving</h1>
   </div>
   <a class="button sm" href="/profile">Back to profile</a>
 </div>
+<div class="sheet">
 <p class="lede">
   {% if pending.source == "json" %}Loaded from your JSON file.{% else %}Read with {% if pending.source == "llm" %}the AI model{% else %}built-in rules{% endif %}.{% endif %}
   Nothing is saved until you confirm. Every field of every entry is shown below, section by section. Change any value, tick Remove on an entry you do not want, or add entries, then save.
@@ -29,7 +29,7 @@
           <td>{% if c.kind == "added" %}+ Added{% elif c.kind == "removed" %}&minus; Removed{% else %}~ Changed{% endif %}</td>
           <td>{{ c.path }}</td>
           <td>
-            {% if c.kind == "changed" %}{{ c.old }} &rarr; {{ c.new }}{% elif c.kind == "added" %}{{ c.new }}{% else %}{{ c.old }}{% endif %}
+            {% if c.kind == "changed" %}{{ c.old }} becomes {{ c.new }}{% elif c.kind == "added" %}{{ c.new }}{% else %}{{ c.old }}{% endif %}
           </td>
         </tr>
       {% endfor %}
@@ -59,7 +59,7 @@
     <summary><strong>{{ s.title }}</strong> <span class="muted" style="font-weight:400">({{ s.entries | length }})</span></summary>
     <div data-entries>
       {% for e in s.entries %}
-      <div class="card entry">
+      <div class="entry">
         <div class="card-head" style="margin-bottom:var(--s1)">
           <strong>{{ e.title }}</strong>
           {% if s.many %}
@@ -78,7 +78,7 @@
     <div data-new-entries></div>
     <div class="actions"><button type="button" class="sm" data-add-entry>Add {{ s.title | lower }} entry</button></div>
     <template data-entry-template>
-      <div class="card entry entry-new" data-entry>
+      <div class="entry entry-new" data-entry>
         <div class="card-head" style="margin-bottom:var(--s1)">
           <strong>New entry <span data-entry-no></span></strong>
           <button type="button" class="sm" data-remove-entry>Remove</button>
@@ -95,4 +95,5 @@
     <button type="submit" name="action" value="cancel">Cancel</button>
   </div>
 </form>
+</div>
 {% endblock %}

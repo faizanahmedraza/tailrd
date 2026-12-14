@@ -1,6 +1,6 @@
 # Tailrd: Design
 
-Status: v2 (2026-11-16), Swiss Editorial redesign of the app UI. Contrast ratios are measured by a script; see the end of this file.
+Status: v3 (2026-12-14), one sheet with rows that open. Contrast ratios are measured by a script; see the end of this file.
 
 ## 1. Design principles
 
@@ -13,88 +13,98 @@ Status: v2 (2026-11-16), Swiss Editorial redesign of the app UI. Contrast ratios
 
 ## 2. Colour tokens
 
-Direction: **Swiss Editorial**. One warm-paper neutral base, one teal accent (the same family as the accent in the PDF layouts), hairline rules instead of boxes. Status colours are only for status, never decoration, and always come with an icon and a word.
+Direction: **one sheet, rows that open**. A green head on every page carries the title and what you can do there; everything else lies on a single white sheet, parted by hairlines. Amber is used for one thing only: the key that takes you to the next step (and the current step and menu entry). No cards, no drawn depth: the only 3D is the Home picture, the app's own CV layouts rendered in Blender. Status colours are only for status and always come with an icon and a word.
 
 Defined as CSS variables in `src/web/static/app.css`, switched by `data-theme="light|dark"`; default follows `prefers-color-scheme`, user choice stored in `localStorage`. The first three `:root` blocks are read by `tests/unit/test_contrast.py`, so keep their names and hex values there.
 
 | Token | Light | Dark | Use |
 |-------|-------|------|-----|
-| `--bg` | `#F5F3EE` | `#12161B` | page background (warm paper) |
-| `--surface` | `#FFFFFF` | `#181D23` | inputs, toasts, sticky table headers |
-| `--surface-2` | `#ECE9E2` | `#222930` | code, hover rows, file buttons |
-| `--text` | `#1A1C20` | `#E9EAEC` | body text and strong section rules |
-| `--text-muted` | `#575D67` | `#A5ACB6` | secondary text, kickers, table heads |
-| `--primary` | `#0F6E6E` | `#5FC2C2` | the one accent: primary buttons, links, active step, selected layout |
-| `--on-primary` | `#FFFFFF` | `#0B1114` | text on primary |
-| `--border` | `#D8D3C8` | `#2C343E` | hairline rules between items |
-| `--border-strong` | `#80858E` | `#7B8490` | input and control boundaries (3:1 or better) |
-| `--success` | `#1B7A3A` | `#5FCB84` | matched, saved, Strong Yes (with a check icon) |
-| `--warning` | `#8A5A00` | `#E5B14A` | Maybe, AI not available (with a triangle icon) |
-| `--danger` | `#B3261E` | `#FF8A80` | errors, No, destructive (with a cross icon) |
-| `--focus` | `#0F6E6E` | `#5FC2C2` | 2 px outline plus 2 px offset |
+| `--bg` | `#E4ECE8` | `#0B120F` | the ground around the sheet |
+| `--surface` | `#FFFFFF` | `#151E1A` | the sheet, inputs, menus, dialogs, toasts |
+| `--surface-2` | `#F0F5F2` | `#1D2823` | code, hovered rows, empty part of a bar |
+| `--text` | `#15211C` | `#E6ECE9` | body text |
+| `--text-muted` | `#4C5A54` | `#A8B5AF` | current values in rows, hints, table heads |
+| `--primary` | `#0F5E49` | `#86D0B3` | links, icons, selected layout, finished steps |
+| `--on-primary` | `#FFFFFF` | `#07130E` | text on primary |
+| `--border` | `#D6E0DB` | `#313F38` | hairlines between rows |
+| `--border-strong` | `#6B7A73` | `#7C8E86` | input and button edges (3:1 or better) |
+| `--success` | `#17683A` | `#74D398` | matched, saved, Strong Yes (with a check icon) |
+| `--warning` | `#7E4C00` | `#EDBB55` | Maybe, AI not available (with a triangle icon) |
+| `--danger` | `#AE231C` | `#FF9288` | errors, No, destructive (with a cross icon) |
+| `--focus` | `#0F5E49` | `#F6B93B` | 2 px outline plus 2 px offset (amber on the green head) |
 
-Derived tokens (same file, second `:root` block): `--primary-soft` (accent tint for notices), `--rule` (1 px `--border`), `--rule-strong` (1 px `--text`), font stacks, the type and spacing scales below, `--radius: 2px`, `--dur: 160ms`.
+Fixed in both themes: `--field` `#0B5542` and `--field-dark` `#084434` (page head, header), `--key` `#F6B93B` with `--on-key` `#1B1503` (the main button).
 
-Score colours: 0-39 danger, 40-59 warning, 60-79 primary, 80-100 success, shown as the colour of the rule beside the large score, always with the number and a text label.
+Derived tokens (same file, the `:root` block after those three): `--rule`, `--rule-strong`, font stacks, the type and spacing scales below, `--radius: 6px`, `--radius-sheet: 12px`, `--dur: 120ms`. Rules below that block use tokens only, never a colour or a font by name.
+
+Score colours: 0-39 danger, 40-59 warning, 60-79 primary, 80-100 success, shown as the colour of the large number and its bar, always with the number and a text label.
 
 ## 3. Typography
 
 | Use | Font | Fallback |
 |-----|------|----------|
-| UI text | IBM Plex Sans 400, 500, 600, italic (OFL, woff2 in `src/assets/fonts/ui`) | system-ui, Segoe UI, sans-serif |
-| Page titles, large numbers (ATS score, step numbers, status values) | IBM Plex Serif 400, 500, 600 | Georgia, serif |
-| Payload preview, diffs, file names, paths | IBM Plex Mono 400, 500 | ui-monospace, Consolas |
+| UI text | Barlow 400, 500, 600, italic (OFL, woff2 in `src/assets/fonts/ui`) | system-ui, Segoe UI, sans-serif |
+| Titles, row names, large numbers | Barlow Semi Condensed 600 | Barlow, sans-serif |
+| Payload preview, diffs, paths | IBM Plex Mono 400, 500 | ui-monospace, Consolas |
 | Documents (default) | Source Sans 3 (OFL, embedded in PDFs) | Arial |
 
-The UI fonts are served from `/fonts` and never fetched from the internet. Licence: `src/assets/fonts/OFL-IBMPlex.txt`.
+The UI fonts are served from `/fonts` and never fetched from the internet. Licences: `src/assets/fonts/OFL-Barlow.txt`, `OFL-IBMPlex.txt`.
 
-UI scale (px): 12 / 14 / 16 / 18 / 22 / 28 / 36 (`--fs-xs` to `--fs-2xl`). Body line-height 1.5, headings 1.12 to 1.3. Weights 400, 500, 600. Reading text at most 70 characters. Kickers (small labels above titles and in table heads) are 12 px, 600, uppercase, 0.06 to 0.08 em tracking. German strings run longer: never fix button widths; allow wrapping.
+UI scale (px): 13 / 15 / 17 / 19 / 22 / 28 / 38 (`--fs-xs` to `--fs-2xl`). Body line-height 1.5, headings 1.08 to 1.3. Weights 400, 500, 600. Reading text at most 68 characters. Labels and table heads are sentence case in the body face: no uppercase, no letter spacing, no small label above a title. German strings run longer: never fix button widths; allow wrapping.
 
 ## 4. Theme and motion
 
-Light and dark, auto plus a manual choice on the Settings page. Print never uses the dark theme. Motion is functional only and 150 to 200 ms: page content settles 6 px on load, toasts slide in, disclosures reveal, buttons press 1 px, score bars grow once. Text never fades in: a fade lowers contrast while it runs (axe catches it). Nothing moves under `prefers-reduced-motion`.
+Light and dark, auto plus a manual choice on the Settings page. Print never uses the dark theme. Motion is functional only, about 120 ms: buttons press 1 px, chevrons turn, toasts leave. Nothing moves on load. Text never fades in: a fade lowers contrast while it runs (axe catches it). Nothing moves under `prefers-reduced-motion`.
 
 ## 5. Spacing and layout scale
 
-4 px base: `4, 8, 12, 16, 24, 32, 48, 64` (`--s1` to `--s8`). Radius 2 px everywhere. One small shadow, for toasts only. Max content width 1100 px with a 24 px gutter (16 px below 768 px); wizard column 720 px. Breakpoints 520, 767, 1024. Header, main and footer share the same content edge.
+4 px base: `4, 8, 12, 16, 24, 32, 48, 64` (`--s1` to `--s8`). Radius 6 px on controls, 12 px on the sheet. One shadow for what floats (menu, dialog, toast, the form on Home) and a soft one under the sheet. Max width 1200 px with a 24 px gutter (12 px below 768 px). Rows have a 16 rem name column (`--label-col`). Breakpoints 520, 767, 1024.
 
 ## 6. UI components
 
 | Component | Notes |
 |-----------|-------|
-| Section (`.card`) | Not a box: a 1 px rule in `--text` above, the heading, then content. Items inside a section (profile entries, questions, nested entries) get a hairline rule in `--border`. No cards inside cards |
-| Page head | Kicker (small uppercase label), serif title, optional lede in muted 18 px |
-| Button | primary (teal fill), secondary (outline), danger (red outline); 44 px high, `.sm` 36 px on a mouse and 44 px on touch; visible focus; while busy the label reads "Working..." with `aria-busy` |
+| Row that opens (`.fold`, macro in `_fold.html`) | the building block of every long page: icon, name, **current value**, chevron. Closed it answers "what is set here?", open it shows the controls. `app.js` keeps the value in step with fields marked `data-echo`, remembers open rows for the tab (`sessionStorage`), and opens a row when a link, the tour or a wrong field points inside it. Give every row an `id` |
+| Icons (`_icons.html`) | one family, 20 px, 1.6 stroke, decorative: the name beside it says the same |
+| Section (`.card`) | a hairline, a heading, the content. Never a box, never one inside another |
+| Page head | title, one sentence, actions; white on the green field. No label above the title |
+| Sheet (`.sheet`) | wraps everything after the page head; overlaps the head by 40 px |
+| Button | primary (amber, one per screen), secondary (outline), danger (red text), `.quiet` (text only, for actions in table rows); 44 px high, `.sm` 36 px on a mouse and 44 px on touch; while busy the label reads "Working..." with `aria-busy` |
+| Small menu (`details.menu`) | rarely used actions behind one button, for example Import or export |
 | Icon button | 40 px (44 px on touch), always with `aria-label` and a tooltip (`title`) |
-| Input, textarea, select | label above; 44 px high; helper text linked with `aria-describedby`; border `--border-strong`, teal on focus |
-| Badge | small uppercase label with a 1 px border; success, warning and danger add an icon |
-| Notice and alert | a 2 px rule at the left with an icon and a light tint, no box |
-| Stepper | four columns on a rule: serif number (01 to 04, a check when done) and label; the current step has a 3 px teal rule above |
-| Score | the number in 64 px serif with a 4 px coloured rule beside it, the text "ATS score: N / 100", then four 4 px bars |
-| Tables | uppercase muted head over a strong rule, hairlines between rows, tabular figures; below 768 px each row becomes a stacked block with the column name before each value (`data-label`) |
+| Input, textarea, select | label above; 44 px high; helper text linked with `aria-describedby`; border `--border-strong`, the focus ring is an outline |
+| Badge | a word on a light tint; success, warning and danger add an icon |
+| Notice and alert | an icon on a light tint |
+| Stepper | four columns with a 4 px bar: green when done (with a check), amber for the current step, grey for what comes |
+| Score | the number in 88 px with the recommendation beside it, the text "ATS score: N / 100" and one bar; the four parts are in the row "Score in detail" |
+| Tables | muted head over a strong rule, hairlines between rows, tabular figures; below 768 px each row becomes a stacked block with the column name before each value (`data-label`) |
 | Disclosure (`details`) | custom chevron, 44 px summary, hairline between items |
-| Layout picker | collapsed list; sample pages as paper thumbnails; the chosen one has a teal outline and a "Selected" tag |
-| Toast | under the header, 3 px coloured edge with icon, closes by itself (7 to 12 s), pauses on hover or focus |
+| Layout picker | collapsed list; sample pages as paper thumbnails; the chosen one has a green outline and a "Selected" tag |
+| Toast | under the header, with an icon, closes by itself (7 to 12 s), pauses on hover or focus |
 | Progress | while documents are made: a spinner, the elapsed time, and the real steps the server reports (`GET /jobs/<id>/progress`), never a percentage |
-| Empty state (`.empty`) | a serif one-line statement, one sentence on what to do, and a button when there is a next step |
-| First-run steps (`.onboarding`) | on Home while there is no profile: three numbered columns (profile, job, documents); only step 1 has a primary button |
-| Compact list (`.compact-table`) | skills, languages, links, certifications and interests on the profile: one row per entry with its fields as columns; on a phone one line per entry ("Python · Level: Expert"), empty fields hidden |
-| Sticky bars | the profile's search and section links stay under the header on desktop; the main button of long forms (Options, questions, import review, Add) stays at the bottom of the screen (`.sticky-actions`) |
+| Empty state (`.empty`) | a one-line statement, one sentence on what to do, and a button when there is a next step |
+| First-run steps (`.slip-steps`) | on Home while there is no profile: three numbered steps (profile, job, documents) with Set up profile as the main button. With a profile, the row "How it works" shows the four steps, open until the first application exists |
+| Compact list (`.compact-table`) | skills, languages, links, certifications and interests on the profile: one row per entry with its fields as columns; on a phone one line per entry, empty fields hidden |
+| Sticky bar | the main button of long forms (Options, questions, import review, Add) stays at the bottom of the screen (`.sticky-actions`) |
 | Drop zone (`_dropzone.html`) | dashed area for CV, JSON, photo and signature uploads; the real file input covers it, so clicking and dropping both work; the chosen file name is shown |
 | Confirm dialog | delete and discard ask in a `<dialog>` in the app's style (Cancel has the focus; Esc or a click outside cancels), never the browser popup |
-| Guided tour (`tour.js`) | ten steps over Home, Profile, New job, Applications, Settings and Demo. Started from "Take the tour" (first-run steps, Home, footer, Demo). The part being explained is highlighted and the rest dimmed; a card shows "Step N of 10", Back, Next and Skip. Esc ends it, arrow keys move, focus stays in the card. Targets are marked with `data-tour` attributes, so moving an element does not break the tour |
+| Guided tour (`tour.js`) | thirteen steps over Home, Profile, New job, Answers, Roles, Applications and Settings. Started from "Take the tour" (first-run steps, footer). The part being explained is highlighted (a closed row is opened first) and the rest dimmed; a card shows "Step N of 13", Back, Next and Skip. Esc ends it, arrow keys move, focus stays in the card. Targets are marked with `data-tour` attributes, so moving an element does not break the tour |
 
 ## 7. Layouts (app screens)
 
-- **Shell:** header with brand, nav (Home, New job, Profile, Applications, Settings) and a neutral AI badge (provider, local or remote); the active page has a teal rule under it. Footer: copyright line and Demo & Guide. Skip link to main content.
-- **Home:** title and lede. Without a profile, the three first-run steps come first and "Set up profile" is the only primary button; with one, the job form is the primary action. Beside the form a status column (Profile, AI model with its real readiness and the exact fix, Applications); the AI problem is explained there once and the form only links to it. Drafts and recent applications below, shown only when there are any.
-- **Wizard:** stepper on top; each step has a kicker ("Step 3 · Options"), a title and its sections. AI checkboxes are unticked and explained when the model cannot be used.
-- **Profile:** overview with search and section links, then each section with its entries, then Tools (profiles, photo and signature, re-import, JSON), then the danger zone.
-- **Report:** left: recommendation, ATS score with bars and the missing-keywords form, interview chance; right: files and the PDF preview with tabs. Next steps and interview prep below, side by side.
-- **Applications:** toolbar (search, status, rows), table with expandable rows, pager, compare form.
-- **Settings:** provider and keys side by side, defaults, CV content, link folder, appearance and environment.
+- **Shell:** dark green header with brand, menu (Home, Apply, Profile, Settings) and the AI model in use; the active entry has an amber rule. Footer: one sentence on where data stays, and the tour. Skip link to main content.
+- **Home:** one box for a job ad or a link to it, beside the app's own CV layouts. Below, what waits for you (reminders and drafts side by side), the five latest applications that were sent, and three lines on what the app works with (profile, AI model with the reason when it is not available, applications).
+- **Wizard:** stepper on top. Step 2 shows the facts of the job, then the questions; step 3 is seven rows whose defaults fit most jobs, so it can be left with one press.
+- **Profile:** name and contact, a search box, then one row per section with its entries in the closed row; below, managing profiles, import and backup.
+- **Report:** how well you fit beside the files, the preview, then rows for missing keywords, score in detail, interview chance, form questions, next steps and preparation.
+- **Applications:** reminders and drafts as rows, search, the table with expandable rows, and comparing two CVs as a row.
+- **Settings:** one row per topic with its current value, saved together at the bottom; below, what belongs to this browser and this installation.
 
-On screens below 1024 px the home and report grids stack; below 768 px tables become stacked rows and the nav is one line of its own that scrolls sideways, opened with the current page in view.
+On screens below 1024 px the report columns stack and the Home picture moves above the form; below 768 px tables become stacked rows, a row's value moves under its name, and the menu is a line of its own.
+
+### The Home picture
+
+`src/web/static/art/home.webp` shows real output: `scripts/ui_art/sheets.py` exports three CV layouts and a letter with made-up data, `scripts/ui_art/hero.py` renders them as paper in Blender (5.2, Cycles). Run both again when a layout changes its look, then save the result as WebP (3200 x 1340).
 
 ## 8. Accessibility (WCAG 2.2 AA)
 
@@ -112,13 +122,13 @@ On screens below 1024 px the home and report grids stack; below 768 px tables be
 
 | State | Pattern |
 |-------|---------|
-| Empty profile | "No profile yet" with the import form right below; Home shows Set up profile and See a demo |
+| Empty profile | "No profile yet" with the import form right below; Home shows Set up profile and Take the tour |
 | Empty tracker | "No applications yet." with one sentence and a New application button; a filtered list with no match says so and offers to clear the filters |
 | No gaps found | "Your profile covers this job. Nothing to ask." with Continue to options |
 | AI not available | Home, New job, import and Options say which problem it is (Ollama not installed, not running, model missing, no key), give the exact fix, leave the AI choice unticked, and say that Tailrd still works without AI |
 | Loading (short) | button spinner plus `aria-busy` |
-| Loading (long: generation) | spinner, elapsed time and the real steps the pipeline reports ("Writing CV", "Rendering CV", "Writing cover letter", ..., "Saving files"), polled from `GET /jobs/<id>/progress`; no percentage. Tailrd stops waiting after 5 minutes and says so |
-| Any error (AI, parse, verification, fit) | error page with the plain-language message, "Back and try again" (returns to the step, where the same button runs it again) and "Switch AI model". The message itself names the cause: a scanned PDF, the claims that could not be backed by your facts, or what to shorten when the CV does not fit on one page |
+| Loading (long: generation) | spinner, elapsed time and the real steps the pipeline reports ("Writing CV", "Rendering CV", "Writing cover letter", ..., "Saving files"), polled from `GET /jobs/<id>/progress`; no percentage. Tailrd stops waiting after 15 minutes and says so |
+| Any error (AI, parse, verification, fit) | error page with the plain-language message, "Try again" (sends the very same request once more, files included; shown only when the page came from a form), "Back to change something" and "Switch AI model". The message itself names the cause: a scanned PDF, the claims that could not be backed by your facts, or what to shorten when the CV does not fit on one page |
 | Success | toast plus file paths with copy buttons |
 
 Error copy: what happened, why in plain words, what to do next; no stack traces in the UI.
@@ -182,7 +192,7 @@ Plain, specific, active; vary sentence length; lead with evidence. Avoid filler 
 
 ## Measured accessibility (P7-04)
 
-Checked on 2026-11-16 by `tests/unit/test_contrast.py` (WCAG contrast of every token pair) and `tests/integration/test_a11y.py` (axe-core in Chromium on the main pages, light and dark, no serious or critical findings). Screenshots at 320, 768 and 1280 px in both themes showed no sideways scrolling.
+Checked on 2026-12-14 by `tests/unit/test_contrast.py` (WCAG contrast of every token pair) and `tests/integration/test_a11y.py` (axe-core in Chromium on the main pages, light and dark, no serious or critical findings). Screenshots at 320, 768 and 1280 px in both themes showed no sideways scrolling.
 
 | Pair | Light | Dark |
 |------|-------|------|

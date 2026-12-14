@@ -91,7 +91,6 @@ Optional extras: `.venv/bin/python -m pip install -e ".[mcp,rag,graph]"` (instal
 .venv/bin/pytest
 .venv/bin/pytest tests/golden --update-golden   # Intentional layout changes only; review diff
 .venv/bin/tailrd doctor
-.venv/bin/tailrd demo --no-ai                   # Synthetic demo (touches only output/demo/)
 .venv/bin/pip-audit
 ```
 
@@ -115,7 +114,7 @@ Optional extras: `.venv/bin/python -m pip install -e ".[mcp,rag,graph]"` (instal
 |------|--------|
 | `.env` (and `.env.*` except `.env.example`) | **Strictly off-limits.** Contains API keys and Gmail App Password. |
 | `data/` | **Strictly off-limits** to direct agent access. Contains real user profiles, CVs, photos, signatures, `tailrd.db`, drafts, logs. Use `tailrd` CLI / MCP only. |
-| `output/` (except synthetic `output/demo/`) | **Off-limits** for reading PII or committing. |
+| `output/` | **Off-limits** for reading PII or committing. |
 | `.venv/`, `.mypy_cache/`, `.ruff_cache/`, `.pytest_cache/`, `.hypothesis/` | **Do not edit.** |
 | `.claude/settings.local.json`, `.agents/policy.local.json` | Git-ignored machine-local overrides. |
 

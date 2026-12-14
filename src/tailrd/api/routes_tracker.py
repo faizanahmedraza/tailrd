@@ -140,7 +140,9 @@ def parse_query(text: str) -> list[list[tuple[str, str]]]:
 
 
 def _back_to_panel(back: str) -> str:
-    """Return to the same table view with the follow-up panel still open and in view."""
+    """Return to the same table view with the follow-up panel still open and in view, or to Home."""
+    if back == "/":
+        return back
     target = back if back.startswith("/tracker?") else "/tracker?fu=1"
     return target + "#follow-up"
 
