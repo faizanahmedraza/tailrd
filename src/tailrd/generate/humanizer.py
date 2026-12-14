@@ -199,7 +199,9 @@ def rewrite_flagged_sentences(
             "Remove the flagged stock phrase or buzzword and say the same thing in plain, direct words, "
             "the way the candidate would say it to a colleague. Prefer a concrete verb over an adjective. "
             "Do not swap one cliché for another, and do not use 'not only ... but also', 'Moreover', "
-            "'Furthermore', long dashes, or a trailing '..., ensuring ...' clause. Keep each sentence about "
+            "'Furthermore', long dashes, or a trailing '..., ensuring ...' clause, and avoid the other "
+            "signs of AI writing: puffed-up significance, promotional words, 'rather than' contrasts, "
+            "vague attributions, recaps, semicolons, and Markdown. Keep each sentence about "
             "as long as the original. "
             + ("Keep the formal 'Sie'. " if lang == "de" else "")
             + "One sentence in, one sentence out."

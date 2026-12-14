@@ -104,14 +104,24 @@ def _fonts(reader: pypdf.PdfReader) -> list[tuple[str, bool]]:
     return list(seen.items())
 
 
+TEXT_X_TOLERANCE_RATIO = 0.18  # scales space detection with font size (handles tracked headings)
+
+
 def analyse_pdf(data: bytes) -> PdfReport:
     """Page count, text, fonts and images of a PDF."""
     try:
         reader = pypdf.PdfReader(io.BytesIO(data))
         fonts = _fonts(reader)
         with pdfplumber.open(io.BytesIO(data)) as doc:
-            text = "\n".join(page.extract_text() or "" for page in doc.pages)
-            last = (doc.pages[-1].extract_text() or "") if doc.pages else ""
+            text = "\n".join(
+                page.extract_text(x_tolerance_ratio=TEXT_X_TOLERANCE_RATIO) or ""
+                for page in doc.pages
+            )
+            last = (
+                (doc.pages[-1].extract_text(x_tolerance_ratio=TEXT_X_TOLERANCE_RATIO) or "")
+                if doc.pages
+                else ""
+            )
             last_lines = len([ln for ln in last.splitlines() if ln.strip()])
             images = [
                 (float(img["width"]) / 72 * 25.4, float(img["height"]) / 72 * 25.4)

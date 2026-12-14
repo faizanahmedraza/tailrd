@@ -196,6 +196,14 @@ def build_server(ctx: McpContext) -> MCPServer:
 
     @server.tool(annotations=READ)
     @_tool_errors
+    def open_jobs() -> list[JobAnalysis]:
+        """Jobs read earlier but never turned into documents, oldest first: each with its
+        draft_id, posting link and open questions. Continue one with complete_job (if `missing`),
+        answer_gaps and generate_application, just as after analyse_job."""
+        return service.open_jobs(ctx)
+
+    @server.tool(annotations=READ)
+    @_tool_errors
     def tracker_list(status: Status | None = None) -> list[ApplicationOut]:
         """The user's applications, optionally filtered by status."""
         return service.tracker_list(ctx, status)

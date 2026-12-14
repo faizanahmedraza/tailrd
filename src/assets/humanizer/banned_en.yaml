@@ -80,7 +80,7 @@
 - {pattern: "\\bempower(?:s|ed|ing)?\\b", reason: "buzzword; say what people could do afterwards"}
 - {pattern: "\\belevat(?:e|es|ed|ing)\\b", reason: "buzzword; use 'improve' and say how"}
 - {pattern: "\\bresonat(?:e|es|ed|ing) with\\b", reason: "AI-sounding phrase; say what specifically interests you"}
-- {pattern: "\\balign(?:s|ed)? (?:perfectly |closely |seamlessly |well |strongly )?with my\\b", reason: "AI-sounding phrase; connect a specific need to a specific fact"}
+- {pattern: "\\b(?:aligns?|aligned|aligning) (?:perfectly |closely |seamlessly |well |strongly |directly )?with\\b", reason: "AI-sounding phrase; connect a specific need to a specific fact", cv: false}
 - {pattern: "\\bleverag(?:e|es|ed|ing)\\b", reason: "buzzword; use 'use'"}
 - {pattern: "\\butili[sz](?:e|es|ed|ing|ation)\\b", reason: "wordy; use 'use'"}
 - {pattern: "\\bit is worth noting\\b", reason: "AI-sounding phrase; just say it"}
@@ -90,6 +90,87 @@
 - {pattern: "(?:^|(?<=[.!?]\\s))(?:moreover|furthermore|additionally|notably|importantly|ultimately|in essence)\\b", reason: "stiff transition; drop it or use 'also' or 'and'"}
 - {pattern: "\\bin conclusion\\b", reason: "essay phrase; just close"}
 - {pattern: "\\brest assured\\b", reason: "stock phrase"}
+
+# Signs of AI writing, from en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing (and its talk page)
+# Puffed-up significance and legacy
+- {pattern: "\\b(?:stands?|stood) as\\b", reason: "AI-sounding puffery; say what it is"}
+- {pattern: "\\bserv(?:es|ed|ing) as (?:a |an )?(?:testament|reminder|reflection|bridge|catalyst|cornerstone)\\b", reason: "AI-sounding puffery; state the fact plainly"}
+- {pattern: "\\b(?:a )?(?:powerful |constant |stark )?reminder (?:of|that)\\b", reason: "AI-sounding puffery; state the fact plainly"}
+- {pattern: "\\bplay(?:s|ed|ing)? an? (?:crucial|pivotal|vital|key|significant|critical|central|integral|important) role\\b", reason: "AI-sounding phrase; say what it actually did"}
+- {pattern: "\\b(?:key |pivotal |crucial )?turning point\\b", reason: "AI-sounding puffery; say what changed"}
+- {pattern: "\\b(?:reflects?|reflecting) (?:a |the )?broader\\b", reason: "AI-sounding puffery; stay with the concrete fact"}
+- {pattern: "\\bsett(?:ing|s) the stage for\\b", reason: "AI-sounding phrase; say what came next"}
+- {pattern: "\\bpav(?:e|es|ed|ing) the way\\b", reason: "AI-sounding phrase; say what came next"}
+- {pattern: "\\b(?:marks?|marking|represents?|representing) a (?:shift|turning point|milestone|new chapter)\\b", reason: "AI-sounding puffery; say what changed"}
+- {pattern: "\\bfocal point\\b", reason: "AI-sounding phrase"}
+- {pattern: "\\bindelible mark\\b", reason: "AI-sounding phrase"}
+- {pattern: "\\bdeeply rooted\\b", reason: "AI-sounding phrase"}
+- {pattern: "\\benduring\\b", reason: "AI-sounding word"}
+- {pattern: "\\blasting (?:legacy|impact|impression|mark)\\b", reason: "AI-sounding puffery"}
+- {pattern: "\\bshap(?:e|es|ed|ing) (?:the )?(?:conversations?|discussions?|debates?)\\b", reason: "AI-sounding puffery"}
+- {pattern: "\\blandscape\\b", reason: "AI-sounding word; name the market or field", cv: false}
+# Shallow '-ing' analysis tacked onto a sentence
+- {pattern: ",\\s+(?:highlighting|underscoring|emphasi[sz]ing|ensuring|reflecting|symboli[sz]ing|contributing to|cultivating|fostering|encompassing|enhancing|showcasing|demonstrating|solidifying|reinforcing|cementing)\\b", reason: "trailing '-ing' clause that reads as AI analysis; end the sentence or give the real result"}
+- {pattern: "\\bvaluable (?:insights?|experience|lessons?|skills?|perspectives?)\\b", reason: "AI-sounding phrase; say what you learned"}
+# Vague attributions and formula conclusions
+- {pattern: "\\b(?:industry reports|observers (?:have )?(?:cited|noted)|experts (?:argue|say|agree|believe)|some critics argue|studies (?:show|suggest))\\b", reason: "vague attribution; name the source or drop it"}
+- {pattern: "\\bdespite (?:these|its|their|the|such) challenges\\b", reason: "AI formula; say what happened"}
+- {pattern: "\\bfuture outlook\\b", reason: "AI formula"}
+# AI vocabulary
+- {pattern: "\\bboast(?:s|ed|ing)?\\b", reason: "AI-sounding word; use 'has'"}
+- {pattern: "\\bbolster(?:s|ed|ing)?\\b", reason: "AI-sounding word; use 'strengthen' or say how"}
+- {pattern: "\\bcrucial\\b", reason: "AI-sounding word; say why it mattered"}
+- {pattern: "\\bdeep[- ]dives?\\b", reason: "AI-sounding phrase; say what you looked at"}
+- {pattern: "\\benhanc(?:e|es|ed|ing|ement)\\b", reason: "AI-sounding word; use 'improve' and say how", cv: false}
+- {pattern: "\\bgarner(?:s|ed|ing)?\\b", reason: "AI-sounding word; use 'got' or 'won'"}
+- {pattern: "\\bhighlight(?:s|ed|ing)?\\b", reason: "AI-sounding word; use 'show' or just state it", cv: false}
+- {pattern: "\\binterplay\\b", reason: "AI-sounding word"}
+- {pattern: "\\bintricac(?:y|ies)\\b", reason: "AI-sounding word; describe it"}
+- {pattern: "\\brobust\\b", reason: "AI-sounding word; say what makes it reliable", cv: false}
+- {pattern: "\\bmultifaceted\\b", reason: "AI-sounding word"}
+- {pattern: "\\bquietly\\b", reason: "AI-sounding word"}
+- {pattern: "\\buniversally\\b", reason: "AI-sounding word"}
+- {pattern: "\\bdependable\\b", reason: "AI-sounding word; give the evidence"}
+# Promotional language
+- {pattern: "\\brich (?:cultural |history|heritage|tradition)", reason: "promotional phrase"}
+- {pattern: "\\bprofound(?:ly)?\\b", reason: "AI-sounding word"}
+- {pattern: "\\bexemplif(?:y|ies|ied|ying)\\b", reason: "AI-sounding word; use 'shows'"}
+- {pattern: "\\bcommitment to\\b", reason: "promotional phrase; name what they actually do"}
+- {pattern: "\\bnestled\\b", reason: "promotional word"}
+- {pattern: "\\bin the heart of\\b", reason: "promotional phrase"}
+- {pattern: "\\bgroundbreaking\\b", reason: "promotional word"}
+- {pattern: "\\brenowned\\b", reason: "promotional word"}
+- {pattern: "\\bdiverse (?:array|range)\\b", reason: "promotional phrase"}
+# Negative parallelisms and narrator hype
+- {pattern: "\\b(?:it|this)(?:['’]s| is) not (?:about )?[^.!?,;]{1,40}[,;]\\s*(?:it|this)(?:['’]s| is)\\b", reason: "AI-sounding 'it's not X, it's Y' construction; say the point directly"}
+- {pattern: "\\bno [^.!?,]{1,30}, no [^.!?,]{1,30}, just\\b", reason: "AI-sounding 'no X, no Y, just Z' construction"}
+- {pattern: "\\brather than\\b", reason: "AI-sounding 'Y rather than X' contrast; say what you did", cv: false}
+- {pattern: "\\bhere['’]s the (?:thing|best part|crazy part|kicker|catch)\\b", reason: "narrator hype; just say it"}
+- {pattern: "\\bthe truth is\\b", reason: "narrator hype; just say it"}
+- {pattern: "\\bthis is where it gets interesting\\b", reason: "narrator hype"}
+- {pattern: "\\b(?:no ?one|nobody) (?:talks about|tells you)\\b", reason: "narrator hype"}
+# Recaps and chatbot talk
+- {pattern: "(?:^|(?<=[.!?]\\s))(?:in summary|overall|to sum up|all in all)\\b", reason: "recap phrase; just close"}
+- {pattern: "\\bi hope this (?:helps|finds you well)\\b", reason: "chatbot phrase"}
+- {pattern: "\\b(?:certainly|of course|absolutely)!", reason: "chatbot phrase"}
+- {pattern: "\\byou['’]re absolutely right\\b", reason: "chatbot phrase"}
+- {pattern: "\\bis there anything else\\b", reason: "chatbot phrase"}
+- {pattern: "\\bwould you like (?:me )?to\\b", reason: "chatbot phrase"}
+- {pattern: "\\blet me know\\b", reason: "chatbot phrase; end with a specific next step"}
+- {pattern: "\\bhere(?: is|['’]s) (?:a|an|the|your) (?:draft|version|revised|cover letter|answer|breakdown)\\b", reason: "chatbot phrase"}
+- {pattern: "\\bapologi[sz]e for any inconvenience\\b", reason: "stock phrase"}
+# Hedging, knowledge cutoffs, refusals
+- {pattern: "\\bbased on (?:the )?available information\\b", reason: "AI hedge; drop it"}
+- {pattern: "\\bwhile specific details are\\b", reason: "AI hedge; drop it"}
+- {pattern: "\\bnot widely (?:available|documented|disclosed|known)\\b", reason: "AI hedge; drop it"}
+- {pattern: "\\bin the (?:provided|available) (?:sources|information|search results)\\b", reason: "AI hedge; drop it"}
+- {pattern: "\\b(?:as of|up to) my last (?:training|knowledge) update\\b", reason: "AI knowledge-cutoff note"}
+- {pattern: "\\bas an? (?:ai|large) language model\\b", reason: "AI refusal text"}
+# Placeholders and markup left in
+- {pattern: "\\[[^\\]\\n]{1,40}\\]", reason: "placeholder or markup left in; write the real text", cv: false}
+- {pattern: "\\b(?:20\\d\\d|xx)-xx-xx\\b|\\binsert_\\w+|\\bexample\\.com\\b", reason: "placeholder left in"}
+- {pattern: "\\*\\*|__|```|(?:^|\\n)#{1,6}\\s|(?:^|\\n)-{3,}\\s*(?:$|\\n)", reason: "Markdown formatting; write plain text"}
+- {pattern: "utm_source=|oaicite|contentreference", reason: "chatbot link or citation residue"}
 
 # Stock closings
 - {pattern: "thank you for (?:taking the time|your time and consideration|considering my|your consideration)", reason: "stock closing; end with a specific next step"}

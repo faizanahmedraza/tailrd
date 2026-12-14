@@ -261,7 +261,7 @@ def test_confirmation_is_the_app_dialog_and_cancel_keeps_the_entry(base_url: str
         page.on("dialog", lambda d: d.dismiss())  # a browser popup would be dismissed, not shown
         page.goto(base_url + "/tracker")
         rows = page.locator("tr.app-row").count()
-        page.locator("form[action$='/delete'] button").first.click()
+        page.locator("tr.app-row form[action$='/delete'] button").first.click()
         dialog = page.locator("dialog.confirm-dialog[open]")
         dialog.wait_for()
         assert "Delete the application at" in dialog.inner_text()

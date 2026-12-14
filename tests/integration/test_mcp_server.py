@@ -275,6 +275,19 @@ def test_generate_can_ask_the_review_panel(tmp_path: Path) -> None:
     assert_no_personal_data(gen.model_dump_json(), profile)
 
 
+def test_open_jobs_lists_read_jobs_until_documents_exist(tmp_path: Path) -> None:
+    from tailrd.mcp_server.service import analyse_job, generate_application, open_jobs
+
+    ctx, profile = make_ctx(tmp_path, "classic")
+    job = analyse_job(ctx, JD_TEXT, use_ai=False)
+    listed = open_jobs(ctx)
+    assert [j.draft_id for j in listed] == [job.draft_id]
+    assert listed[0].questions == job.questions
+    assert_no_personal_data(json.dumps([j.model_dump(mode="json") for j in listed]), profile)
+    generate_application(ctx, job.draft_id, language="en", docx=False, use_ai=False)
+    assert open_jobs(ctx) == []
+
+
 class _StopError(Exception):
     """Stops generate_application right after its options are built."""
 

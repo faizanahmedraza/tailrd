@@ -87,6 +87,36 @@ Remember each answer the user gives for the rest of the session; never ask the s
      `tailrd profile add`).
 4. Read saved search preferences: `tailrd search prefs`.
 
+## Step 1b: Finish unfinished applications first (every apply request)
+
+Every time the user asks you to apply ("apply to 5 jobs", "apply to this one"), finish what is
+already started before you search for or tailor anything new.
+
+1. List both kinds, plus any tab you parked at a hand-over (Step 5) that the user has since
+   cleared:
+   - **Documents made, never submitted:** MCP `tracker_list(status="draft")`, or
+     `tailrd tracker list --status draft`.
+   - **Job read, no documents yet:** MCP `open_jobs()` (each with its `draft_id`, `source_url`
+     and open questions; continue with `complete_job` if `missing`, then `answer_gaps` and
+     `generate_application`), or `tailrd job open` (then `tailrd apply --draft <id>`, which reuses
+     the saved posting, so never ask the user for it again).
+   - **Find the application form** when a job has no `source_url` (it was pasted as text):
+     1. look in the posting text for an apply link, careers URL or application email;
+     2. otherwise search the web for "<company> <role title>" and open the company's careers
+        page or the board listing. Confirm it is the same job (title, location, key
+        requirements) and still open, as in Step 3, item 4;
+     3. ask the user only if nothing matches or several postings could be it.
+2. Tell the user what you found in one short list (company, role, date) and that you will
+   finish these first. Then work through them, oldest first, with Steps 4-6: reuse the existing
+   documents when they are still right for the posting (re-run `analyse_job` on the same
+   URL/text to continue its draft if they need regenerating), check the posting is still live,
+   fill and submit per the mode, and mark each one `applied`.
+3. A posting that is closed or gone: tell the user and, with their OK, set it to `withdrawn`
+   (`tracker_set_status(id, "withdrawn", note="Posting closed")`). If the user says to drop or
+   skip one, leave it as `draft` and move on.
+4. Finished drafts count towards the number the user asked for ("apply to 5" with 2 drafts
+   finished = 3 new ones), unless the user says otherwise. Only then go on to Step 2 / Step 3.
+
 ## Step 2: Language scope (ask once if the profile has a second language)
 
 Check every language and level in the profile. If there is a language besides the user's
@@ -121,7 +151,8 @@ The level ceiling is strict:
    MCP `tracker_check_companies(companies=[...])` or
    `tailrd tracker check "Acme GmbH" "Globex" --json`.
    - `already_applied: true` → drop it (any status past draft, including rejected/withdrawn).
-   - `has_draft: true` only → documents exist but were never sent; offer to finish that one.
+   - `has_draft: true` only → documents exist but were never sent; finish that one (Step 1b)
+     instead of starting a new application to the same company.
    - `similar` → a related name (e.g. a sister company); mention it and let the user decide.
 4. **Verify each posting** is live, on the employer's site or a reputable board, matches the
    language scope from Step 2 and the user's work rights and location.
@@ -300,6 +331,7 @@ Right after a confirmed submission:
 ## Checklist before you finish
 
 - [ ] Active profile named to the user; only missing details were asked.
+- [ ] Unfinished `draft` applications were finished (or closed with the user's OK) before new ones.
 - [ ] Search used the agent's own web search unless the user allowed Tailrd's search.
 - [ ] Companies already in the tracker were skipped.
 - [ ] Language scope respected (no C1/C2 roles above the user's level).

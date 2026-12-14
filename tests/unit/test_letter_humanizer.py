@@ -283,3 +283,40 @@ def test_rewrite_is_skipped_without_flags_or_client() -> None:
     ledger = build_ledger(EN_PROFILE)
     assert rewrite_flagged_sentences(GOOD, "en", FakeLlmClient(), ledger).changes == []
     assert rewrite_flagged_sentences(["I am a team player."], "en", None, ledger).changes == []
+
+
+def test_scan_catches_wikipedia_ai_writing_signs_en_and_de() -> None:
+    en = scan_phrases(
+        [
+            "This project stands as a testament to our commitment to quality, highlighting broader trends. "
+            "In summary, I hope this helps and let me know if you need [placeholder]."
+        ],
+        "en",
+    )
+    en_hits = {f.text.lower() for f in en}
+    assert {
+        "stands as",
+        "commitment to",
+        "in summary",
+        "i hope this helps",
+        "let me know",
+    } <= en_hits
+
+    de = scan_phrases(
+        [
+            "Dieses Projekt spielt eine entscheidende Rolle; es unterstreicht meine Arbeit. "
+            "Zusammenfassend lassen Sie mich wissen, ob [Platzhalter] passt."
+        ],
+        "de",
+    )
+    de_hits = {f.text.lower() for f in de}
+    assert {
+        "spielt eine entscheidende rolle",
+        ";",
+        "unterstreicht",
+        "zusammenfassend",
+        "lassen sie mich wissen",
+    } <= de_hits
+    # Rules with cv: false (like German semicolons or English 'robust') do not trigger in CV mode.
+    assert scan_phrases(["Python; FastAPI"], "de", cv=True) == []
+    assert scan_phrases(["Built robust pipelines."], "en", cv=True) == []

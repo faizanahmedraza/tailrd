@@ -1,41 +1,45 @@
 Alex Morgan
-Summary
 Contact
-Data Analyst with experience in Python, SQL, pandas and Power BI, matching
-alex.morgan@example.com what this role asks for.
+alex.morgan@example.com
 +44 7700 900123
-Experience
 London
-Data Analyst Mar 2022 – Present
 United Kingdom
-BrightMart Ltd, London
 https://linkedin.com/in/alexm
-Cut report preparation time from 6 hours to 1 hour by automating SQL and
 organ-example
-Python scripts.
-https://github.com/alexmorga Built weekly sales dashboards in Power BI used by 12 store managers.
+https://github.com/alexmorga
 n-example
+Skills
+Python, pandas, SQL, Power BI,
+dbt, Excel, Git, Dashboards
+Languages
+English
+native
+German
+B1
+Certifications
+Microsoft PL-300 Power BI Data
+Analyst
+2023
+Summary
+Data Analyst with experience in Python, SQL, pandas and Power BI, matching
+what this role asks for.
+Experience
+Data Analyst Mar 2022 – Present
+BrightMart Ltd, London
+Cut report preparation time from 6 hours to 1 hour by automating SQL and
+Python scripts.
+Built weekly sales dashboards in Power BI used by 12 store managers.
 Combined 3 source systems (POS, CRM, inventory) into one reporting
 model.
-Skills
 Junior Analyst Sep 2020 – Feb 2022
-Python, pandas, SQL, Power
 Northfield Logistics, Manchester
-BI, dbt, Excel, Git, Dashboards
 Prepared data in Python (pandas) for the forecasting team.
-Languages Maintained Excel and SQL reports on delivery performance.
-English Education
-native
+Maintained Excel and SQL reports on delivery performance.
+Education
 BSc Mathematics and Statistics 2016 – 2020
-German
 University of Leeds
-B1
 Grade: 2:1
-Certifications
 Projects
-Microsoft PL-300 Power BI
 Bike-share demand forecast
-Data Analyst
 personal project predicting daily rentals from public weather data. (Python,
-2023
 scikit-learn)

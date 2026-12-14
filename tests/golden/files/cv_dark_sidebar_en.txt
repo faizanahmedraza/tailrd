@@ -1,35 +1,44 @@
-Contact Alex Morgan
+Contact
 alex.morgan@example.com
-+44 7700 900123 Summary
++44 7700 900123
 London
-Data Analyst with experience in Python, SQL, pandas and Power BI, matching what
-United Kingdom this role asks for.
+United Kingdom
 https://linkedin.com/in/alexm
-Experience
 organ-example
-https://github.com/alexmorga Data Analyst Mar 2022 – Present
-n-example BrightMart Ltd, London
-Cut report preparation time from 6 hours to 1 hour by automating SQL and
-Skills Python scripts.
-Built weekly sales dashboards in Power BI used by 12 store managers.
+https://github.com/alexmorga
+n-example
+Skills
 Python, pandas, SQL, Power BI,
-dbt, Excel, Git, Dashboards Combined 3 source systems (POS, CRM, inventory) into one reporting model.
-Junior Analyst Sep 2020 – Feb 2022
+dbt, Excel, Git, Dashboards
 Languages
-Northfield Logistics, Manchester
-English Prepared data in Python (pandas) for the forecasting team.
-native Maintained Excel and SQL reports on delivery performance.
+English
+native
 German
-Education
 B1
-BSc Mathematics and Statistics 2016 – 2020
 Certifications
-University of Leeds
-Grade: 2:1
 Microsoft PL-300 Power BI Data
 Analyst
-Projects
 2023
+Alex Morgan
+Summary
+Data Analyst with experience in Python, SQL, pandas and Power BI, matching what
+this role asks for.
+Experience
+Data Analyst Mar 2022 – Present
+BrightMart Ltd, London
+Cut report preparation time from 6 hours to 1 hour by automating SQL and
+Python scripts.
+Built weekly sales dashboards in Power BI used by 12 store managers.
+Combined 3 source systems (POS, CRM, inventory) into one reporting model.
+Junior Analyst Sep 2020 – Feb 2022
+Northfield Logistics, Manchester
+Prepared data in Python (pandas) for the forecasting team.
+Maintained Excel and SQL reports on delivery performance.
+Education
+BSc Mathematics and Statistics 2016 – 2020
+University of Leeds
+Grade: 2:1
+Projects
 Bike-share demand forecast
 personal project predicting daily rentals from public weather data. (Python, scikit-
 learn)

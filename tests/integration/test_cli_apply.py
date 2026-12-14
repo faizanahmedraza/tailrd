@@ -90,3 +90,31 @@ def test_apply_rejects_bad_flags_and_missing_profile(home: Path) -> None:
     assert date.exit_code == 1 and "2026-11-07" in date.output
     field = runner.invoke(app, ["apply", job, "--no-ai", "--personal", "shoe_size"])
     assert field.exit_code == 1 and "Unknown personal field" in field.output
+
+
+def test_apply_continues_an_unfinished_job_by_its_draft_id(home: Path) -> None:
+    from tailrd.jd.drafts import DraftRecord, DraftStore
+    from tailrd.jd.extractor import extract_jd
+
+    ProfileStore(home / "data" / "profile").save(
+        Profile.model_validate_json(
+            (ROOT / "samples/profile.sample.json").read_text(encoding="utf-8")
+        )
+    )
+    result = extract_jd((ROOT / "samples" / "jd_en.txt").read_text(encoding="utf-8"), None)
+    DraftStore(home / "data" / "drafts").save(
+        DraftRecord(id="pastedjob1", source=result.source, result_jd=result.jd, jd=result.jd)
+    )
+    listed = runner.invoke(app, ["job", "open"])
+    assert "pastedjob1" in listed.output and "pasted text" in listed.output
+
+    unknown = runner.invoke(app, ["apply", "--draft", "nope123", "--no-ai"])
+    assert unknown.exit_code != 0 and "tailrd job open" in unknown.output
+    both = runner.invoke(app, ["apply", str(ROOT / "samples" / "jd_en.txt"), "--draft", "x"])
+    assert both.exit_code != 0
+
+    done = runner.invoke(
+        app, ["apply", "--draft", "pastedjob1", "--no-ai", "--no-ask", "--yes", "--lang", "en"]
+    )
+    assert done.exit_code == 0, done.output
+    assert "No unfinished jobs." in runner.invoke(app, ["job", "open"]).output

@@ -12,7 +12,7 @@ from tailrd.errors import OutputPathError
 def write_atomic(path: Path, data: bytes) -> None:
     """Write via a temp file in the same directory, so a crash never leaves a half-written file."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=".tailrd-", suffix=".tmp")
     tmp = Path(tmp_name)
     try:
         with os.fdopen(fd, "wb") as fh:

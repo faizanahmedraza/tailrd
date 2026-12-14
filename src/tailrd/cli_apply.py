@@ -177,6 +177,9 @@ def apply(
     file: Path | None = typer.Argument(None, help="Text file with the job description."),
     url: str | None = typer.Option(None, "--url", help="Link to the job posting."),
     paste: bool = typer.Option(False, "--paste", help="Read the job text from standard input."),
+    draft: str | None = typer.Option(
+        None, "--draft", help="Continue an unfinished job by its id (see: tailrd job open)."
+    ),
     no_ai: bool = typer.Option(False, "--no-ai", help="Write from your own wording, no AI model."),
     yes: bool = typer.Option(False, "--yes", "-y", help="Do not ask for confirmation."),
     lang: str = typer.Option("auto", "--lang", help="auto (same as the job), de, en or both."),
@@ -230,7 +233,7 @@ def apply(
         raise ProfileValidationError("--cv-mode must be tailored or strict.")
     named_personal = _parse_personal(personal)
 
-    jd, llm = read_job(settings, file, url, paste, no_ai)
+    jd, llm = read_job(settings, file, url, paste, no_ai, draft)
     check_duplicate(settings, jd, yes)
     records = ask_gap_questions(store, profile, jd) if ask and not yes else []
 

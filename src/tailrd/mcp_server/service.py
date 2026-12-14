@@ -118,6 +118,7 @@ class JobAnalysis(BaseModel):
     company: str
     role_title: str
     location: str | None
+    source_url: str | None = Field(None, description="Link to the posting, if read from one")
     language: str
     seniority: str
     must_have: list[str]
@@ -292,6 +293,7 @@ def _analysis_out(
         company=jd.company,
         role_title=jd.role_title,
         location=jd.location,
+        source_url=jd.source_url,
         language=jd.language,
         seniority=jd.seniority,
         must_have=[r.text for r in jd.must_have],
@@ -532,6 +534,12 @@ def fit_report(ctx: McpContext, application_id: int, language: str = "") -> Text
                 TextOut(text=path.read_text(encoding="utf-8")), ctx.profile_or_none()
             )
     raise ProfileValidationError("The report file for that application is missing.")
+
+
+def open_jobs(ctx: McpContext) -> list[JobAnalysis]:
+    profile = ctx.profile_or_none()
+    records = ctx.drafts.list_open(ctx.tracker.list_all())
+    return [guard_output(_analysis_out(ctx, r, profile), profile) for r in reversed(records)]
 
 
 def tracker_list(ctx: McpContext, status: Status | None = None) -> list[ApplicationOut]:

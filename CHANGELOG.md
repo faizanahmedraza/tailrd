@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.34.7 (2026-12-14)
+
+- Expanded DE/EN humanizer rules (`banned_de.yaml`, `banned_en.yaml`, `generate/humanizer.py`) and writing prompts (`cv_write.md` v8, `letter_write.md` v5, `answer_write.md` v4, `answer_write_batch.md` v2) to catch Wikipedia's *Signs of AI writing* / *Anzeichen für KI-generierte Inhalte* (puffed-up significance, promotional phrasing, AI vocabulary, negative parallelisms, narrator hype, vague attributions, chatbot talk, hedges, German semicolons, and leftover markup/placeholders), with unit coverage in `tests/unit/test_letter_humanizer.py`.
+- Added unfinished-job resumption for CLI and MCP agents (`tailrd job open`, `tailrd apply --draft <id>`, MCP `open_jobs` + `JobAnalysis.source_url`, and Step 1b in `SKILL.md` / `AGENTS.md` to finish `draft` applications before searching for new roles), with integration coverage in `test_cli_apply.py` and `test_mcp_server.py`.
+- Made PDF text extraction and golden PDF tests cross-platform across Linux/FreeType, Windows/DirectWrite, and macOS/CoreText (`render/pdf.py`, `tests/golden/test_golden_pdfs.py`):
+  - Passed `x_tolerance_ratio=0.18` in `analyse_pdf()` so tracked uppercase headings (`minimal_centered`) extract cleanly without per-letter splitting.
+  - Extracted two-column CV layouts (`modern_two_column`, `dark_sidebar`) column-by-column and normalized mid-word URL wraps in `flow()`.
+  - Allowed ±1 OS font-metric line-wrap vertical shift (`LINE_WRAP_TOLERANCE_MM = 6.0`) for anchors and flow-positioned signatures while keeping horizontal alignment (`1.5 mm`), vertical ordering, and column spacing checks strict.
+- Fixed Windows `MAX_PATH` failures during atomic output writes (`fsutil.py` short `.tailrd-` temp file prefix; `output/writer.py` word-boundary archive role-suffix cap on Windows) and updated `test_tracker_ui.py`, `test_a11y.py`, and `test_apply_web.py` for the collapsible Drafts card and expanded German humanizer rules.
+
 ## 0.34.6 (2026-12-14)
 
 - Guarded trailing conditional interview/offer clauses in `mail/classify.py` (`_CONDITIONAL_AFTER`, e.g., `"will be in touch to arrange an interview if your application aligns..."`), so application receipts with future conditional interview phrasing classify as `receipt` rather than `interview`, with regression coverage in `tests/unit/test_mail.py`.

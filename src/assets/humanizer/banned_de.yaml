@@ -53,10 +53,66 @@
 - {pattern: "\\bein(?:zu)?tauchen in\\b", reason: "KI-typische Wendung"}
 - {pattern: "\\bunter beweis (?:zu )?stellen\\b", reason: "Floskel; 'zeigen'"}
 - {pattern: "\\bnicht nur\\b[^.!?]{1,80}\\bsondern auch\\b", reason: "KI-typische Konstruktion; zwei klare Aussagen machen"}
-- {pattern: "(?:^|(?<=[.!?]\\s))(?:des weiteren|ferner|abschließend|letztendlich)\\b", reason: "steifer Übergang; weglassen oder 'auch' nutzen"}
+- {pattern: "(?:^|(?<=[.!?]\\s))(?:des weiteren|ferner|abschließend|letztendlich|darüber hinaus|zusätzlich|außerdem|andererseits|zusammenfassend|insgesamt)\\b", reason: "steifer Übergang; weglassen oder 'auch' nutzen"}
+
+# Anzeichen für KI-Text, nach de.wikipedia.org/wiki/Wikipedia:Anzeichen_für_KI-generierte_Inhalte
+# Überhöhte Bedeutung und Symbolik
+- {pattern: "\\b(?:ist|steht|dient) als (?:\\w+ )?zeugnis\\b|\\bzeugnis (?:dafür|davon),? (?:dass|wie)\\b", reason: "KI-typische Überhöhung; die Tatsache schlicht nennen"}
+- {pattern: "\\bspiel(?:t|te|ten|en) (?:\\w+ ){0,2}eine (?:wichtige|bedeutende|entscheidende|zentrale|wesentliche|tragende|maßgebliche|große) rolle\\b", reason: "KI-typische Wendung; sagen, was es konkret bewirkt hat"}
+- {pattern: "\\bunterstr(?:eich(?:t|en|te|ten)|ichen)\\b", reason: "KI-typisches Wort; 'zeigt' oder die Tatsache selbst"}
+- {pattern: "\\bfasziniert weiterhin\\b", reason: "KI-typische Wendung"}
+- {pattern: "\\bbleibenden? eindruck\\b", reason: "KI-typische Wendung"}
+- {pattern: "\\bwendepunkt\\b", reason: "KI-typische Überhöhung; sagen, was sich geändert hat"}
+- {pattern: "\\bschlüsselmoment\\b", reason: "KI-typische Überhöhung"}
+- {pattern: "\\btief verwurzelt(?:e|en|er|es|em)?\\b", reason: "KI-typische Wendung"}
+- {pattern: "\\btiefes erbe\\b", reason: "KI-typische Wendung"}
+- {pattern: "\\bunerschütterlich(?:e|en|er|es|em)?\\b", reason: "KI-typisches Wort"}
+- {pattern: "\\bsteht als\\b", reason: "KI-typische Wendung; sagen, was es ist"}
+- {pattern: "\\bfestigt\\b", reason: "KI-typisches Wort", cv: false}
+# Werbesprache
+- {pattern: "\\breich(?:e|en|es)? (?:kulturelles |kulturellen )?(?:erbe|geschichte)\\b", reason: "Werbesprache"}
+- {pattern: "\\batemberaubend(?:e|en|er|es|em)?\\b", reason: "Werbesprache"}
+- {pattern: "\\bunbedingt (?:besuchen|sehen)\\b", reason: "Werbesprache"}
+- {pattern: "\\bvermächtnis\\b", reason: "Werbesprache"}
+- {pattern: "\\bteppich\\b", reason: "KI-typisches Bild"}
+- {pattern: "\\beingebettet\\b", reason: "Werbesprache", cv: false}
+- {pattern: "\\bim herzen (?:von|der|des)\\b", reason: "Werbesprache"}
+# Redaktionelle Kommentare, Fazit, Herausforderungen-Formel
+- {pattern: "\\bes ist (?:wichtig|bemerkenswert|erwähnenswert)(?:,| zu (?:bemerken|bedenken|beachten|erwähnen))", reason: "redaktioneller Kommentar; es einfach sagen"}
+- {pattern: "\\bkeine diskussion wäre vollständig\\b", reason: "redaktioneller Kommentar"}
+- {pattern: "\\bfazit\\b", reason: "Aufsatzschluss; einfach schließen"}
+- {pattern: "\\btrotz (?:seiner|ihrer|dieser|der) (?:erfolge|herausforderungen)\\b", reason: "KI-Formel; sagen, was passiert ist"}
+- {pattern: "\\bsteht vor (?:mehreren|zahlreichen|einigen) herausforderungen\\b", reason: "KI-Formel"}
+- {pattern: "\\bzukunftsaussichten\\b", reason: "KI-Formel"}
+# Negative Parallelismen, Trikolon, oberflächliche Analysen, vage Autoritäten
+- {pattern: "\\bes geht nicht (?:nur )?um\\b", reason: "KI-typische Konstruktion 'nicht X, sondern Y'; die Aussage direkt machen"}
+- {pattern: "\\bsowohl\\b[^.!?]{1,60}\\bals auch\\b[^.!?]{1,40}\\bund\\b", reason: "Trikolon; höchstens zwei Dinge nennen"}
+- {pattern: "\\b(?:gewährleistend|hervorhebend|betonend|widerspiegelnd|unterstreichend)\\b", reason: "oberflächliche Partizipialanalyse; Satz beenden oder das echte Ergebnis nennen"}
+- {pattern: "\\b(?:branchenberichte|beobachter haben|einige kritiker argumentieren|experten (?:sind sich einig|betonen|argumentieren)|studien zeigen)\\b", reason: "vage Autorität; Quelle nennen oder weglassen"}
+# Typografie und Auszeichnung
+- {pattern: ";", reason: "Semikolon wirkt KI-typisch; zwei Sätze mit Punkt", cv: false}
+- {pattern: "\\[[^\\]\\n]{1,40}\\]", reason: "Platzhalter oder Markup stehen geblieben; echten Text schreiben", cv: false}
+- {pattern: "\\*\\*|__|```|(?:^|\\n)#{1,6}\\s|(?:^|\\n)-{3,}\\s*(?:$|\\n)", reason: "Markdown-Formatierung; schlichten Text schreiben"}
+- {pattern: "gehe zu suche nr\\.|utm_source=|oaicite|contentreference", reason: "Rest aus dem Chatbot"}
+# Dialogreste, Briefstil, Wissenslücken
+- {pattern: "\\bbetreff:", reason: "Betreff wird separat gesetzt; nicht in den Text"}
+- {pattern: "\\bich hoffe,? (?:diese nachricht erreicht sie wohlauf|das hilft|dies hilft)\\b", reason: "Chatbot-Floskel"}
+- {pattern: "\\bich schreibe(?: ihnen)?,? um\\b", reason: "Standardeinstieg; mit etwas Konkretem beginnen"}
+- {pattern: "\\b(?:natürlich|sicherlich|selbstverständlich)!", reason: "Chatbot-Floskel"}
+- {pattern: "\\bmöchten sie,? dass ich\\b", reason: "Chatbot-Floskel"}
+- {pattern: "\\bgibt es noch etwas\\b", reason: "Chatbot-Floskel"}
+- {pattern: "\\blassen sie mich wissen\\b", reason: "Chatbot-Floskel (Übersetzung aus dem Englischen)"}
+- {pattern: "\\bdetailliertere aufschlüsselung\\b", reason: "Chatbot-Floskel"}
+- {pattern: "\\bhier ist (?:ein|eine|der|die|das|ihr|ihre) (?:entwurf|überarbeitete|anschreiben|antwort|version)\\b", reason: "Chatbot-Floskel"}
+- {pattern: "\\b(?:bis zu|stand) meine[sm]? letzten (?:update|wissensupdates?|wissensstand)\\b", reason: "KI-Hinweis auf Wissensstand"}
+- {pattern: "\\bbasierend auf (?:den )?verfügbaren informationen\\b", reason: "KI-Absicherung; weglassen"}
+- {pattern: "\\bobwohl spezifische details\\b", reason: "KI-Absicherung; weglassen"}
+- {pattern: "\\bnicht allgemein (?:verfügbar|dokumentiert|offengelegt)\\b", reason: "KI-Absicherung; weglassen"}
+- {pattern: "\\bin den (?:bereitgestellten|verfügbaren) (?:quellen|suchergebnissen)\\b", reason: "KI-Absicherung; weglassen"}
+- {pattern: "\\bals ki-sprachmodell\\b", reason: "KI-Ablehnungstext"}
 
 # Standardschlüsse
 - {pattern: "\\bich freue mich auf die möglichkeit\\b", reason: "Standardschluss; einen konkreten nächsten Schritt anbieten"}
 - {pattern: "über eine einladung zu einem (?:persönlichen )?(?:vorstellungs)?gespräch (?:freue ich mich|würde ich mich)", reason: "Standardschluss; einen konkreten nächsten Schritt anbieten"}
 - {pattern: "\\bfür rückfragen stehe ich (?:ihnen )?(?:jederzeit )?(?:gerne? )?zur verfügung\\b", reason: "Standardschluss"}
-- {pattern: "\\bvielen dank für (?:ihre zeit|ihre aufmerksamkeit|die berücksichtigung)\\b", reason: "Standardschluss"}
+- {pattern: "\\bvielen dank für (?:ihre zeit|ihre aufmerksamkeit|ihre überlegung|die berücksichtigung)\\b", reason: "Standardschluss"}

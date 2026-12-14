@@ -22,6 +22,7 @@ from tailrd.essays.service import (
 from tailrd.gaps.detector import detect_gaps
 from tailrd.gaps.service import AnswerChoice, record_answers
 from tailrd.generate.answer_writer import QuestionSpec, check_limit
+from tailrd.jd.drafts import DraftStore
 from tailrd.jd.dupes import find_duplicate
 from tailrd.jd.extractor import ExtractResult, complete_jd, extract_jd
 from tailrd.jd.intake import get_job_text
@@ -73,9 +74,25 @@ def _complete(result: ExtractResult) -> JobDescription:
 
 
 def read_job(
-    settings: Settings, file: Path | None, url: str | None, paste: bool, no_ai: bool
+    settings: Settings,
+    file: Path | None,
+    url: str | None,
+    paste: bool,
+    no_ai: bool,
+    draft: str | None = None,
 ) -> tuple[JobDescription, LlmClient | None]:
-    """Get the job text from a file, link or standard input and extract it."""
+    """Get the job from a saved draft, or its text from a file, link or standard input."""
+    if draft is not None:
+        if file is not None or url or paste:
+            raise ProfileValidationError("Give either --draft or a job file, --url or --paste.")
+        record = DraftStore(settings.data_dir / "drafts").load(draft)
+        if record is None:
+            raise ProfileValidationError(f"No unfinished job {draft}. See: tailrd job open")
+        llm = None if no_ai else optional_llm(settings)
+        result = ExtractResult(
+            record.result_jd, record.source, record.missing, record.warnings, record.injection_flags
+        )
+        return record.jd or _complete(result), llm
     text: str | None = None
     if paste:
         text = typer.get_text_stream("stdin").read()
@@ -252,6 +269,24 @@ def answer_question(
         for w in saved.warnings:
             typer.secho(f"! {w}", fg=typer.colors.YELLOW)
     typer.echo(f"\nSaved in: {target.store.md_path}")
+
+
+@job_app.command("open")
+@handle_errors
+def list_open_jobs() -> None:
+    """Jobs you read but never made documents for, oldest first."""
+    settings = get_settings()
+    tracked = TrackerRepo(settings.data_dir / "tailrd.db").list_all()
+    records = DraftStore(settings.data_dir / "drafts").list_open(tracked)
+    if not records:
+        typer.echo("No unfinished jobs.")
+        return
+    for r in reversed(records):
+        jd = r.shown
+        where = jd.source_url or "pasted text"
+        typer.echo(
+            f"{r.id}  {r.updated_at:%Y-%m-%d}  {jd.company or '?'} | {jd.role_title or '?'} | {where}"
+        )
 
 
 @job_app.command("answers")

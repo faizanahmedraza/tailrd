@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -83,11 +84,16 @@ def write_outputs(
     company_dir = arch_dir.parent
 
     person = person_part(full_name)
-    role_slug = _full_role_part(role)
-    role_suffix = f"_{role_slug}" if role_slug else ""
-
     all_langs = {d.lang for d in docs} | set(analyses.keys())
     is_multi_lang = len(all_langs) > 1
+
+    role_max = 120
+    if os.name == "nt":
+        # Keep archive paths below Windows MAX_PATH (260) so Explorer, Word, and Python open them.
+        fixed = len(str(arch_dir.resolve())) + 1 + len(person) + len("_CoverLetter__EN.pdf") + 1
+        role_max = max(0, min(120, 255 - fixed))
+    role_slug = _full_role_part(role, max_len=role_max) if role_max > 0 else ""
+    role_suffix = f"_{role_slug}" if role_slug else ""
 
     archive_paths: list[Path] = []
     upload_ready_paths: list[Path] = []

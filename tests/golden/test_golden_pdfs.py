@@ -4,6 +4,7 @@ Update the goldens deliberately with: pytest tests/golden --update-golden
 """
 
 import io
+import itertools
 import json
 import re
 from datetime import date
@@ -25,12 +26,23 @@ from tailrd.profile.rules import parse_with_rules
 from tailrd.render.chromium import ChromiumRenderer
 from tailrd.render.context import Assets, cv_context, letter_context
 from tailrd.render.engine import TemplateRegistry, render_html
-from tailrd.render.pdf import analyse_pdf, check_pdf
+from tailrd.render.pdf import TEXT_X_TOLERANCE_RATIO, analyse_pdf, check_pdf
 
 ROOT = Path(__file__).parent.parent.parent
 GOLDEN = Path(__file__).parent / "files"
 TODAY = date(2026, 11, 7)
 TOLERANCE_MM = 1.5
+# FreeType (Linux), DirectWrite (Windows), and CoreText (macOS) have slight glyph-advance
+# differences (~0.5%) that can wrap a near-full line by +/-1 line (~4.2-5.4 mm).
+LINE_WRAP_TOLERANCE_MM = 6.0
+# Two-column layouts: (gutter_x_mm, full_width_header_y_mm) so text is extracted column by column
+# instead of interleaving left and right lines across font engines.
+TWO_COLUMN_SPLIT_MM: dict[str, tuple[float, float]] = {
+    "modern_two_column": (74.0, 28.0),
+    "dark_sidebar": (62.0, 0.0),
+}
+_URL_TAIL = re.compile(r"https?://\S+$")
+_URL_CONT = re.compile(r"^[a-z0-9/_~.%-]+")
 REGISTRY = TemplateRegistry()
 MM = 25.4 / 72
 
@@ -146,10 +158,32 @@ def render_letter(renderer, layout_id: str, lang: str, assets: Assets) -> bytes:
     return renderer.render(render_html(layout, ctx))
 
 
-def snapshot(pdf: bytes, lang: str) -> tuple[list[str], dict]:  # type: ignore[type-arg]
+def _extract_text(doc: pdfplumber.PDF, layout: str | None) -> str:
+    split = TWO_COLUMN_SPLIT_MM.get(layout or "")
+    if split is None:
+        return "\n".join(
+            page.extract_text(x_tolerance_ratio=TEXT_X_TOLERANCE_RATIO) or "" for page in doc.pages
+        )
+    split_x, top_y = split[0] / MM, split[1] / MM
+    chunks: list[str] = []
+    for page in doc.pages:
+        w, h = float(page.width), float(page.height)
+        regions = []
+        if top_y > 0:
+            regions.append((0.0, 0.0, w, min(top_y, h)))
+        regions.append((0.0, top_y, min(split_x, w), h))
+        regions.append((min(split_x, w), top_y, w, h))
+        for bbox in regions:
+            part = page.crop(bbox).extract_text(x_tolerance_ratio=TEXT_X_TOLERANCE_RATIO) or ""
+            if part.strip():
+                chunks.append(part)
+    return "\n".join(chunks)
+
+
+def snapshot(pdf: bytes, lang: str, layout: str | None = None) -> tuple[list[str], dict]:  # type: ignore[type-arg]
     with pdfplumber.open(io.BytesIO(pdf)) as doc:
         page = doc.pages[0]
-        words = page.extract_words()
+        words = page.extract_words(x_tolerance_ratio=TEXT_X_TOLERANCE_RATIO)
         anchors = {}
         for a in ANCHORS[lang]:
             hit = next((w for w in words if w["text"].startswith(a)), None)
@@ -162,16 +196,25 @@ def snapshot(pdf: bytes, lang: str) -> tuple[list[str], dict]:  # type: ignore[t
         ]  # fmt: skip
         metrics = {"pages": len(doc.pages), "page_mm": [round(float(page.width) * MM), round(float(page.height) * MM)],
                    "images": images, "anchors": anchors}  # fmt: skip
-    text = analyse_pdf(pdf).text
+        text = _extract_text(doc, layout)
     lines = [re.sub(r"\s+", " ", ln).strip() for ln in text.splitlines() if ln.strip()]
     return lines, metrics
+
+
+def _url_continues(out: str, nxt: str) -> bool:
+    """CSS overflow-wrap: anywhere can split a narrow-column URL mid-word across lines."""
+    return bool(
+        _URL_TAIL.search(out)
+        and not nxt.startswith(("http://", "https://", "·"))
+        and _URL_CONT.match(nxt)
+    )
 
 
 def flow(lines: list[str]) -> str:
     """Text without line breaks, so another machine's font metrics do not change the result."""
     out = ""
     for ln in lines:
-        out += ln if not out or out.endswith("-") else f" {ln}"
+        out += ln if not out or out.endswith("-") or _url_continues(out, ln) else f" {ln}"
     return out
 
 
@@ -192,14 +235,24 @@ def compare(name: str, lines: list[str], metrics: dict, update: bool) -> None:  
     assert metrics["pages"] == expected["pages"] and metrics["page_mm"] == expected["page_mm"]
     assert len(metrics["images"]) == len(expected["images"])
     for got, want in zip(metrics["images"], expected["images"], strict=True):
-        for key in ("w", "h", "x", "y"):
+        for key in ("w", "h", "x"):
             assert abs(got[key] - want[key]) <= TOLERANCE_MM, f"{name}: image {key} moved"
+        y_tol = TOLERANCE_MM if want["y"] < 60 else LINE_WRAP_TOLERANCE_MM
+        assert abs(got["y"] - want["y"]) <= y_tol, f"{name}: image y moved"
     assert metrics["anchors"].keys() == expected["anchors"].keys()
     for word, (x, y) in expected["anchors"].items():
         gx, gy = metrics["anchors"][word]
-        assert abs(gx - x) <= TOLERANCE_MM and abs(gy - y) <= TOLERANCE_MM, (
-            f"{name}: '{word}' moved"
-        )
+        assert abs(gx - x) <= TOLERANCE_MM, f"{name}: '{word}' x moved ({gx} vs {x})"
+        assert abs(gy - y) <= LINE_WRAP_TOLERANCE_MM, f"{name}: '{word}' y moved ({gy} vs {y})"
+    ordered = sorted(expected["anchors"].items(), key=lambda kv: (kv[1][1], kv[1][0]))
+    for (w1, (x1, y1)), (w2, (x2, y2)) in itertools.pairwise(ordered):
+        gy1, gy2 = metrics["anchors"][w1][1], metrics["anchors"][w2][1]
+        if y2 - y1 > TOLERANCE_MM:
+            assert gy2 > gy1, f"{name}: '{w2}' no longer below '{w1}'"
+        if abs(x1 - x2) <= TOLERANCE_MM:
+            assert abs((gy2 - gy1) - (y2 - y1)) <= LINE_WRAP_TOLERANCE_MM, (
+                f"{name}: gap between '{w1}' and '{w2}' changed"
+            )
 
 
 def assert_one_language(text: str, lang: str, layout: str) -> None:
@@ -214,7 +267,7 @@ def assert_one_language(text: str, lang: str, layout: str) -> None:
 @pytest.mark.parametrize(("layout", "lang"), CV_CASES)
 def test_cv_golden(renderer, assets, update_golden, layout, lang) -> None:  # type: ignore[no-untyped-def]
     pdf, _ = render_cv(renderer, layout, lang, assets)
-    lines, metrics = snapshot(pdf, lang)
+    lines, metrics = snapshot(pdf, lang, layout)
     assert_one_language(analyse_pdf(pdf).text, lang, layout)
     compare(f"cv_{layout}_{lang}", lines, metrics, update_golden)
 
@@ -336,3 +389,50 @@ def test_ats_safe_has_no_images_or_tables(renderer, assets, lang) -> None:  # ty
                 if x.get_object().get("/Subtype") == "/Image"
             ]
     assert "Alex" in report.text or "Lena" in report.text
+
+
+def test_flow_normalizes_mid_word_url_wraps() -> None:
+    linux = ["https://linkedin.com/in/alexmo", "rgan-example", "Skills", "Python"]
+    windows = ["https://linkedin.com/in/alexm", "organ-example", "Skills", "Python"]
+    assert flow(linux) == flow(windows)
+    assert flow(linux) == "https://linkedin.com/in/alexmorgan-example Skills Python"
+    assert flow(["https://github.com/a", "https://github.com/b"]) == (
+        "https://github.com/a https://github.com/b"
+    )
+
+
+def test_compare_tolerates_one_line_wrap_but_rejects_layout_drift(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setitem(globals(), "GOLDEN", tmp_path)
+    lines = ["Lena Schneider", "Profil", "Berufserfahrung"]
+    base = {
+        "pages": 1,
+        "page_mm": [210, 297],
+        "images": [],
+        "anchors": {"Lena": [18.0, 20.0], "Profil": [18.0, 40.3], "Berufserfahrung": [18.0, 62.5]},
+    }
+    compare("sample", lines, base, update=True)
+
+    # Single-line wrap below header (+4.2 mm on subsequent anchors) stays green.
+    wrapped = {
+        **base,
+        "anchors": {"Lena": [18.0, 20.0], "Profil": [18.0, 44.5], "Berufserfahrung": [18.0, 67.0]},
+    }
+    compare("sample", lines, wrapped, update=False)
+
+    # Horizontal margin/column drift still fails strictly.
+    x_moved = {
+        **base,
+        "anchors": {"Lena": [18.0, 20.0], "Profil": [22.0, 40.3], "Berufserfahrung": [18.0, 62.5]},
+    }
+    with pytest.raises(AssertionError, match="x moved"):
+        compare("sample", lines, x_moved, update=False)
+
+    # Large vertical shift (> 1 wrapped line) still fails.
+    y_broken = {
+        **base,
+        "anchors": {"Lena": [18.0, 20.0], "Profil": [18.0, 50.0], "Berufserfahrung": [18.0, 72.0]},
+    }
+    with pytest.raises(AssertionError, match="y moved"):
+        compare("sample", lines, y_broken, update=False)
