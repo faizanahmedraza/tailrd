@@ -1,15 +1,13 @@
 {% from "_dropzone.html" import dropzone %}
+{% from "_fold.html" import fold %}
 {% macro json_card(has_profile) %}
-<section class="card" aria-labelledby="json-title">
-  <div class="card-head">
-    <h2 id="json-title" style="margin:0">Export and import JSON</h2>
-    {% if has_profile %}<a class="button sm" href="/profile/export.json?download=1" download="profile.json">Export JSON</a>{% endif %}
-  </div>
+{% call fold("profile-json", "Export and import JSON", now="A backup of your profile as a file", pic="swap") %}
+  {% if has_profile %}<p><a class="button sm" href="/profile/export.json?download=1" download="profile.json">Export JSON</a></p>{% endif %}
   <p class="hint" style="margin-top:0">Keep a backup of your profile or move it to another computer. An imported file is shown for review first; nothing is replaced until you confirm.</p>
   <form method="post" action="/profile/import-json" enctype="multipart/form-data">
     <label for="json-file" style="margin-top:0">Profile JSON file</label>
     {{ dropzone("json-file", "file", ".json,application/json", "A profile.json exported from Tailrd.", required=true, compact=true) }}
-    <div class="actions"><button type="submit" class="primary sm">Import JSON</button></div>
+    <div class="actions"><button type="submit" class="sm">Import JSON</button></div>
   </form>
-</section>
+{% endcall %}
 {% endmacro %}

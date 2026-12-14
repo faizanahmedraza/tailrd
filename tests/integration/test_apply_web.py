@@ -1,4 +1,5 @@
 import json
+import re
 from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
@@ -421,7 +422,7 @@ def test_a_question_is_answered_within_the_limit_on_the_report(client: TestClien
     r = client.post(
         f"/jobs/{sid}/generate", data={"language": "de", "use_ai": "1", "date": "2026-11-07"}
     )
-    assert r.status_code == 200 and "Answers to application questions" in r.text
+    assert r.status_code == 200 and "Questions from the form" in r.text
     question = {"question": "Warum möchten Sie bei uns arbeiten?", "limit": "300"}
     r = client.post(f"/jobs/{sid}/report/question", data=question)
     assert r.status_code == 200 and f"{len(answer)} / 300 characters" in r.text
@@ -495,7 +496,7 @@ def test_regenerating_updates_the_application_and_the_report_links_every_step(
     data = {"language": "de", "date": "2026-11-07", "font_size": "11"}
     first = client.post(f"/jobs/{sid}/generate", data=data)
     assert f'href="/jobs/{sid}/options"' in first.text and f'href="/jobs/{sid}"' in first.text
-    assert "full-width-stack" in first.text and "LinkedIn headline" not in first.text
+    assert "Interview preparation" in first.text and "LinkedIn headline" not in first.text
     repo = TrackerRepo(tmp_path / "data" / "tailrd.db")
     [entry] = repo.list_all()
     assert entry.id is not None
@@ -563,9 +564,10 @@ def test_options_page_grid_certifications_and_signature_choices(
 
     sid = start(client)
     page = client.get(f"/jobs/{sid}/options").text
-    left, right = page.split('<div class="opt-col">')[1:3]
-    assert "Language" in left and "Photo and signature" in left and "Place and date line" in left
-    assert "CV layout" in right and "<legend><strong>Photo and signature" not in right
+    rows = re.findall(r'<details class="fold[^"]*" id="(opt-[a-z]+)"', page)
+    assert rows[:4] == ["opt-language", "opt-media", "opt-date", "opt-layout"]
+    assert "opt-content" in rows and rows[-1] == "opt-sent"
+    assert not re.search(r'id="opt-[a-z]+" data-fold open', page)  # the defaults fit most jobs
     assert 'name="certifications" value="1" checked' in page
     assert 'name="signature"' in page and 'name="letter_signature"' in page
     assert "German CV and letter" not in page

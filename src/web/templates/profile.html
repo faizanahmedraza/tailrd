@@ -4,6 +4,8 @@
 {% from "_json_card.html" import json_card %}
 {% from "_card_rows.html" import card_rows %}
 {% from "_profiles_card.html" import profiles_card %}
+{% from "_fold.html" import fold %}
+{% from "_icons.html" import icon %}
 {% block title %}Profile - Tailrd{% endblock %}
 {% macro card_tools(card) %}
 <div class="card-tools">
@@ -19,10 +21,10 @@
 </div>
 {% endmacro %}
 {% block content %}
-<div class="card-head page-head" style="max-width:none">
+<div class="card-head page-head">
   <div>
-    <span class="kicker">Stored on this computer</span>
     <h1>Profile</h1>
+    <p class="lede">{% if profile %}Tailrd writes every CV and letter from this. Open a row to read or change it.{% else %}Tailrd reads your CV once and uses it for every job. You check everything before it is saved.{% endif %}</p>
   </div>
   {% if profile %}
   <div class="actions">
@@ -31,6 +33,7 @@
   </div>
   {% endif %}
 </div>
+<div class="sheet">
 {% if flash %}<p class="notice" role="status" data-toast="info">{{ flash }}</p>{% endif %}
 
 {% if not profile %}
@@ -44,52 +47,45 @@
 {{ json_card(false) }}
 {% else %}
 <section class="card" aria-labelledby="saved-overview-title" data-tour="profile-main">
-  <div class="card-head">
-    <h2 id="saved-overview-title">{{ profile.contact.full_name or "Unnamed profile" }}</h2>
-    <span class="badge badge-success">Saved locally</span>
-  </div>
-  <p class="muted" style="margin-bottom:var(--s2)">
-    {% set bits = [profile.contact.email, profile.contact.phone, profile.contact.address.city] | select | list %}
-    {{ bits | join(" · ") }}
-  </p>
-  <p class="hint" style="margin:0">
-    {{ profile.experience | length }} role{{ "" if profile.experience | length == 1 else "s" }} &middot;
-    {{ profile.education | length }} education {{ "entry" if profile.education | length == 1 else "entries" }} &middot;
-    {{ profile.skills | length }} skill{{ "" if profile.skills | length == 1 else "s" }} &middot;
+  <h2 id="saved-overview-title">{{ profile.contact.full_name or "Unnamed profile" }}</h2>
+  <p>{{ [profile.contact.email, profile.contact.phone, profile.contact.address.city] | select | join(", ") }}</p>
+  <p class="hint">
+    {{ profile.experience | length }} role{{ "" if profile.experience | length == 1 else "s" }},
+    {{ profile.education | length }} education {{ "entry" if profile.education | length == 1 else "entries" }},
+    {{ profile.skills | length }} skill{{ "" if profile.skills | length == 1 else "s" }},
     {{ profile.languages | length }} language{{ "" if profile.languages | length == 1 else "s" }}.
-    {% if profile_path is defined %}Stored in <code>{{ profile_path }}</code>.{% endif %}
+    {% if profile_path is defined %}Saved on this computer in <code>{{ profile_path }}</code>.{% endif %}
   </p>
-
 </section>
 
-<div class="profile-jump">
-  <label for="profile-filter" class="sr-only">Find in your profile</label>
-  <input id="profile-filter" type="search" placeholder="Find a skill, company or school" autocomplete="off">
-  <nav aria-label="Profile sections">
-    <ul class="pill-nav">
-      {% for section in sections %}
-      <li><a href="#s-{{ section.key }}">{{ section.title.split(" (")[0] }}</a></li>
-      {% endfor %}
-    </ul>
-  </nav>
-  <div class="profile-jump-controls">
-    <button type="button" class="icon-btn" data-profile-toggle="open" title="Expand all sections" aria-label="Expand all sections">
-      <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M5 6.5l5 4 5-4M5 11.5l5 4 5-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    </button>
-    <button type="button" class="icon-btn" data-profile-toggle="close" title="Collapse all sections" aria-label="Collapse all sections">
-      <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M5 13.5l5-4 5 4M5 8.5l5-4 5 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    </button>
+<div class="fold-tools">
+  <div style="flex:0 1 22rem">
+    <label for="profile-filter" class="sr-only">Find in your profile</label>
+    <input id="profile-filter" type="search" placeholder="Find a skill, company or school" autocomplete="off">
+  </div>
+  <div>
+    <button type="button" class="link-button" data-profile-toggle="open">Open all</button>
+    <button type="button" class="link-button" data-profile-toggle="close" style="margin-left:var(--s4)">Close all</button>
   </div>
 </div>
 
+{% set section_icons = {"contact": "person", "links": "link", "summary": "text", "experience": "work", "education": "school", "projects": "project", "skills": "skill", "certifications": "badge", "languages": "language", "interests": "heart", "extras": "form", "personal": "lock", "preferences": "sliders"} %}
 {% for section in sections %}
 <div class="profile-section-wrap{% if section.add_path %} has-add{% endif %}">
 {# The Add link sits beside the summary, not inside it: a link in a <summary> is a control inside a control. #}
-{% if section.add_path %}<a class="button sm profile-section-add" href="/profile/add/{{ section.add_path }}" aria-label="Add to {{ section.title | lower }}">Add<span class="add-suffix">&nbsp;to {{ section.title | lower }}</span></a>{% endif %}
-<details class="profile-section" open data-profile-section="{{ section.key }}">
-  <summary class="card-head profile-section-head">
-    <h2 id="s-{{ section.key }}">{{ section.title }}</h2>
+{% if section.add_path %}<a class="button sm profile-section-add" href="/profile/add/{{ section.add_path }}" aria-label="Add to {{ section.title | lower }}">Add</a>{% endif %}
+<details class="fold" id="row-{{ section.key }}" data-fold data-profile-section="{{ section.key }}">
+  <summary>
+    {% set note = section.title.split(" (")[1:] | first %}
+    <h2 id="s-{{ section.key }}">{{ icon(section_icons.get(section.key, "text")) }}{{ section.title.split(" (")[0] }}</h2>
+    <span class="fold-now">
+      {%- if note %}{{ note | replace(")", "") | capitalize }}
+      {%- elif section.add_path %}{{ section.cards | map(attribute="title") | join(", ") or "Nothing here yet" }}
+      {%- else %}{{ section.cards | map(attribute="rows") | sum(start=[]) | map(attribute="value") | reject("in", ["", "-"]) | join(", ") or "Nothing here yet" }}
+      {%- endif -%}
+    </span>
   </summary>
+  <div class="fold-body">
   {% if section.item_label and section.cards %}
   {% set first = section.cards[0] %}
   {% set cols = first.rows | rejectattr("value", "equalto", first.title) | map(attribute="label") | list %}
@@ -117,7 +113,7 @@
   </table>
   {% else %}
   {% for card in section.cards %}
-  <div class="card" data-filter-item>
+  <div class="entry-item" data-filter-item>
     <div class="card-head">
       <h3>{{ card.title }}</h3>
       {{ card_tools(card) }}
@@ -128,19 +124,20 @@
   <p class="muted">Nothing here yet.{% if section.add_path %} <a href="/profile/add/{{ section.add_path }}">Add the first entry</a>.{% endif %}</p>
   {% endfor %}
   {% endif %}
+  </div>
 </details>
 </div>
 {% endfor %}
 
-<h2 class="kicker" style="margin:var(--s8) 0 var(--s3)">Tools</h2>
+<h2 style="margin-top:var(--s7)">Profiles, import and backup</h2>
 {{ profiles_card(profile_info(), can_wipe) }}
 
-<details class="card">
-  <summary>Import a new CV, paste text, or update from a description</summary>
-  <p class="muted">You see what changes and can edit everything before anything is overwritten.</p>
+{% call fold("profile-import", "Import a new CV", now="Upload a file, paste text or describe yourself", pic="file") %}
+  <p>You see what changes and can edit everything before anything is overwritten.</p>
   {{ import_form(provider, is_local, "Update my profile") }}
-</details>
+{% endcall %}
 
 {{ json_card(true) }}
 {% endif %}
+</div>
 {% endblock %}

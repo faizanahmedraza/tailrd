@@ -1,121 +1,102 @@
 {% extends "base.html" %}
-{% from "_drafts_card.html" import drafts_card %}
+{% from "_drafts_card.html" import drafts_list %}
+{% from "_fold.html" import fold %}
+{% from "_icons.html" import icon %}
 {% block content %}
 {% set ai = ai_status() %}
-<div class="page-head">
-  <span class="kicker">Tailrd</span>
-  <h1>Your application, fitted to every job.</h1>
-  <p class="lede">Paste a job ad. Tailrd writes a tailored CV and cover letter from your own profile, checks every fact, and tells you honestly how well you fit.</p>
-  {% if has_profile %}<p class="page-actions"><button type="button" class="link-button" data-tour-start>Take the tour</button></p>{% endif %}
-</div>
 {% if flash %}<p class="notice" role="status" data-toast="info">{{ flash }}</p>{% endif %}
 
-{% if not has_profile %}
-<section class="card onboarding" aria-labelledby="start-title" data-tour="home-onboarding">
-  <div class="card-head">
-    <h2 id="start-title">Get started in three steps</h2>
-    <button type="button" class="sm" data-tour-start>Take the 2-minute tour</button>
-  </div>
-  <ol class="onboard-steps">
-    <li class="is-now">
-      <span class="step-no" aria-hidden="true">01</span>
-      <h3>Set up your profile</h3>
-      <p>Upload your CV or paste its text once. You check every field before it is saved.</p>
-      <a class="button primary" href="/profile">Set up profile</a>
-    </li>
-    <li>
-      <span class="step-no" aria-hidden="true">02</span>
-      <h3>Paste a job</h3>
-      <p>Tailrd reads the requirements and asks short questions about anything your profile does not cover.</p>
-    </li>
-    <li>
-      <span class="step-no" aria-hidden="true">03</span>
-      <h3>Get your documents</h3>
-      <p>A tailored CV and cover letter as PDF and Word, plus an honest fit report.</p>
-    </li>
-  </ol>
-</section>
-{% endif %}
-
-<div class="home-grid">
-  <section class="card" aria-labelledby="quick-job-title" data-tour="home-start">
-    <div class="card-head">
-      <h2 id="quick-job-title">Start a new application</h2>
-      <span class="badge badge-muted">DE &amp; EN</span>
+<section class="bench" aria-labelledby="home-title">
+  <div>
+    <h1 id="home-title">Turn a job ad into your CV.</h1>
+    {% if has_profile %}
+    <p class="lede">Tailrd writes the CV and cover letter for it, using only facts from your profile.</p>
+    {% else %}
+    <p class="lede">Set up your profile once. After that, a job ad is all Tailrd needs.</p>
+    <div class="slip" data-tour="home-onboarding">
+      <ol class="slip-steps">
+        <li class="is-now"><span class="step-no" aria-hidden="true">1</span><div><h3>Set up your profile</h3><p>Upload your CV or paste its text. You check every field.</p></div></li>
+        <li><span class="step-no" aria-hidden="true">2</span><div><h3>Paste a job ad</h3><p>Answer short questions about anything your profile leaves open.</p></div></li>
+        <li><span class="step-no" aria-hidden="true">3</span><div><h3>Get your documents</h3><p>CV and cover letter as PDF and Word, with an honest fit report.</p></div></li>
+      </ol>
+      <div class="actions">
+        <a class="button primary" href="/profile">Set up profile</a>
+        <button type="button" data-tour-start>Take the tour</button>
+      </div>
     </div>
+    {% endif %}
+    {% macro job_form() %}
     <form method="post" action="/jobs/analyze" data-busy="Reading the job description..." data-notify-title="Job analysis ready" data-notify-body="Review the extracted details and questions.">
-      <label for="job-text" style="margin-top:0">Job description</label>
-      <textarea id="job-text" name="text" rows="9" placeholder="Paste the full job ad here, including the requirements."></textarea>
-      <label for="job-url">Or a link to the job posting</label>
-      <input id="job-url" name="url" type="text" inputmode="url" autocomplete="off" placeholder="https://example.com/careers/job-123">
+      <label for="job-text">Job ad, or a link to it</label>
+      <textarea id="job-text" name="text" rows="5" placeholder="Paste the full text, or a link like https://example.com/careers/job-123"></textarea>
       <div class="ai-box">
         <label class="inline ai-toggle">
           <input type="checkbox" name="use_ai" value="1"{% if ai.ready %} checked{% else %} disabled{% endif %}>
-          <span>Use the AI model ({{ provider }}) to read the job</span>
+          <span>Read it with the AI model ({{ provider }})</span>
         </label>
-        {% if ai.ready %}
-        <p class="ai-note">{% if is_local %}It runs on this computer.{% else %}Only the job text is sent in this step.{% endif %}</p>
-        {% else %}
+        {% if not ai.ready %}
         <p class="ai-note ai-note-warn"><span><strong>AI is not available right now,</strong> so Tailrd reads the job with its built-in rules. <a href="#ai-status">See why</a></span></p>
+        {% elif not is_local %}
+        <p class="ai-note">Only the job text is sent in this step.</p>
         {% endif %}
       </div>
       <div class="actions">
         <button type="submit"{% if has_profile %} class="primary"{% endif %}>Analyse job</button>
-        {% if not has_profile %}<span class="hint" style="margin:0">Works without a profile too: the job is kept as a draft.</span>{% endif %}
+        {% if not has_profile %}<span class="hint">Works without a profile too: the job is kept as a draft.</span>{% endif %}
       </div>
     </form>
-  </section>
+    {% endmacro %}
+    {% if has_profile %}<div class="slip" data-tour="home-start">{{ job_form() }}</div>{% endif %}
+  </div>
+</section>
 
-  <aside aria-label="Overview">
-    <ul class="status-list">
-      <li class="status-item" data-tour="home-profile">
-        <span class="kicker">Profile</span>
-        {% if has_profile %}
-        <p class="status-value">{{ profile_name or "Saved profile" }}</p>
-        <p class="hint">{{ exp_count }} roles &middot; {{ skill_count }} skills, stored on this computer</p>
-        <div class="actions">
-          <a class="button sm" href="/profile">Edit profile</a>
-          <a class="button sm" href="/profile/assets">Photo &amp; signature</a>
-        </div>
-        {% else %}
-        <p class="status-value">No profile yet</p>
-        <p class="hint">Step 1 above. Or take a quick tour of how Tailrd works.</p>
-        <div class="actions"><button type="button" class="sm" data-tour-start>Take the tour</button></div>
-        {% endif %}
-      </li>
-      <li class="status-item" id="ai-status" data-tour="home-ai">
-        <span class="kicker">AI model</span>
-        <p class="status-value">{{ provider }}</p>
-        {% if ai.ready %}
-        <p><span class="status-ok">Ready</span></p>
-        <p class="hint">{% if is_local %}Runs on this computer.{% else %}Remote: your work history and the job text are sent to it, never your name or contact details.{% endif %} Photo and signature are never sent.</p>
-        {% else %}
-        <p><span class="status-off">Not available</span></p>
-        <p class="hint"><strong>{{ ai.headline }}</strong> {{ ai.detail }}</p>
-        {% endif %}
-        <div class="actions"><a class="button sm" href="/settings">AI settings</a></div>
-      </li>
-      <li class="status-item" data-tour="home-apps">
-        <span class="kicker">Applications</span>
-        <p class="status-value">{{ total_apps | default(0) }} tracked</p>
-        <p class="hint">
-          {% if due_apps %}<strong>{{ due_apps | length }} follow-up reminder{{ "" if due_apps | length == 1 else "s" }} due.</strong>
-          {% else %}Every job you generate is listed with its status and files.{% endif %}
-        </p>
-        <div class="actions"><a class="button sm" href="/tracker">Open applications</a></div>
-      </li>
-    </ul>
-  </aside>
+<div class="sheet sheet-home">
+{% if has_profile %}
+{% call fold("home-how", "How it works", open=not total_apps, wide=true, now="From job ad to finished documents in four steps", pic="info") %}
+  <ol class="how">
+    <li>{{ icon("text") }}<strong>1. Paste the job ad</strong><span>Tailrd picks out what the employer asks for.</span></li>
+    <li>{{ icon("question") }}<strong>2. Answer a few questions</strong><span>Only about things your profile does not say yet.</span></li>
+    <li>{{ icon("layout") }}<strong>3. Choose the look</strong><span>Language, layout, photo. The suggested choices fit most jobs.</span></li>
+    <li>{{ icon("file") }}<strong>4. Get your documents</strong><span>CV and cover letter as PDF and Word, and how well you fit.</span></li>
+  </ol>
+{% endcall %}
+{% endif %}
+{% if due_apps or drafts or draft_apps %}
+<div class="home-grid">
+{% if due_apps %}
+<details class="fold" id="home-due" data-fold open>
+  <summary><h2>{{ icon("clock") }}Time to follow up <span class="fold-count">{{ due_apps | length }} due</span></h2></summary>
+  <div class="fold-body">
+  <ul class="to-do">
+    {% for a in due_apps[:4] %}
+    <li>
+      <span class="to-do-what"><strong>{{ a.company }}</strong><span>{{ a.role }}, due since {{ a.follow_up_on.strftime('%d %b').lstrip('0') }}</span></span>
+      <form method="post" action="/tracker/{{ a.id }}/follow-up">
+        <input type="hidden" name="back" value="/">
+        <button type="submit" name="action" value="done" class="sm" aria-label="Done: followed up with {{ a.company }}, {{ a.role }}. Removes the reminder.">Done</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% if due_apps | length > 4 %}<p class="to-do-more"><a href="/tracker?fu=1#follow-up">All reminders</a></p>{% endif %}
+  </div>
+</details>
+{% endif %}
+{% if drafts or draft_apps %}{{ drafts_list(drafts, draft_apps) }}{% endif %}
 </div>
+{% endif %}
 
-{{ drafts_card(drafts, draft_apps, collapsed=(draft_apps | length > 3), back="/") }}
+{% if not has_profile %}
+<section class="card" aria-labelledby="quick-job-title" data-tour="home-start">
+  <h2 id="quick-job-title">Have a job ad already?</h2>
+  {{ job_form() }}
+</section>
+{% endif %}
 
 {% if recent_apps %}
-<section class="card table-section" aria-labelledby="recent-title">
-  <div class="card-head">
-    <h2 id="recent-title">Recent applications</h2>
-    <a href="/tracker">View all ({{ total_apps }})</a>
-  </div>
+<details class="fold home-list" id="home-recent" data-fold open>
+  <summary><h2 id="recent-title">{{ icon("send") }}Recent applications</h2></summary>
+  <div class="fold-body">
   <div class="table-scroll" tabindex="0" role="region" aria-label="Recent applications, scrollable" style="max-height:none">
     <table class="tracker-table recent-table">
       <thead>
@@ -134,6 +115,32 @@
       </tbody>
     </table>
   </div>
-</section>
+  <p class="to-do-more"><a href="/tracker">View all ({{ total_apps }})</a></p>
+  </div>
+</details>
 {% endif %}
+
+<ul class="status-list" aria-label="Overview">
+  <li class="status-item" data-tour="home-profile">
+    <span class="status-name">{{ icon("person") }}Profile</span>
+    {% if has_profile %}
+    <span>{{ profile_name or "Saved profile" }}, {{ exp_count }} roles and {{ skill_count }} skills</span>
+    <a href="/profile">Edit profile</a>
+    {% else %}
+    <span>No profile yet. It is needed before documents can be written.</span>
+    <a href="/profile">Set up profile</a>
+    {% endif %}
+  </li>
+  <li class="status-item" id="ai-status" data-tour="home-ai">
+    <span class="status-name">{{ icon("ai") }}AI model</span>
+    <span>{{ provider }}, {% if ai.ready %}<span class="status-ok">ready</span>. {% if is_local %}It runs on this computer.{% else %}It gets your work history and the job text, never your name, contact details, photo or signature.{% endif %}{% else %}<span class="status-off">not available</span>. {{ ai.headline }} {{ ai.detail }}{% endif %}</span>
+    <a href="/settings">AI settings</a>
+  </li>
+  <li class="status-item" data-tour="home-apps">
+    <span class="status-name">{{ icon("folder") }}Applications</span>
+    <span>{{ total_apps | default(0) }} tracked{% if due_apps %}, {{ due_apps | length }} follow-up reminder{{ "" if due_apps | length == 1 else "s" }} due{% endif %}</span>
+    <a href="/tracker">Open applications</a>
+  </li>
+</ul>
+</div>
 {% endblock %}

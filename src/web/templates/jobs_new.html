@@ -4,12 +4,12 @@
 {% block title %}New job - Tailrd{% endblock %}
 {% block content %}
 {% set ai = ai_status() %}
-{{ stepper(1) }}
-
 <div class="page-head">
   <h1>New job</h1>
   <p class="lede">Paste the job description or give a link. Tailrd reads it, then checks it against your profile.</p>
 </div>
+<div class="sheet">
+{{ stepper(1) }}
 
 {% if has_profile is defined and not has_profile %}
 <div class="notice" role="status">
@@ -17,11 +17,15 @@
 </div>
 {% endif %}
 
-<section class="card" aria-label="Job intake" style="max-width:var(--wizard-w)" data-tour="job-intake">
+<section class="card" aria-label="Job intake" data-tour="job-intake">
   <form method="post" action="/jobs/analyze" data-busy="Reading the job description and its requirements..." data-notify-title="Job analysis ready" data-notify-body="Review the extracted details and questions.">
+    <div class="intake">
+    <div>
     <label for="job-text" style="margin-top:0">Job description</label>
     <textarea id="job-text" name="text" rows="12" placeholder="Paste the job posting text here, including the requirements."></textarea>
-    <label for="job-url">Or a link to the job posting</label>
+    </div>
+    <div>
+    <label for="job-url" style="margin-top:0">Or a link to the job posting</label>
     <input id="job-url" name="url" type="text" inputmode="url" autocomplete="off" placeholder="https://example.com/jobs/123" aria-describedby="job-url-hint">
     <p class="hint" id="job-url-hint">Some sites need a login or load their text with JavaScript. If a link does not work, paste the text instead.</p>
     <div class="ai-box">
@@ -39,8 +43,11 @@
       <button type="submit" class="primary">Read job</button>
       <a class="button" href="/">Cancel</a>
     </div>
+    </div>
+    </div>
   </form>
 </section>
 
 {{ drafts_card(drafts, draft_apps, collapsed=(draft_apps | length > 3), back="/jobs/new") }}
+</div>
 {% endblock %}

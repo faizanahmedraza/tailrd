@@ -143,6 +143,7 @@ def test_settings_notification_controls_and_states(tmp_path: Path) -> None:
         ctx = browser.new_context()
         page = _new_page(ctx, perm="default")
         page.goto(base_url + "/settings")
+        page.locator("#set-notify > summary").click()
 
         badge = page.locator("[data-notify-status]")
         toggle = page.locator("[data-notify-toggle]")
@@ -173,6 +174,7 @@ def test_settings_notification_controls_and_states(tmp_path: Path) -> None:
         denied_ctx = browser.new_context()
         denied_page = _new_page(denied_ctx, perm="denied")
         denied_page.goto(base_url + "/settings")
+        denied_page.locator("#set-notify > summary").click()
         assert denied_page.locator("[data-notify-status]").inner_text() == "Blocked"
         assert denied_page.locator("[data-notify-toggle]").is_disabled()
         assert denied_page.locator("[data-notify-help]").is_visible()

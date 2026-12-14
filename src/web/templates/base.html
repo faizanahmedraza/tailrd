@@ -5,14 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="tailrd-token" content="{{ token }}">
   <title>{% block title %}Tailrd{% endblock %}</title>
-  <link rel="icon" href="data:,">
-  <link rel="preload" href="/fonts/IBMPlexSans-Regular.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="/fonts/IBMPlexSerif-Medium.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/static/app.css?v=29">
+  <meta name="description" content="Tailrd writes a CV and cover letter for each job from your own profile, on your computer.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%231A5A46'/%3E%3Cpath d='M8 9h16M16 9v15' stroke='white' stroke-width='4'/%3E%3C/svg%3E">
+  <link rel="preload" href="/fonts/Barlow-Regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/BarlowSemiCondensed-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/static/app.css?v=31">
   <script src="/static/theme.js?v=6"></script>
   <script src="/static/notify.js?v=1" defer></script>
-  <script src="/static/app.js?v=29" defer></script>
-  <script src="/static/tour.js?v=3" defer></script>
+  <script src="/static/app.js?v=30" defer></script>
+  <script src="/static/tour.js?v=4" defer></script>
   {% block head %}{% endblock %}
 </head>
 <body>
@@ -69,9 +70,7 @@
         </select>
       </form>
       {% endif %}
-      <a class="badge {% if not is_local %}badge-primary{% endif %}" href="/settings" title="AI model: {{ provider }} ({% if is_local %}local, runs on this computer{% else %}cloud API{% endif %}). Open settings.">
-        {{ provider }}{% if is_local %} &middot; local{% endif %}
-      </a>
+      <a class="header-model" href="/settings" title="AI model: {{ provider }} ({% if is_local %}local, runs on this computer{% else %}cloud API{% endif %}). Open settings.">{{ provider }}{% if is_local %}, local{% endif %}</a>
     </div>
   </header>
   <div id="toast-tray" class="toast-tray" aria-live="polite"></div>
@@ -80,7 +79,7 @@
   </main>
   <footer class="site-footer" role="contentinfo">
     <div class="footer-inner">
-      <span>&copy; 2026 Tailrd &middot; Local-first: your data stays on this computer unless you choose a remote AI model.</span>
+      <span>&copy; 2026 Tailrd. Your data stays on this computer unless you choose a remote AI model.</span>
       <nav aria-label="Footer">
         <button type="button" class="link-button" data-tour-start>Take the tour</button>
       </nav>

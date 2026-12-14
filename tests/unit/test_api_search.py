@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from collections.abc import Iterator
 from datetime import date
@@ -173,7 +174,9 @@ def test_search_run_verifies_and_opens_review_and_questions(
         },
     )
     assert review.status_code == 200
-    assert "Step 2" in review.text
+    assert re.search(
+        r'class="step-item active" aria-current="step">.*?Review &amp; questions', review.text, re.S
+    )
     assert "Nordic Systems GmbH" in review.text
 
 

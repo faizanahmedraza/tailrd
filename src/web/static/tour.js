@@ -5,7 +5,7 @@
   const STEPS = [
     {
       path: "/", section: "Overview", target: null, title: "Welcome to Tailrd",
-      text: "Tailrd turns one master profile into tailored, fact-checked DE/EN CVs, cover letters, and portal essay answers — all local-first on your computer.",
+      text: "Tailrd turns one master profile into tailored, fact-checked DE/EN CVs, cover letters, and portal essay answers, all on your computer.",
       points: [
         "Zero fabrication: every claim is verified against your real profile facts.",
         "Privacy boundary: personal details, photo, signature & EEO data never leave your PC.",
@@ -14,8 +14,8 @@
     },
     {
       path: "/", section: "Navigation", target: "nav", openMenu: "nav-apply-menu",
-      title: "Compact dropdown navigation",
-      text: "Everything is organized into four clean top-level tabs so the header stays uncluttered:",
+      title: "The menu",
+      text: "Four entries hold everything:",
       points: [
         "Apply: New application, Applications tracker, Application answers, optional Job search & Gmail replies.",
         "Profile: My profile, Best-fit roles & Master CV, and Photo & signature.",
@@ -65,11 +65,11 @@
     },
     {
       path: "/answers", section: "Answers", target: "answers-main", title: "Open-ended application answers",
-      text: "Handle portal essay questions ('Tell us more', 'Why us?') for any company and role — without starting a full CV run.",
+      text: "Handle questions like 'Tell us more' or 'Why us?' for any company and role, without starting a full CV run.",
       points: [
         "Add multiple questions and answer all of them in a single AI request.",
         "Search tracked apps by #number (e.g. #12) or auto-tie to matching tracker applications in any status.",
-        "Review, edit, and copy — saved as answers.json & answers.md inside each job's folder, never in the database.",
+        "Review, edit, and copy. They are saved as answers.json & answers.md inside each job's folder, never in the database.",
       ],
     },
     {
@@ -85,7 +85,7 @@
       text: "Every generated application is tracked with status, timestamps, files, and notes.",
       points: [
         "Instant live search: use commas, #12 or #10-15, company:, role:, or status:.",
-        "Collapsible Drafts bar lists every 'Ready to apply' app — click #number to filter or Continue to reopen Fit report & PDFs directly.",
+        "The Drafts row lists every application that is ready to send: click its #number to filter, or Continue to reopen Fit report & PDFs directly.",
         "Compare any two tailored CVs line-by-line at the bottom of this page.",
       ],
     },
@@ -226,13 +226,13 @@
 
     const head = document.createElement("div");
     head.className = "tour-head";
-    const kicker = document.createElement("span");
-    kicker.className = "kicker";
-    kicker.textContent = `Step ${index + 1} of ${STEPS.length} \u00b7 ${step.section}`;
+    const count = document.createElement("span");
+    count.className = "tour-step";
+    count.textContent = `Step ${index + 1} of ${STEPS.length}`;
     const close = button("\u00d7", "data-tour-skip", "tour-close");
     close.setAttribute("aria-label", "Close tour");
     close.title = "Close tour (Esc)";
-    head.append(kicker, close);
+    head.append(count, close);
 
     const title = document.createElement("h2");
     title.id = "tour-title";
@@ -249,7 +249,7 @@
       pointsList.appendChild(li);
     });
 
-    const defaultHint = "Tip: use \u2190 / \u2192 keys or click any bar to jump \u00b7 Esc to close";
+    const defaultHint = "Arrow keys move, a click on a bar jumps, Esc closes.";
     const hint = document.createElement("p");
     hint.className = "tour-keys";
     hint.textContent = defaultHint;
@@ -298,7 +298,11 @@
     card.append(dots, hint, row);
 
     const target = step.target ? document.querySelector(`[data-tour="${step.target}"]`) : null;
-    if (target) {
+    const fold = target && target.closest("details");
+    if (fold) fold.open = true; // a closed row would show only its name
+    if (!target || target.closest("header.site-header")) {
+      window.scrollTo({ top: 0, behavior: "instant" }); // the header is always in view: show the page from the top
+    } else {
       // Tall parts start just under the header; short ones are centred.
       const header = document.querySelector("header.site-header");
       const headerH = header ? header.offsetHeight : 0;
@@ -311,6 +315,17 @@
     }
     place();
     next.focus();
+  }
+
+  // The part to highlight: the target, together with the menu that is open below it.
+  function outline(target, menuId) {
+    const r = target.getBoundingClientRect();
+    const menu = menuId ? document.getElementById(menuId) : null;
+    if (!menu || menu.hidden) return r;
+    const m = menu.getBoundingClientRect();
+    const left = Math.min(r.left, m.left);
+    const top = Math.min(r.top, m.top);
+    return new DOMRect(left, top, Math.max(r.right, m.right) - left, Math.max(r.bottom, m.bottom) - top);
   }
 
   // Places the highlight over the target and the card next to it (below, above, or at the bottom).
@@ -334,7 +349,7 @@
     }
     backdrop.classList.remove("is-plain");
     spot.hidden = false;
-    const r = target.getBoundingClientRect();
+    const r = outline(target, step.openMenu);
     const pad = 8;
     const top = Math.max(0, r.top - pad);
     const bottom = Math.min(vh, r.bottom + pad);
@@ -345,10 +360,7 @@
 
     let x = Math.min(Math.max(16, r.left), vw - cardW - 16);
     let y;
-    // Keep extra clearance below the open nav dropdown on Step 2.
-    const extraBelow = step.openMenu ? 210 : 0;
-    if (vh - (bottom + extraBelow) >= cardH + gap) y = bottom + extraBelow + gap;
-    else if (vh - bottom >= cardH + gap && !step.openMenu) y = bottom + gap;
+    if (vh - bottom >= cardH + gap) y = bottom + gap;
     else if (top >= cardH + gap) y = top - gap - cardH;
     else if (vw - r.right - pad >= cardW + gap + 16) {
       x = r.right + pad + gap; // beside a tall part, on the right

@@ -2,13 +2,12 @@
 {% from "_stepper.html" import stepper %}
 {% block title %}Answers saved - Tailrd{% endblock %}
 {% block content %}
-{{ stepper(2, sid, reached) }}
-
 <div class="page-head">
-  <span class="kicker">Step 2 &middot; Done</span>
   <h1>Answers saved</h1>
   <p class="lede">The job "{{ jd.role_title }}" at {{ jd.company }} is ready for the next step.</p>
 </div>
+<div class="sheet">
+{{ stepper(2, sid, reached) }}
 <p class="notice" role="status">
   {{ answered }} answered, {{ skipped }} skipped{% if saved %}, {{ saved }} remembered for future jobs{% endif %}.
 </p>
@@ -16,5 +15,6 @@
   <a class="button primary" href="/jobs/{{ sid }}/options">Continue to options</a>
   <a class="button" href="/jobs/{{ sid }}">Back to job review</a>
   <a class="button" href="/jobs/new">Another job</a>
+</div>
 </div>
 {% endblock %}

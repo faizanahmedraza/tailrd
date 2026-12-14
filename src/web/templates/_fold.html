@@ -1,0 +1,16 @@
+{# One section of a page as a row: its name, its current value, and the rest behind a click.
+     {% call fold("s-keys", "API keys", now="Gemini set") %} ... {% endcall %}
+   app.js keeps `now` in step with fields marked data-echo, remembers which rows are open, and
+   opens a row when a link, an error or the tour points inside it. #}
+{% from "_icons.html" import icon %}
+{% macro fold(id, title, now="", open=false, wide=false, cls="", tour="", pic="") %}
+<details class="fold{{ " fold-wide" if wide }}{{ " " ~ cls if cls }}" id="{{ id }}" data-fold{% if tour %} data-tour="{{ tour }}"{% endif %}{% if open %} open{% endif %}>
+  <summary>
+    <h2>{{ icon(pic) }}{{ title }}</h2>
+    <span class="fold-now" data-fold-now>{{ now }}</span>
+  </summary>
+  <div class="fold-body">
+    {{ caller() }}
+  </div>
+</details>
+{% endmacro %}

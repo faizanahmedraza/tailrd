@@ -1,10 +1,11 @@
 {% extends "base.html" %}
 {% block title %}Compare CVs - Tailrd{% endblock %}
 {% block content %}
-<div class="card-head page-head" style="max-width:none">
+<div class="card-head page-head">
   <h1>Compare CVs</h1>
   <a class="button sm" href="/tracker">Back to applications</a>
 </div>
+<div class="sheet">
 <p>Removed from <strong>#{{ first.id }} ({{ first.company }}, {{ first.role }})</strong> and added in <strong>#{{ second.id }} ({{ second.company }}, {{ second.role }})</strong>.</p>
 
 {% set added_count = lines | selectattr("kind", "equalto", "added") | list | length %}
@@ -34,4 +35,5 @@
 <p class="notice">The two CVs have the same text.</p>
 {% endif %}
 <p><a href="/tracker">Back to applications</a></p>
+</div>
 {% endblock %}

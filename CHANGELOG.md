@@ -6,6 +6,12 @@
 - Report: the missing-keywords list uses the ruled list style again instead of the old rounded boxes.
 - Options: the Word files choice no longer says "without photo or signature"; Word files follow the layout.
 - Architecture and README describe the current file layout and what the privacy check covers.
+- New look, easier to use. Long pages (Settings, Options, Profile, Report, Applications) are now rows that open and close: each row says its name and its current value, so you see everything at a glance and open only what you want to change. Open rows stay open while you work, and a row opens by itself when a field in it needs fixing.
+- Home has one box for a job ad or a link to it, shows reminders and drafts side by side, and lists the five latest applications that were sent (drafts have their own list). "Done" on a reminder stays on Home. A row "How it works" explains the four steps.
+- Report: fit and files come first, then the preview; the details are in rows below.
+- Applications: import and export moved into one small menu; the table no longer scrolls inside the page up to 25 rows.
+- A green page head, one white sheet per page, one amber button for the next step, and line icons. The picture on Home shows real Tailrd layouts, rendered in Blender (`scripts/ui_art`). The app font is now Barlow.
+- The guided tour starts at the top of the page, opens the row it explains and no longer dims the open menu.
 
 ## 0.34.6 (2026-12-14)
 

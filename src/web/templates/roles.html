@@ -1,11 +1,11 @@
 {% extends "base.html" %}
+{% from "_fold.html" import fold %}
 {% block title %}Best-fit roles &amp; Master CV - Tailrd{% endblock %}
 {% block content %}
-<div class="card-head page-head" style="max-width:none" data-tour="roles-main">
+<div class="card-head page-head" data-tour="roles-main">
   <div>
-    <span class="kicker">Career advisor &middot; Active profile</span>
     <h1>Best-fit roles &amp; Master CV</h1>
-    <p class="lede">Analyse your active profile to see which roles fit you best, then generate a tailored Master CV in German and English for any suggested role.</p>
+    <p class="lede">See which roles fit your profile best, then make a Master CV in German and English for any of them.</p>
   </div>
   {% if profile %}
   <div class="actions">
@@ -16,6 +16,7 @@
   </div>
   {% endif %}
 </div>
+<div class="sheet">
 
 {% if flash %}<p class="notice" role="status" data-toast="info">{{ flash }}</p>{% endif %}
 
@@ -42,30 +43,19 @@
 
     {% for role in suggestions.roles %}
     {% set generated = role_files[loop.index0] if role_files is defined and loop.index0 < (role_files | length) else [] %}
-    <div class="card" id="role-{{ loop.index0 }}">
-      <div class="card-head">
-        <div>
-          <h3 style="margin:0">
-            {{ role.title_en }}{% if role.title_de and role.title_de != role.title_en %} <span class="muted">/ {{ role.title_de }}</span>{% endif %}
-          </h3>
-        </div>
-        <div class="actions" style="margin:0">
-          {% if generated %}<span class="badge badge-primary">Master CV ready</span>{% endif %}
-          <span class="badge {% if role.fit_level == 'strong' %}badge-success{% else %}badge-muted{% endif %}">{{ "Strong fit" if role.fit_level == "strong" else "Good fit" }}</span>
-          <span class="badge badge-muted">{{ role.seniority | capitalize }}</span>
-        </div>
-      </div>
-
+    {% set idx = loop.index0 %}
+    {% call fold("role-" ~ idx, role.title_en, now=("Strong fit" if role.fit_level == "strong" else "Good fit") ~ ", " ~ role.seniority ~ (", Master CV ready" if generated else ""), open=loop.first, pic="work") %}
+      {% if role.title_de and role.title_de != role.title_en %}<p class="muted">In German: {{ role.title_de }}</p>{% endif %}
       <p style="margin:var(--s2) 0">{{ role.why_fit }}</p>
 
       {% if role.matching_skills %}
       <p class="small-meta" style="margin:var(--s2) 0"><strong>Matching skills:</strong> {{ role.matching_skills | join(", ") }}</p>
       {% endif %}
       {% if role.focus_areas %}
-      <p class="small-meta" style="margin:var(--s1) 0"><strong>CV focus:</strong> {{ role.focus_areas | join(" · ") }}</p>
+      <p class="small-meta" style="margin:var(--s1) 0"><strong>CV focus:</strong> {{ role.focus_areas | join(", ") }}</p>
       {% endif %}
       {% if role.gaps_to_watch %}
-      <p class="hint" style="margin:var(--s1) 0"><strong>Gaps to watch:</strong> {{ role.gaps_to_watch | join(" · ") }}</p>
+      <p class="hint" style="margin:var(--s1) 0"><strong>Gaps to watch:</strong> {{ role.gaps_to_watch | join(", ") }}</p>
       {% endif %}
 
       {% if generated %}
@@ -82,20 +72,20 @@
       <details style="margin-top:var(--s3)">
         <summary>{{ "Regenerate Master CV for this role (DE & EN)" if generated else "Generate Master CV for this role (DE & EN)" }}</summary>
         <form method="post" action="/roles/master-cv" data-lock-page data-busy="Generating Master CV for {{ role.title_en }}..." style="margin-top:var(--s3)">
-          <input type="hidden" name="role_index" value="{{ loop.index0 }}">
+          <input type="hidden" name="role_index" value="{{ idx }}">
           <input type="hidden" name="use_ai" value="1">
           <div class="two-col">
             <div>
-              <label for="lang-{{ loop.index0 }}" style="margin-top:0">Language</label>
-              <select id="lang-{{ loop.index0 }}" name="language">
+              <label for="lang-{{ idx }}" style="margin-top:0">Language</label>
+              <select id="lang-{{ idx }}" name="language">
                 <option value="both" selected>German &amp; English (both)</option>
                 <option value="de">German only</option>
                 <option value="en">English only</option>
               </select>
             </div>
             <div>
-              <label for="layout-{{ loop.index0 }}" style="margin-top:0">CV layout</label>
-              <select id="layout-{{ loop.index0 }}" name="layout">
+              <label for="layout-{{ idx }}" style="margin-top:0">CV layout</label>
+              <select id="layout-{{ idx }}" name="layout">
                 <option value="">Auto (Lebenslauf DE / International EN)</option>
                 {% for lid, lname in cv_layouts %}
                 <option value="{{ lid }}">{{ lname }}</option>
@@ -111,11 +101,11 @@
             {% if has_signature %}<label class="inline choice"><input type="checkbox" name="include_signature" value="1"> <span>Include signature</span></label>{% endif %}
           </div>
           <div class="actions" style="margin-top:var(--s3)">
-            <button type="submit" class="primary sm">{{ "Regenerate Master CV" if generated else "Generate Master CV" }}</button>
+            <button type="submit" class="sm">{{ "Regenerate Master CV" if generated else "Generate Master CV" }}</button>
           </div>
         </form>
       </details>
-    </div>
+    {% endcall %}
     {% endfor %}
   </section>
 {% else %}
@@ -142,4 +132,5 @@
 </section>
 {% endif %}
 {% endif %}
+</div>
 {% endblock %}

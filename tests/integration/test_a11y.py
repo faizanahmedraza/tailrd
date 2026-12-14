@@ -170,6 +170,7 @@ def test_layout_pickers_are_collapsed_and_show_samples_when_opened(base_url: str
         browser = pw.chromium.launch()
         page = browser.new_page(viewport={"width": 1100, "height": 900})
         page.goto(base_url + "/settings")
+        page.locator("#set-layout > summary").click()  # the rows on Settings start closed
         pickers = page.locator("details.layout-details")
         assert pickers.count() == 2  # CV and cover letter
         assert page.locator("details.layout-details[open]").count() == 0  # collapsed by default
@@ -281,6 +282,7 @@ def test_error_page_sends_the_same_request_again(base_url: str) -> None:
         browser = pw.chromium.launch()
         page = browser.new_page()
         page.goto(base_url + "/profile")
+        page.locator("#profile-json > summary").click()
         bad = {"name": "p.json", "mimeType": "application/json", "buffer": b"not json"}
         page.set_input_files("#json-file", bad)
         with page.expect_response(lambda r: is_import(r.url, r.request.method)) as first:
@@ -295,4 +297,29 @@ def test_error_page_sends_the_same_request_again(base_url: str) -> None:
 
         page.goto(base_url + "/tracker/compare?a=1&b=99")  # an error page opened directly
         assert page.locator("[data-retry]").is_hidden()  # nothing to resend
+        browser.close()
+
+
+def test_rows_say_their_value_stay_open_and_open_for_a_wrong_field(base_url: str) -> None:
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        page = browser.new_page()
+        page.goto(base_url + "/settings")
+        assert page.locator("details.fold[open]").count() == 0  # everything starts closed
+        theme = page.locator("#set-theme")
+        assert theme.locator("[data-fold-now]").inner_text() == "Same as my system"
+        theme.locator("summary").click()
+        page.locator("#theme").select_option("dark")
+        assert theme.locator("[data-fold-now]").text_content() == "Dark"
+
+        page.reload()
+        assert page.locator("details.fold[open]").count() == 1  # the open row is remembered
+
+        # A wrong value in a closed row: the browser could not point at it, so the row opens.
+        page.locator("#mail_scan_days").evaluate("e => { e.value = 9999; }")
+        page.get_by_role("button", name="Save settings").click()
+        assert page.locator("#set-gmail").evaluate("e => e.open")
+
+        page.goto(base_url + "/settings#set-output")
+        assert page.locator("#set-output").evaluate("e => e.open")  # a link opens its row
         browser.close()

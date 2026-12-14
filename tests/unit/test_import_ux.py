@@ -72,7 +72,8 @@ def test_import_form_has_a_generic_button_and_explains_the_missing_model(
     assert "Prefer to build item by item" not in page
     assert "Ollama is not installed on this computer." in page
     assert 'name="use_ai" value="1" disabled' in page  # cannot be ticked while unusable
-    assert "Option A" in page and "Option B" in page and "Option C" in page
+    assert "Your CV file" in page and "Add more details" in page
+    assert "No CV? Describe yourself instead" in page
 
 
 def test_settings_explains_what_ollama_is_and_how_to_install_it(client: TestClient) -> None:

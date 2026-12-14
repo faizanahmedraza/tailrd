@@ -1,16 +1,16 @@
 {% extends "base.html" %}
 {% block title %}Job search - Tailrd{% endblock %}
 {% block content %}
-<div class="card-head page-head" style="max-width:none">
+<div class="card-head page-head">
   <div>
-    <span class="kicker">Optional &middot; Remote AI ({{ provider }})</span>
     <h1>Job search</h1>
-    <p class="lede">Save your search filters, search the web and free public job boards, and open any verified posting directly in Review &amp; questions. Tailrd checks each link itself and only caches your latest search until you search again or clear it.</p>
+    <p class="lede">Search the web and free job boards with your saved filters, then open any posting straight in Review &amp; questions. Tailrd checks every link itself.</p>
   </div>
   <div class="actions">
     <a class="button sm primary" href="/jobs/new">Apply for a job</a>
   </div>
 </div>
+<div class="sheet">
 
 {% if flash %}<p class="notice" role="status" data-toast="info">{{ flash }}</p>{% endif %}
 
@@ -62,7 +62,7 @@
   <h2 id="prefs-form-title" style="margin-top:0">Search preferences</h2>
   <form method="post" action="/search/run" data-scroll-target="#search-results" data-busy="Searching the web and checking job links...">
     <details>
-      <summary>Edit search preferences &middot; <strong>{{ prefs.name }}</strong></summary>
+      <summary>Edit search preferences: <strong>{{ prefs.name }}</strong></summary>
       <div class="two-col" style="margin-top:var(--s4)">
         <div>
           <label for="pref-name" style="margin-top:0">Preference set name</label>
@@ -168,7 +168,7 @@
   <div class="card-head">
     <div>
       <h2 id="results-title" style="margin:0">Results ({{ total_results }})</h2>
-      <p class="hint" style="margin:2px 0 0">Checked via {{ last_run.sources_checked | join(", ") }} &middot; cached locally until your next search or Clear results.</p>
+      <p class="hint" style="margin:2px 0 0">Checked via {{ last_run.sources_checked | join(", ") }}, cached locally until your next search or Clear results.</p>
     </div>
     <form method="post" action="/search/clear" class="inline">
       <button type="submit" class="sm">Clear results</button>
@@ -328,4 +328,5 @@
 </section>
 {% endif %}
 {% endif %}
+</div>
 {% endblock %}

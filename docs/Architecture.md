@@ -197,15 +197,15 @@ tailrd/
       letter/                din5008_de, standard_en, modern_letter, minimal_letter
     web/
       templates/             UI pages (Jinja2)
-      static/                app.css, app.js, assets.js, notify.js, theme.js, tour.js (no build step)
+      static/                app.css, app.js, assets.js, notify.js, theme.js, tour.js (no build step); art/ (the Home picture)
     assets/
-      fonts/                 document fonts (Source Sans 3 and others) and ui/ (IBM Plex for the app), OFL licences
+      fonts/                 document fonts (Source Sans 3 and others) and ui/ (Barlow and IBM Plex Mono for the app), OFL licences
       humanizer/             banned_en.yaml, banned_de.yaml
       preview/               made-up CV, job and letter text for layout previews
       rag_eval/              made-up cases for `tailrd rag eval`
   tests/
     unit/  integration/  golden/  fixtures/
-  scripts/                   check.sh, check.ps1, hooks/ (agent guardrails) and developer helpers
+  scripts/                   check.sh, check.ps1, hooks/ (agent guardrails), ui_art/ (Home picture, Blender) and developer helpers
   data/                      git-ignored, user data
     profile/                 profile.json, answers.json, source/, assets/ (more profiles: profiles/<name>/)
     drafts/                  jobs started but not generated

@@ -22,3 +22,4 @@ def test_document_fonts_resolve_and_cover_german() -> None:
 def test_licences_present() -> None:
     assert licence_present("Source Sans 3")
     assert licence_present("IBM Plex")
+    assert licence_present("Barlow")

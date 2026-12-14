@@ -1,37 +1,48 @@
 {% extends "base.html" %}
 {% from "_drafts_card.html" import drafts_card %}
 {% from "_app_actions.html" import app_actions %}
+{% from "_fold.html" import fold %}
+{% from "_icons.html" import icon %}
 {% block title %}Applications - Tailrd{% endblock %}
 {% block content %}
-<div class="card-head page-head" style="max-width:none">
+<div class="card-head page-head">
   <div>
-    <span class="kicker">Tracker</span>
     <h1>Applications</h1>
   </div>
   <div class="actions" data-tour="tracker-actions">
-    <a class="button sm" href="/tracker/mail">Check Gmail{% if mail_pending %} ({{ mail_pending }}){% endif %}</a>
-    <a class="button sm" href="/tracker/export.csv">Export applications (CSV)</a>
-    <form method="post" action="/tracker/import" enctype="multipart/form-data" class="inline" data-busy="Importing your applications...">
-      <button type="button" class="button sm" onclick="document.getElementById('tracker-import').click()">Import applications (CSV)</button>
-      <input id="tracker-import" name="file" type="file" accept=".csv,text/csv" hidden aria-label="Applications CSV file" onchange="this.form.requestSubmit()">
-    </form>
-    <a class="button sm primary" href="/jobs/new">New application</a>
+    <details class="menu">
+      <summary class="button">Import or export</summary>
+      <div class="menu-list">
+        <a href="/tracker/export.csv">Export applications (CSV)</a>
+        <form method="post" action="/tracker/import" enctype="multipart/form-data" data-busy="Importing your applications...">
+          <button type="button" onclick="document.getElementById('tracker-import').click()">Import applications (CSV)</button>
+          <input id="tracker-import" name="file" type="file" accept=".csv,text/csv" hidden aria-label="Applications CSV file" onchange="this.form.requestSubmit()">
+        </form>
+      </div>
+    </details>
+    <a class="button" href="/tracker/mail">Check Gmail{% if mail_pending %} ({{ mail_pending }}){% endif %}</a>
+    <a class="button primary" href="/jobs/new">New application</a>
   </div>
 </div>
+<div class="sheet">
 {% if flash %}<p class="notice" role="status" data-toast="info">{{ flash }}</p>{% endif %}
 
 {% set query = {"status": chosen, "q": q, "per_page": per_page, "sort": sort, "dir": direction} %}
 {% if due %}
 {% set back = "/tracker?" ~ (query | urlencode) ~ "&page=" ~ page ~ "&fu=1" %}
-<details id="follow-up" class="notice" role="status"{% if follow_up_open %} open{% endif %}>
-  <summary><strong>Time to follow up</strong> ({{ due | length }} {{ "application" if due | length == 1 else "applications" }})</summary>
+<details id="follow-up" class="fold fold-wide" data-fold{% if follow_up_open %} open{% endif %}>
+  <summary>
+    <h2>{{ icon("clock") }}Time to follow up</h2>
+    <span class="fold-now">{{ due[:3] | map(attribute="company") | join(", ") }} ({{ due | length }} {{ "application" if due | length == 1 else "applications" }})</span>
+  </summary>
+  <div class="fold-body">
   {% if due | length > 1 %}
   <div class="follow-up-bulk" role="group" aria-label="Actions for all {{ due | length }} due reminders">
     <div class="fu-bulk-info">
       <span class="fu-count" aria-hidden="true">{{ due | length }}</span>
       <span class="fu-bulk-text">
         <strong>{{ due | length }} reminders due</strong>
-        {% if due_show_url %}<a href="{{ due_show_url }}" class="fu-show">Show them in the table <span aria-hidden="true">&rarr;</span></a>{% endif %}
+        {% if due_show_url %}<a href="{{ due_show_url }}" class="fu-show">Show them in the table</a>{% endif %}
       </span>
     </div>
     <div class="fu-bulk-actions">
@@ -64,11 +75,12 @@
     </li>
     {% endfor %}
   </ul>
+  </div>
 </details>
 {% endif %}
 
 {{ drafts_card(drafts, draft_apps, collapsed=True, back="/tracker") }}
-<form method="get" action="/tracker" class="card tracker-toolbar" role="search" aria-label="Filter applications" data-tour="tracker" data-live-search="tracker-results">
+<form method="get" action="/tracker" class="tracker-toolbar" role="search" aria-label="Filter applications" data-tour="tracker" data-live-search="tracker-results">
   <input type="hidden" name="sort" value="{{ sort }}">
   <input type="hidden" name="dir" value="{{ direction }}">
   <div>
@@ -104,7 +116,7 @@
     </select>
   </div>
   <div class="tracker-toolbar-actions">
-    <button type="submit" class="primary">Search</button>
+    <button type="submit">Search</button>
     <a class="button" href="/tracker?per_page={{ per_page }}" data-search-clear{% if not (q or chosen) %} hidden{% endif %}>Clear</a>
   </div>
 </form>
@@ -112,7 +124,7 @@
 <div id="tracker-results" class="live-results" aria-live="polite" aria-busy="false">
 {% if rows %}
 <div class="card table-section">
-  <div class="table-scroll" tabindex="0" role="region" aria-label="Applications table, scrollable">
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Applications table, scrollable"{% if rows | length <= 25 %} style="max-height:none"{% endif %}>
     <table class="tracker-table">
       <thead>
         <tr>
@@ -197,9 +209,7 @@
 </div>
 
 {% if all_rows | length > 1 %}
-<section class="card" aria-labelledby="compare-title">
-  <h2 id="compare-title" style="margin-top:0">Compare two CVs</h2>
-  <p class="muted">See line-by-line differences between two tailored CVs generated by Tailrd.</p>
+{% call fold("tracker-compare", "Compare two CVs", now="See line by line what changed from job to job", pic="swap") %}
   <form method="get" action="/tracker/compare">
     <div class="two-col">
       <div>
@@ -213,8 +223,9 @@
     </div>
     <label for="cmp-lang">Language (when a run has both)</label>
     <select id="cmp-lang" name="lang" style="max-width:16rem"><option value="">Any</option><option value="de">German</option><option value="en">English</option></select>
-    <div class="actions"><button type="submit" class="primary">Compare</button></div>
+    <div class="actions"><button type="submit">Compare</button></div>
   </form>
-</section>
+{% endcall %}
 {% endif %}
+</div>
 {% endblock %}
