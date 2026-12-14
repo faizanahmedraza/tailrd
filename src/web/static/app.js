@@ -3,6 +3,7 @@
 (() => {
   const tokenMeta = document.querySelector('meta[name="tailrd-token"]');
   const token = tokenMeta ? tokenMeta.content : "";
+  let lastSubmit = null; // the request behind the error page now shown, if any
 
   // The collapsed picker names the current choice.
   document.addEventListener("change", (ev) => {
@@ -573,6 +574,7 @@
     });
     document.dispatchEvent(new CustomEvent("tailrd:page-updated"));
     initInteractive();
+    document.querySelectorAll("[data-retry]").forEach((b) => { b.hidden = !lastSubmit; });
     const target = document.querySelector("[aria-invalid=true]") || document.querySelector("h1");
     if (target) {
       if (target.tagName === "H1") target.setAttribute("tabindex", "-1");
@@ -794,15 +796,24 @@
     if (ev.submitter && ev.submitter.name && !formData.has(ev.submitter.name)) {
       formData.set(ev.submitter.name, ev.submitter.value);
     }
-    const origButtonText = button ? button.textContent : "";
-    const openInNewTab = form.hasAttribute("data-new-tab");
-    const newTab = openInNewTab ? window.open("", "_blank") : null;
     const busyText =
       (button && button.getAttribute("data-busy")) ||
       form.dataset.busy ||
       "Processing... Please wait.";
     const notifyTitle = (button && button.getAttribute("data-notify-title")) || form.getAttribute("data-notify-title") || "";
     const notifyBody = (button && button.getAttribute("data-notify-body")) || form.getAttribute("data-notify-body") || "";
+    const scrollTo = button && button.value === "search" ? form.dataset.scrollTarget : "";
+    await send({ form, formUrl, formData, busyText, notifyTitle, notifyBody, scrollTo }, button, form);
+  });
+
+  // Sends one form's data and shows the page that comes back. Kept separate from the submit event so
+  // a failed request can be sent again unchanged from the error page ("Try again"). By then the form
+  // has left the page: its attributes still count, but the busy note goes into `host`.
+  async function send(request, button, host) {
+    const { form, formUrl, formData, busyText, notifyTitle, notifyBody, scrollTo } = request;
+    const origButtonText = button ? button.textContent : "";
+    const openInNewTab = form.hasAttribute("data-new-tab");
+    const newTab = openInNewTab ? window.open("", "_blank") : null;
     if (newTab && !newTab.closed) {
       const cs = getComputedStyle(document.documentElement);
       const bg = cs.getPropertyValue("--bg").trim() || "#F5F3EE";
@@ -842,7 +853,7 @@
       button.textContent = openInNewTab ? "Opening..." : "Working...";
     }
     let timer = null;
-    const existingBusy = form.querySelector(".busy-banner");
+    const existingBusy = host.querySelector(".busy-banner");
     if (existingBusy) existingBusy.remove();
     const note = document.createElement("div");
     note.className = "notice busy-banner";
@@ -954,11 +965,11 @@
       note.focus();
     } else if (!openInNewTab) {
       const bar = button ? button.closest(".sticky-actions") : null;
-      if (bar && form.contains(bar)) {
+      if (bar && host.contains(bar)) {
         bar.before(note);
         note.scrollIntoView({ block: "center", behavior: "smooth" });
       } else {
-        form.appendChild(note);
+        host.appendChild(note);
       }
     }
     const controller = new AbortController();
@@ -1020,6 +1031,8 @@
       if (res.redirected && res.url) {
         window.history.pushState({}, "", res.url);
       }
+      // An error page can offer the very same request again.
+      lastSubmit = res.status >= 400 ? request : null;
       show(await res.text());
       if ((notifyTitle || form.hasAttribute("data-lock-page")) && window.TailrdNotify) {
         const errToast = document.querySelector("#toast-tray .toast-error");
@@ -1038,7 +1051,7 @@
         }
       }
       const hash = res.url ? new URL(res.url).hash : "";
-      const scrollSel = hash || (button && button.value === "search" ? form.dataset.scrollTarget : "");
+      const scrollSel = hash || scrollTo;
       const scrollTarget = scrollSel ? document.querySelector(scrollSel) : null;
       if (scrollTarget) {
         scrollTarget.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -1068,6 +1081,13 @@
     } finally {
       window.clearTimeout(abortTimer);
     }
+  }
+
+  // "Try again" on an error page: the same request, unchanged.
+  document.addEventListener("click", (ev) => {
+    const btn = ev.target instanceof Element ? ev.target.closest("[data-retry]") : null;
+    if (!btn || !lastSubmit) return;
+    send(lastSubmit, btn, btn.closest("section") || document.querySelector("main"));
   });
 
   document.addEventListener("DOMContentLoaded", initInteractive);

@@ -53,8 +53,10 @@ The demo uses a made-up profile (`samples/profile.sample.json`) and the sample j
 Web interface:
 
 ```powershell
-.\.venv\Scripts\tailrd.exe serve      # http://127.0.0.1:8000
+.\.venv\Scripts\tailrd.exe serve      # http://127.0.0.1:8000  (macOS and Linux: .venv/bin/tailrd serve)
 ```
+
+New here? Press **Take the tour** on the Home page (also in the footer of every page) for a two-minute walk through the app.
 
 1. **Profile**: import your CV (PDF, DOCX or text) or paste it, review what was read, then fix or add anything. Upload a photo and a signature (JPEG or PNG, optional) on the same page. Keep several profiles (for example one per kind of job) and switch between them under "Manage profiles"; the selected profile is used for every application. When you import again, Tailrd asks whether to update the current profile or save the import as a new one.
 2. **New job**: paste the job text or a link. Tailrd shows what the job asks for and asks short questions about gaps. Skip any question you cannot answer truthfully. If an AI model is available, "Suggest options with AI" adds up to three answer options per question, built only from facts already in your profile; pick one or write your own (questions are collapsed, open one to answer). The job is saved as a **draft** at once: leave to edit your profile or settings, and resume it from the Home or New job page later (even after a restart). Reading the same job again continues its draft, and the four steps at the top link back to every level you reached.
@@ -116,7 +118,7 @@ Cover letters have four layouts: `din5008_de` (German, with fold marks), `standa
 
 ## Privacy
 
-- Sent to the model: your work history, education, skills, your answers, the job text. Photo, signature, name, contact details, birth date, nationality and marital status are never sent (the app blocks requests that contain them).
+- Sent to the model: your work history, education, skills, your answers, the job text. Photo, signature, name, contact details, birth date, birth place, nationality and marital status are never sent: they are not part of what is put together for the model. As a second check, the app stops any request that contains your name, email, phone number, street, birth date or the photo and signature file names.
 - Birth date, nationality, marital status and birth place stay off the CV unless you tick them for an application.
 - With a remote provider the sent text goes over the internet. Choose Ollama to stay fully local. The options page shows the exact payload before anything is sent.
 
@@ -311,6 +313,7 @@ Tailrd can scan your Gmail **Primary**, **Spam** and **Trash** folders (read-onl
 
 ```powershell
 .\scripts\check.ps1          # ruff, format check, mypy strict, pytest (incl. golden PDFs and Chromium)
+./scripts/check.sh           # the same on macOS and Linux
 .\.venv\Scripts\python.exe -m pytest tests/golden --update-golden   # after an intended layout change
 ```
 

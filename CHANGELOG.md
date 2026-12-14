@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Error pages offer "Try again": the same request is sent once more, files included, without filling the form in again. "Back to change something" returns to the step.
+- Report: the missing-keywords list uses the ruled list style again instead of the old rounded boxes.
+- Options: the Word files choice no longer says "without photo or signature"; Word files follow the layout.
+- Architecture and README describe the current file layout and what the privacy check covers.
+
 ## 0.34.4 (2026-12-14)
 
 - Improved Gmail reply scanning, matching, and folder settings:

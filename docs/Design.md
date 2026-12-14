@@ -117,8 +117,8 @@ On screens below 1024 px the home and report grids stack; below 768 px tables be
 | No gaps found | "Your profile covers this job. Nothing to ask." with Continue to options |
 | AI not available | Home, New job, import and Options say which problem it is (Ollama not installed, not running, model missing, no key), give the exact fix, leave the AI choice unticked, and say that Tailrd still works without AI |
 | Loading (short) | button spinner plus `aria-busy` |
-| Loading (long: generation) | spinner, elapsed time and the real steps the pipeline reports ("Writing CV", "Rendering CV", "Writing cover letter", ..., "Saving files"), polled from `GET /jobs/<id>/progress`; no percentage. Tailrd stops waiting after 5 minutes and says so |
-| Any error (AI, parse, verification, fit) | error page with the plain-language message, "Back and try again" (returns to the step, where the same button runs it again) and "Switch AI model". The message itself names the cause: a scanned PDF, the claims that could not be backed by your facts, or what to shorten when the CV does not fit on one page |
+| Loading (long: generation) | spinner, elapsed time and the real steps the pipeline reports ("Writing CV", "Rendering CV", "Writing cover letter", ..., "Saving files"), polled from `GET /jobs/<id>/progress`; no percentage. Tailrd stops waiting after 15 minutes and says so |
+| Any error (AI, parse, verification, fit) | error page with the plain-language message, "Try again" (sends the very same request once more, files included; shown only when the page came from a form), "Back to change something" and "Switch AI model". The message itself names the cause: a scanned PDF, the claims that could not be backed by your facts, or what to shorten when the CV does not fit on one page |
 | Success | toast plus file paths with copy buttons |
 
 Error copy: what happened, why in plain words, what to do next; no stack traces in the UI.

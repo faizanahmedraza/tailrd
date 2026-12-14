@@ -31,7 +31,8 @@
   </details>
   {% endif %}
   <div class="actions">
-    <a class="button primary" href="{{ back }}">Back and try again</a>
+    <button type="button" class="primary" data-retry hidden>Try again</button>
+    <a class="button" href="{{ back }}">Back to change something</a>
     {% if show_ai_settings %}<a class="button" href="/settings">Switch AI model</a>{% endif %}
     <a class="button" href="/">Home</a>
   </div>

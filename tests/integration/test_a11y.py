@@ -261,7 +261,8 @@ def test_confirmation_is_the_app_dialog_and_cancel_keeps_the_entry(base_url: str
         page.on("dialog", lambda d: d.dismiss())  # a browser popup would be dismissed, not shown
         page.goto(base_url + "/tracker")
         rows = page.locator("tr.app-row").count()
-        page.locator("form[action$='/delete'] button").first.click()
+        # The Drafts card above has delete buttons too, but it is collapsed on this page.
+        page.locator("#tracker-results form[action$='/delete'] button").first.click()
         dialog = page.locator("dialog.confirm-dialog[open]")
         dialog.wait_for()
         assert "Delete the application at" in dialog.inner_text()
@@ -269,4 +270,29 @@ def test_confirmation_is_the_app_dialog_and_cancel_keeps_the_entry(base_url: str
         dialog.get_by_role("button", name="Cancel").click()
         page.locator("dialog.confirm-dialog").wait_for(state="detached")
         assert page.locator("tr.app-row").count() == rows
+        browser.close()
+
+
+def test_error_page_sends_the_same_request_again(base_url: str) -> None:
+    def is_import(url: str, method: str) -> bool:
+        return method == "POST" and url.endswith("/profile/import-json")
+
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        page = browser.new_page()
+        page.goto(base_url + "/profile")
+        bad = {"name": "p.json", "mimeType": "application/json", "buffer": b"not json"}
+        page.set_input_files("#json-file", bad)
+        with page.expect_response(lambda r: is_import(r.url, r.request.method)) as first:
+            page.get_by_role("button", name="Import JSON").click()
+        assert first.value.status == 400
+        retry = page.locator("[data-retry]")
+        retry.wait_for()  # shown because there is a request to send again
+        with page.expect_response(lambda r: is_import(r.url, r.request.method)) as second:
+            retry.click()
+        assert second.value.status == 400  # the same file went out again, unchanged
+        page.locator("[data-retry]").wait_for()
+
+        page.goto(base_url + "/tracker/compare?a=1&b=99")  # an error page opened directly
+        assert page.locator("[data-retry]").is_hidden()  # nothing to resend
         browser.close()

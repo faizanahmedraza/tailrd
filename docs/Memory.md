@@ -10,6 +10,7 @@ Update after every work session. Newest entries on top within each section.
 
 ## Completed tasks
 
+- 2026-12-14: UI leftovers (branch `fix-ui-leftovers`). Error pages get "Try again": `app.js` keeps the failed request (`lastSubmit`) and `send(request, button, host)` posts it again unchanged, files included; the button is hidden when the error page was opened directly. Removed the second `.missing-list` block at the end of `app.css` (left over from the 0.15.0 merge), which put the old rounded boxes back on the missing-keywords list. The Options label for Word files no longer says "without photo or signature" (they follow the layout). Two tracker tests now look inside `#tracker-results`, because the Drafts card above it has its own table and delete buttons since 0.34.1. Architecture file tree brought in line with the disk.
 - 2026-12-14: Release `0.34.4`. Fixed Gmail scanning for HTML-only LinkedIn/ATS update cards (`mail/gmail.py` prefers rendered `text/html` over stripped `text/plain` fallbacks), stripped job-recommendation footers and blocked job-alert senders (`mail/classify.py`, `mail/service.py`), prevented false-positive company/word-`job_id` matches and duplicate pending proposals (`mail/match.py`, `mail/service.py`), reordered folders canonically (`Primary`, `Updates`, `Spam`, `Trash`, `All Mail`), set default lookback to 10 days with `primary,updates,spam,trash`, added a shared 5-tile folder picker with presets (`_mail_folders.html`) on `/tracker/mail` & `/settings`, and added `POST /tracker/mail/defaults` with `formaction` support in `app.js`.
 - 2026-12-14: Release `0.34.3`. Removed Web UI `/demo` (`routes_demo.py`, `demo.html`), upgraded **Take the tour** (`tour.js`, `app.css`) with full 13-step feature coverage, scannable bullet highlights, live Apply-dropdown preview, clickable cross-page jump bars with hover preview, and close button; linked draft `#number`/job titles in `_drafts_card.html` to `/tracker?q=%23<id>`.
 - 2026-12-13: Release `0.34.2`. Unified Drafts card with tracker `status == "draft"` (`Ready to apply`), wired `Continue` (`POST /tracker/{id}/resume`) to reopen directly on Fit report & PDFs via `restore_run_from_folder()` when PDFs exist, fixed live-search status/draft counter sync and `Cache-Control: no-store` on HTML pages, and added local-only `Personal.race` (EEO options) and `Personal.children_count` to Profile & `portal-fields`.
@@ -151,13 +152,11 @@ Update after every work session. Newest entries on top within each section.
 
 ## Known issues and open questions
 
-- The generation UI blocks on one request (sync route, no streaming progress); the page shows a busy message. Fine for a single user; revisit if runs take longer than a minute.
-- Axe accessibility scan not run (no Node); manual and automated contrast checks only (P7-04 open).
+- Generation is still one blocking request, but the page shows the real steps by polling `GET /jobs/<sid>/progress` once a second, and stops waiting after 15 minutes. Fine for a single user.
 - Gemini free tier (verified 2026-11-09): `gemini-3.5-flash`, `gemini-3.1-flash-lite`, `gemini-3-flash-preview` work; pro models return 429 (no free quota); `gemini-2.5-*` are closed to new users; `gemini-3.8-flash` gave 503 (overloaded). Defaults now: extract `gemini-3.1-flash-lite`, write `gemini-3.5-flash`. Free-tier data may be used by Google to improve products.
 - If your network needs a proxy, set `TAILRD_HTTP_PROXY` in `.env` (httpx does not read the Windows system proxy).
 - The user pasted the Gemini key into chat; it should be rotated in Google AI Studio.
 - Chromium (headless shell) is installed (2026-11-10); behind a proxy, download it with `HTTPS_PROXY` set. `scripts/chromium_check.py` prints a PDF and confirms umlauts are extractable; `tailrd doctor` is all green.
-- No Node on this machine: Tailwind will use the standalone CLI binary (P7-01).
 - Default model ids (for example `gemini-2.5-pro`) are not verified against the live APIs.
 - Starlette warns that `httpx` in TestClient is deprecated in favour of `httpx2`; harmless for now.
 - Validation messages in the UI come from pydantic and are technical (for example for dates); polish in P7-03.
