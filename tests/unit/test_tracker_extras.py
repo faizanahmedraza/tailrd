@@ -16,7 +16,7 @@ from tailrd.config import Settings, get_settings
 from tailrd.errors import OutputPathError, ProfileValidationError
 from tailrd.models.application import Application
 from tailrd.tracker.compare import DiffLine, cv_lines, diff_lines
-from tailrd.tracker.export import to_csv
+from tailrd.tracker.export import from_csv, to_csv
 from tailrd.tracker.repo import TrackerRepo
 
 runner = CliRunner()
@@ -380,3 +380,19 @@ def test_follow_up_datetime_picker_saves_time_and_respects_due_time(
     client.post(f"/tracker/{app.id}", data={"status": "interview", "follow_up": ""})
     cleared = repo.get(app.id)
     assert cleared is not None and cleared.follow_up_on is None and cleared.follow_up_at is None
+
+
+def test_csv_import_understands_common_status_words() -> None:
+    words = {
+        "sent": "applied",
+        " Beworben ": "applied",
+        "Vorstellungsgespräch": "interview",
+        "Zusage": "offer",
+        "ABSAGE": "rejected",
+        "zurückgezogen": "withdrawn",
+        "Rejected": "rejected",
+        "not sent": "draft",
+        "": "draft",
+    }
+    text = "company,role,status\n" + "".join(f"Acme,Dev,{w}\n" for w in words)
+    assert [a.status for a in from_csv(text)] == list(words.values())

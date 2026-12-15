@@ -1,16 +1,15 @@
 {% from "_icons.html" import icon %}
 {% macro drafts_count(drafts, draft_apps) -%}
-{%- set d_label = "draft" if draft_apps | length == 1 else "drafts" -%}
-{%- if draft_apps and drafts -%}{{ draft_apps | length }} {{ d_label }}, {{ drafts | length }} unfinished
-{%- elif draft_apps -%}{{ draft_apps | length }} {{ d_label }}
-{%- else -%}{{ drafts | length }} open{%- endif -%}
+{%- if draft_apps and drafts -%}{{ draft_apps | length }} ready to apply, {{ drafts | length }} unfinished
+{%- elif draft_apps -%}{{ draft_apps | length }} ready to apply
+{%- else -%}{{ drafts | length }} unfinished{%- endif -%}
 {%- endmacro %}
 
-{# Home: the newest drafts as a short list. The table with every action is on the Applications page. #}
+{# Home: the newest in-progress items as a short list. The full table is on the Applications page. #}
 {% macro drafts_list(drafts, draft_apps=(), limit=4) %}
 {% set bin %}<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M4 6h12M8 6V4h4v2M6 6l.7 10h6.6L14 6M8.5 9v4.5M11.5 9v4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>{% endset %}
 <details class="fold" id="home-drafts" data-fold open>
-  <summary><h2 id="drafts-title">{{ icon("file") }}Drafts <span class="fold-count">{{ drafts_count(drafts, draft_apps) }}</span></h2></summary>
+  <summary><h2 id="drafts-title">{{ icon("file") }}In progress <span class="fold-count">{{ drafts_count(drafts, draft_apps) }}</span></h2></summary>
   <div class="fold-body">
   <ul class="to-do">
     {% for a in draft_apps[:limit] %}
@@ -40,7 +39,7 @@
     </li>
     {% endfor %}
   </ul>
-  {% if draft_apps | length + drafts | length > limit %}<p class="to-do-more"><a href="/tracker">All drafts</a></p>{% endif %}
+  {% if draft_apps | length + drafts | length > limit %}<p class="to-do-more"><a href="/tracker">All in progress</a></p>{% endif %}
   </div>
 </details>
 {% endmacro %}
@@ -49,11 +48,11 @@
 {% if draft_apps or drafts %}
 <details class="fold fold-wide drafts-details" id="drafts" data-fold{% if not collapsed %} open{% endif %}>
   <summary>
-    <h2 id="drafts-title">{{ icon("file") }}Drafts <span class="fold-count">{{ drafts_count(drafts, draft_apps) }}</span></h2>
+    <h2 id="drafts-title">{{ icon("file") }}In progress <span class="fold-count">{{ drafts_count(drafts, draft_apps) }}</span></h2>
   </summary>
   <div class="fold-body">
-  <p class="hint" style="margin:0 0 var(--s3)">Applications in Draft status and unfinished jobs you started. Pick one up where you left off, or update its status in the table.</p>
-  <div class="table-scroll" tabindex="0" role="region" aria-label="Open drafts, scrollable" style="max-height:none">
+  <p class="hint" style="margin:0 0 var(--s3)">Applications ready to apply and unfinished jobs you started. Pick one up where you left off, or update its status in the table.</p>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="In progress applications and jobs, scrollable" style="max-height:none">
     <table class="tracker-table recent-table">
       <thead>
         <tr><th scope="col">Job</th><th scope="col">Stage</th><th scope="col" class="col-date">Saved</th><th scope="col" class="col-action">Actions</th></tr>

@@ -180,6 +180,13 @@
 
 {% call fold("questions", "Questions from the form", now=((questions | length) ~ " answered") if questions else "Let Tailrd answer them", pic="question") %}
     <p class="muted">Forms often ask things like &ldquo;Why do you want to work for us?&rdquo;. Add the questions here and Tailrd answers them from your facts and this posting, all in one AI call. The answers are saved in the folder of this application.{% if not ai_ready %} This needs an AI model: turn one on under <a href="/settings">Settings</a>.{% endif %}</p>
+    {% if questions | length > 1 %}
+    <div class="actions" style="margin-bottom:var(--s3)">
+      <form method="post" action="/jobs/{{ sid }}/report/question/regenerate" class="inline" data-confirm="Regenerate all {{ questions | length }} saved answers? Any manual edits will be replaced." data-lock-page data-busy="Regenerating all answers... Please wait." data-notify-title="Answers regenerated" data-notify-body="All saved application answers were regenerated.">
+        <button type="submit" class="sm"{% if not ai_ready %} disabled{% endif %}>Regenerate all ({{ questions | length }})</button>
+      </form>
+    </div>
+    {% endif %}
     {% for q in questions %}
     <div class="answer-item" id="qa-{{ q.id }}">
       <div class="card-head">
@@ -197,6 +204,10 @@
       <div class="actions">
         <button type="submit" form="edit-qa-{{ q.id }}" class="sm">Save changes</button>
         <button type="button" class="sm" data-copy-target="qa-text-{{ q.id }}">Copy answer</button>
+        <form method="post" action="/jobs/{{ sid }}/report/question/regenerate" class="inline" data-lock-page data-busy="Regenerating answer... Please wait." data-notify-title="Answer regenerated" data-notify-body="Your application answer was regenerated."{% if q.edited %} data-confirm="Regenerate this answer? Your manual edits will be replaced."{% endif %}>
+          <input type="hidden" name="answer_id" value="{{ q.id }}">
+          <button type="submit" class="sm" aria-label="Regenerate the answer to: {{ q.question }}"{% if not ai_ready %} disabled{% endif %}>Regenerate</button>
+        </form>
         <form method="post" action="/jobs/{{ sid }}/report/question/{{ q.id }}/delete" class="inline">
           <button type="submit" class="sm danger" aria-label="Remove the answer to: {{ q.question }}">Remove</button>
         </form>

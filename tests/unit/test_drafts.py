@@ -82,10 +82,10 @@ def test_job_survives_a_restart_and_shows_as_draft(settings: Settings) -> None:
         sid = str(r.url).rsplit("/", 1)[-1]
     with open_client(settings) as second:  # a new app has no jobs in memory
         home = second.get("/").text
-        assert "Drafts" in home and "Logistiksoftware" in home and f"/jobs/{sid}" in home
+        assert "In progress" in home and "Logistiksoftware" in home and f"/jobs/{sid}" in home
         page = second.get(f"/jobs/{sid}")
         assert "at Isarwerk Software GmbH" in page.text and "3 questions" in page.text
-        assert "Drafts" in second.get("/jobs/new").text
+        assert "In progress" in second.get("/jobs/new").text
 
 
 def test_answered_questions_are_not_asked_again_and_resume_goes_to_options(
@@ -118,20 +118,20 @@ def test_discard_removes_the_draft(settings: Settings) -> None:
         c.post(f"/jobs/{sid}/discard")
         assert DraftStore(settings.data_dir / "drafts").load(sid) is None
         assert c.get(f"/jobs/{sid}").url.path == "/jobs/new"
-        assert "Drafts" not in c.get("/").text
+        assert "In progress" not in c.get("/").text
 
 
 def test_tracked_jobs_are_excluded_from_open_drafts_on_home_and_tracker(settings: Settings) -> None:
     with open_client(settings) as c:
         r = c.post("/jobs/analyze", data={"text": DE})
         sid = str(r.url).rsplit("/", 1)[-1]
-        assert "1 open" in c.get("/").text
-        assert "1 open" in c.get("/tracker").text
+        assert "1 unfinished" in c.get("/").text
+        assert "1 unfinished" in c.get("/tracker").text
         assert c.get("/").headers.get("cache-control") == "no-store"
         assert c.get("/tracker").headers.get("cache-control") == "no-store"
 
-        # Once the same job is in the tracker with status 'draft', Drafts shows '1 draft'
-        # (matching the tracker's Draft status count) and never double-counts the old file draft.
+        # Once the same job is in the tracker with status 'draft', In progress shows '1 ready to apply'
+        # and never double-counts the old unfinished file draft.
         jd = extract_jd(DE, None).jd
         repo = TrackerRepo(settings.data_dir / "tailrd.db")
         app = repo.add(
@@ -146,11 +146,12 @@ def test_tracked_jobs_are_excluded_from_open_drafts_on_home_and_tracker(settings
         assert app.id is not None
         assert DraftStore(settings.data_dir / "drafts").load(sid) is not None
         home_html = c.get("/").text
-        assert "1 draft" in home_html and "1 unfinished" not in home_html
+        assert "1 ready to apply" in home_html and "1 unfinished" not in home_html
         assert f'href="/tracker?q=%23{app.id}"' in home_html
-        assert "1 draft" in c.get("/tracker").text and "1 unfinished" not in c.get("/tracker").text
+        tracker_html = c.get("/tracker").text
+        assert "1 ready to apply" in tracker_html and "1 unfinished" not in tracker_html
 
-        # Once marked applied, Drafts disappears on both Home and Applications tracker.
+        # Once marked applied, In progress disappears on both Home and Applications tracker.
         c.post(f"/tracker/{app.id}", data={"status": "applied", "notes": "", "follow_up": ""})
-        assert "Drafts" not in c.get("/").text
-        assert "Drafts" not in c.get("/tracker").text
+        assert "In progress" not in c.get("/").text
+        assert "In progress" not in c.get("/tracker").text

@@ -20,6 +20,7 @@ from tailrd.api.routes_jobs import (
 from tailrd.apply import build_preview, collect_answers, make_options
 from tailrd.config import Settings
 from tailrd.errors import ProfileValidationError, TailrdError
+from tailrd.essays.service import AnswerTarget, regenerate_answers
 from tailrd.essays.store import AnswerSheetStore, SavedAnswer
 from tailrd.generate.answer_writer import QuestionSpec, parse_limit, write_answers_batch
 from tailrd.llm.payload import GuardedLlmClient
@@ -379,6 +380,42 @@ def add_question(
     except TailrdError as exc:
         return job_error(request, exc, f"/jobs/{sid}/report")
     return RedirectResponse(f"/jobs/{sid}/report#qa-{saved_list[-1].id}", status_code=303)
+
+
+@router.post("/jobs/{sid}/report/question/regenerate")
+def regenerate_question(request: Request, sid: str, answer_id: str = Form("")) -> Response:
+    """Regenerate one saved question answer or all saved answers for this job in place."""
+    session = get_session(request, sid)
+    settings = request.app.state.settings
+    store = ProfileStore(settings.profile_dir)
+    profile = store.load()
+    if session is None or session.jd is None or session.run is None:
+        return RedirectResponse(f"/jobs/{sid}", status_code=303)
+    if profile is None:
+        return RedirectResponse(f"/jobs/{sid}/options", status_code=303)
+    cleaned_id = answer_id.strip() or None
+    try:
+        target = AnswerTarget(
+            folder=session.run.files.archive_dir,
+            company=session.jd.company,
+            role=session.jd.role_title,
+            jd=session.jd,
+            application=session.run.application,
+        )
+        llm = llm_for(request)
+        inputs = collect_answers(AnswersLog(store.answers_path), session.answers)
+        regenerate_answers(
+            target,
+            _with_session_skills(profile, session),
+            GuardedLlmClient(llm, profile) if llm is not None else None,
+            answer_id=cleaned_id,
+            answers=inputs.answers,
+            profile_name=ProfileRegistry(settings.data_dir).active().name,
+        )
+    except TailrdError as exc:
+        return job_error(request, exc, f"/jobs/{sid}/report")
+    anchor = f"qa-{cleaned_id}" if cleaned_id is not None else "questions"
+    return RedirectResponse(f"/jobs/{sid}/report#{anchor}", status_code=303)
 
 
 @router.post("/jobs/{sid}/report/question/{item}/edit")

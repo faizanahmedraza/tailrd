@@ -75,7 +75,9 @@ def test_page_lists_filters_and_saves(client: TestClient, tmp_path: Path) -> Non
     saved = client.post(f"/tracker/{a.id}", data={"status": "interview", "notes": "Friday"})
     assert saved.status_code == 200 and "is now interview" in saved.text and "Friday" in saved.text
     only = client.get("/tracker", params={"status": "interview"}).text
-    # The Drafts card above the results has a table of its own, so look inside the results only.
+    # The In progress card above the results has a table of its own, so look inside the results only.
+    assert "data-live-refresh" in only and 'aria-label="Refresh applications"' in only
+    assert "status=interview" in only.split("data-live-refresh")[0].rsplit("href=", 1)[-1]
     results = only.split('id="tracker-results"')[1]
     table = results.split("</thead>")[1].split("</table>")[0]
     assert results.count('class="app-row"') == 1 and "Acme" in table and "Beta" not in table

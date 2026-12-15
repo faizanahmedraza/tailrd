@@ -8,12 +8,14 @@ from tailrd.errors import ProfileValidationError
 from tailrd.essays.service import (
     find_tracker_matches,
     list_sheets,
+    regenerate_answers,
     search_tracker_applications,
     target_for_application,
     target_for_job,
     write_and_save,
 )
 from tailrd.essays.store import SHEET_JSON, SHEET_MD, AnswerSheetStore, SavedAnswer
+from tailrd.llm.base import LlmRequest
 from tailrd.llm.fake import FakeLlmClient
 from tailrd.models.application import Application
 from tailrd.output.writer import DocFile, write_outputs
@@ -23,6 +25,7 @@ from tailrd.tracker.repo import TrackerRepo
 ROOT = Path(__file__).parent.parent.parent
 PROFILE = parse_with_rules((ROOT / "tests/fixtures/cv_en.txt").read_text(encoding="utf-8"))
 FACT = "At BrightMart I built weekly sales dashboards in Power BI that 12 store managers use every week."
+FACT_2 = "At BrightMart I cut report preparation time from 6 hours to 1 hour by automating SQL and Python scripts."
 
 
 def _settings(tmp_path: Path) -> Settings:
@@ -176,3 +179,115 @@ def test_answers_tie_to_tracker_folder_not_database_and_survive_regeneration(
     assert by_company["Acme GmbH"].application is not None
     assert by_company["Acme GmbH"].application.id == app.id
     assert by_company["Nordic Labs"].application is None
+
+
+def test_answer_sheet_store_replace_many_preserves_order_and_resets_edited(
+    tmp_path: Path,
+) -> None:
+    folder = tmp_path / "out" / "Acme-GmbH" / "Data-Analyst"
+    store = AnswerSheetStore(folder)
+    saved = store.add_many(
+        [
+            SavedAnswer(id="", question="Why Acme?", text=FACT, lang="en"),
+            SavedAnswer(id="", question="Tell us more.", text=FACT, lang="en", limit=400),
+        ],
+        company="Acme GmbH",
+        role="Data Analyst",
+    )
+    created_first = saved[0].created_at
+    store.update_text("q-1", FACT + " Manual tweak.")
+    assert store.get("q-1").edited is True
+
+    replaced = store.replace_many(
+        {
+            "q-1": SavedAnswer(
+                id="q-1",
+                question="Why Acme?",
+                text=FACT_2,
+                lang="en",
+                profile="Data Profile",
+            )
+        }
+    )
+    assert len(replaced) == 1 and replaced[0].id == "q-1"
+    assert replaced[0].edited is False and replaced[0].created_at == created_first
+    assert replaced[0].updated_at is not None
+
+    loaded = store.load().answers
+    assert [a.id for a in loaded] == ["q-1", "q-2"]
+    assert loaded[0].text == FACT_2 and loaded[1].text == FACT
+    md = (folder / SHEET_MD).read_text(encoding="utf-8")
+    assert FACT_2 in md and "Manual tweak" not in md
+
+    with pytest.raises(ProfileValidationError, match="does not exist"):
+        store.replace_many(
+            {"q-99": SavedAnswer(id="q-99", question="Missing", text=FACT_2, lang="en")}
+        )
+
+
+def test_regenerate_answers_single_and_all_in_place(tmp_path: Path) -> None:
+    settings = _settings(tmp_path)
+    target = target_for_job(settings, "Nordic Labs", "BI Engineer")
+
+    with pytest.raises(ProfileValidationError, match="no saved answers"):
+        regenerate_answers(target, PROFILE, _llm(FACT_2))
+
+    first = write_and_save(
+        target,
+        PROFILE,
+        _llm(FACT),
+        "Why Nordic Labs?",
+        400,
+        notes="Mention Power BI",
+        profile_name="Initial",
+    )
+    second = write_and_save(
+        target,
+        PROFILE,
+        _llm(FACT),
+        "Tell us about automation.",
+        None,
+        notes="Mention SQL",
+        profile_name="Initial",
+    )
+    target.store.update_text(first.id, FACT + " Edited by hand.")
+
+    def regen_handler(req: LlmRequest) -> str:
+        if "multiple questions" in req.system:
+            return json.dumps(
+                {
+                    "answers": [
+                        {"index": 1, "text": FACT_2, "source_ids": ["exp-1.b2"]},
+                        {"index": 2, "text": FACT_2, "source_ids": ["exp-1.b2"]},
+                    ]
+                }
+            )
+        return json.dumps({"text": FACT_2, "source_ids": ["exp-1.b2"]})
+
+    # Regenerating a single answer updates only that entry in place using 1 call.
+    single_llm = FakeLlmClient(regen_handler)
+    updated_one = regenerate_answers(
+        target,
+        PROFILE,
+        single_llm,
+        answer_id=first.id,
+        profile_name="Refreshed",
+    )
+    assert len(single_llm.requests) == 1
+    assert len(updated_one) == 1 and updated_one[0].id == first.id
+    assert updated_one[0].text == FACT_2 and updated_one[0].edited is False
+    assert updated_one[0].notes == "Mention Power BI" and updated_one[0].limit == 400
+    assert target.store.get(second.id).text == FACT
+
+    # Regenerating all answers batches both in 1 single AI call while keeping IDs and order.
+    batch_llm = FakeLlmClient(regen_handler)
+    updated_all = regenerate_answers(
+        target,
+        PROFILE,
+        batch_llm,
+        profile_name="Refreshed All",
+    )
+    assert len(batch_llm.requests) == 1
+    assert [a.id for a in updated_all] == [first.id, second.id]
+    assert all(a.text == FACT_2 and a.profile == "Refreshed All" for a in updated_all)
+    assert [a.notes for a in target.store.load().answers] == ["Mention Power BI", "Mention SQL"]

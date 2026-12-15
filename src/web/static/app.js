@@ -1288,36 +1288,49 @@
     const region = document.getElementById(form.dataset.liveSearch || "");
     if (!region) return;
     const clear = form.querySelector("[data-search-clear]");
+    const refresh = form.querySelector("[data-live-refresh]");
     const box = form.querySelector('input[type="search"]');
     let timer = 0;
     let controller = null;
     let lastUrl = window.location.pathname + window.location.search;
 
-    const urlFor = () => {
+    const urlFor = (keepPage = false) => {
       const params = new URLSearchParams(new FormData(form));
+      if (keepPage) {
+        const curPage = new URLSearchParams(window.location.search).get("page");
+        if (curPage && curPage !== "1") params.set("page", curPage);
+      }
       for (const [k, v] of [...params.entries()]) if (!v) params.delete(k);
       const qs = params.toString();
       return (form.getAttribute("action") || window.location.pathname) + (qs ? "?" + qs : "");
     };
 
-    const run = async () => {
+    const run = async (force = false) => {
       window.clearTimeout(timer);
       // A search of only "#" is a number not typed yet: leave the list as it is.
-      if (box && /^[\s#,;|]*#[\s#,;|]*$/.test(box.value)) return;
-      const url = urlFor();
-      if (url === lastUrl) return;
+      if (!force && box && /^[\s#,;|]*#[\s#,;|]*$/.test(box.value)) return;
+      const url = urlFor(force);
+      if (!force && url === lastUrl) return;
       lastUrl = url;
       if (controller) controller.abort();
       controller = new AbortController();
       region.setAttribute("aria-busy", "true");
+      if (refresh) {
+        refresh.classList.add("is-spinning");
+        refresh.setAttribute("aria-busy", "true");
+      }
       try {
-        const resp = await fetch(url, { signal: controller.signal, headers: { Accept: "text/html" } });
+        const resp = await fetch(url, {
+          signal: controller.signal,
+          cache: "no-store",
+          headers: { Accept: "text/html" },
+        });
         if (!resp.ok) throw new Error(String(resp.status));
         const doc = new DOMParser().parseFromString(await resp.text(), "text/html");
         const fresh = doc.getElementById(region.id);
         if (!fresh) throw new Error("no results");
         region.innerHTML = fresh.innerHTML;
-        // Also refresh the status-filter counts and Drafts card so counters never stay stale.
+        // Also refresh the status-filter counts, Follow-up reminders, and In progress card so counters never stay stale.
         const curStatus = form.querySelector("#status-filter");
         const freshStatus = doc.getElementById("status-filter");
         if (curStatus instanceof HTMLSelectElement && freshStatus instanceof HTMLSelectElement) {
@@ -1339,7 +1352,20 @@
         } else if (!curDrafts && freshDrafts) {
           form.before(document.importNode(freshDrafts, true));
         }
+        const curFollowUp = document.getElementById("follow-up");
+        const freshFollowUp = doc.getElementById("follow-up");
+        if (curFollowUp && freshFollowUp) {
+          const wasOpen = curFollowUp.open;
+          curFollowUp.innerHTML = freshFollowUp.innerHTML;
+          curFollowUp.open = wasOpen;
+        } else if (curFollowUp && !freshFollowUp) {
+          curFollowUp.remove();
+        } else if (!curFollowUp && freshFollowUp) {
+          const anchor = document.querySelector("details.drafts-details") || form;
+          anchor.before(document.importNode(freshFollowUp, true));
+        }
         window.history.replaceState(null, "", url);
+        if (refresh instanceof HTMLAnchorElement) refresh.setAttribute("href", url);
         if (clear) {
           const q = box ? box.value.trim() : "";
           const status = form.querySelector('[name="status"]');
@@ -1351,6 +1377,10 @@
         form.submit();  // fall back to a normal page load
       } finally {
         region.setAttribute("aria-busy", "false");
+        if (refresh) {
+          refresh.classList.remove("is-spinning");
+          refresh.removeAttribute("aria-busy");
+        }
       }
     };
 
@@ -1369,6 +1399,12 @@
       ev.preventDefault();
       run();
     });
+    if (refresh) {
+      refresh.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        run(true);
+      });
+    }
     if (clear) {
       clear.addEventListener("click", (ev) => {
         ev.preventDefault();

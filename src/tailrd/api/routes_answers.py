@@ -15,6 +15,7 @@ from tailrd.essays.service import (
     AnswerTarget,
     find_tracker_matches,
     list_sheets,
+    regenerate_answers,
     search_tracker_applications,
     target_for_application,
     target_for_folder,
@@ -329,6 +330,49 @@ def edit(
         return error_page(request, exc, "/answers")
     set_flash(request, "Your edit is saved.")
     return redirect(f"/answers?{target.query}#{answer_id}")
+
+
+@router.post("/answers/regenerate")
+def regenerate(
+    request: Request,
+    answer_id: str = Form(""),
+    app: str = Form(""),
+    f: str = Form(""),
+) -> Response:
+    """Regenerate one saved answer (when answer_id is given) or all saved answers in place."""
+    settings = request.app.state.settings
+    store = ProfileStore(settings.profile_dir)
+    target: AnswerTarget | None = None
+    cleaned_id = answer_id.strip() or None
+    try:
+        target = _target(request, app, f)
+        if target is None:
+            raise ProfileValidationError("Choose the job first.")
+        profile = store.load()
+        if profile is None:
+            raise ProfileValidationError(
+                "Create your profile first, then regenerate answers from it."
+            )
+        llm = llm_for(request)
+        inputs = collect_answers(AnswersLog(store.answers_path))
+        regenerated = regenerate_answers(
+            target,
+            profile,
+            GuardedLlmClient(llm, profile) if llm is not None else None,
+            answer_id=cleaned_id,
+            answers=inputs.answers,
+            profile_name=ProfileRegistry(settings.data_dir).active().name,
+        )
+    except TailrdError as exc:
+        back = f"/answers?{target.query}" if target is not None else "/answers"
+        return error_page(request, exc, back)
+    if cleaned_id is not None or len(regenerated) == 1:
+        msg = "Answer regenerated and saved. Review before you copy."
+    else:
+        msg = f"Regenerated {len(regenerated)} answers and saved. Review before you copy."
+    set_flash(request, msg)
+    anchor = cleaned_id or "saved-answers"
+    return redirect(f"/answers?{target.query}#{anchor}")
 
 
 @router.post("/answers/delete")

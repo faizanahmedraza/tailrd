@@ -162,6 +162,37 @@ class AnswerSheetStore:
         self.save(sheet.model_copy(update={"answers": answers}))
         return changed
 
+    def replace_many(
+        self,
+        replacements: dict[str, SavedAnswer],
+        *,
+        now: datetime | None = None,
+    ) -> list[SavedAnswer]:
+        """Replace one or more saved answers in place, keeping their ids, order, and creation time."""
+        sheet = self.load()
+        existing_ids = {a.id for a in sheet.answers}
+        missing = [aid for aid in replacements if aid not in existing_ids]
+        if missing:
+            raise ProfileValidationError("That answer does not exist (any more).")
+        stamp = now or datetime.now(UTC)
+        updated_list: list[SavedAnswer] = []
+        answers: list[SavedAnswer] = []
+        for a in sheet.answers:
+            fresh = replacements.get(a.id)
+            if fresh is not None:
+                a = fresh.model_copy(
+                    update={
+                        "id": a.id,
+                        "edited": False,
+                        "created_at": a.created_at,
+                        "updated_at": stamp,
+                    }
+                )
+                updated_list.append(a)
+            answers.append(a)
+        self.save(sheet.model_copy(update={"answers": answers}))
+        return updated_list
+
     def delete(self, answer_id: str) -> bool:
         sheet = self.load()
         kept = [a for a in sheet.answers if a.id != answer_id]

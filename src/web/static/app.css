@@ -752,6 +752,10 @@ details.question > :not(summary) { margin-left: 26px; }
 .tracker-toolbar { display: grid; grid-template-columns: minmax(200px, 2fr) repeat(2, minmax(150px, 1fr)) auto; gap: var(--s3); align-items: end; padding: var(--s5) 0 var(--s4); }
 .tracker-toolbar label { margin-top: 0; }
 .tracker-toolbar-actions { display: flex; gap: var(--s2); }
+.refresh-btn { width: 44px; padding: 0; flex: none; color: var(--text-muted); }
+.refresh-btn:hover { color: var(--text); }
+.refresh-btn.is-spinning { pointer-events: none; color: var(--primary); }
+.refresh-btn.is-spinning svg { animation: tailrd-spin 0.8s linear infinite; }
 .follow-up-list { margin: 0; padding-left: 0; list-style: none; }
 .follow-up-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); padding: var(--s2) 0; border-top: var(--rule); }
 .follow-up-actions form { display: flex; gap: var(--s2); }

@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- **Import applications (CSV)** now understands common status words in English and German (such as `sent`, `submitted`, `beworben`, `absage`, `zusage`) instead of saving those rows as `draft`. Unknown or empty statuses still become `draft`.
+
+## 0.35.2 (2026-12-16)
+
+- Added **Regenerate** (per answer) and **Regenerate all** (batched up to 15 per AI call) for saved application answers:
+  - Added in-place `AnswerSheetStore.replace_many()` (`essays/store.py`) and `regenerate_answers()` (`essays/service.py`), preserving answer IDs, order, creation timestamps, character limits, and candidate notes while clearing `edited=False`.
+  - Added `POST /answers/regenerate` (`routes_answers.py`), `POST /jobs/{sid}/report/question/regenerate` (`routes_generate.py`), and confirmation-guarded **Regenerate** / **Regenerate all** buttons on both `answers.html` and `jobs_report.html` (disabled when AI is unavailable).
+  - Added unit and web integration tests in `tests/unit/test_essays.py`, `tests/integration/test_answers_web.py`, and `tests/integration/test_apply_web.py`.
+- Added a compact **Refresh** icon button to the Applications tracker toolbar (`tracker.html`, `app.css`, `app.js`, `tests/unit/test_tracker_ui.py`) wired into live search (`data-live-refresh`) to reload the table, status filter counts, **In progress** list, and **Time to follow up** reminders in place while preserving active search, filter, sort, and page.
+- Renamed the **Drafts** fold heading to **In progress** with clearer `ready to apply` / `unfinished` counts (`_drafts_card.html`, `tour.js`, `tests/unit/test_drafts.py`, `tests/unit/test_applications_and_steps.py`, `tests/integration/test_apply_web.py`).
+- Mapped common English and German status words (such as `sent`, `beworben`, `Vorstellungsgespräch`, `Zusage`, `Absage`, `zurückgezogen`) during tracker CSV import (`tracker/export.py`, `tests/unit/test_tracker_extras.py`).
+
 ## 0.35.1 (2026-12-15)
 
 - Added a calendar date & time picker (`<input type="datetime-local">`) for **Remind me on** in the Applications tracker (`tracker.html`, `home.html`, `app.css`, `app.js`, `models/application.py`, `tracker/db.py`, `tracker/repo.py`, `routes_tracker.py`, `api/main.py`):

@@ -43,6 +43,21 @@ def to_csv(rows: list[Application]) -> str:
 
 MAX_IMPORT_ROWS = 2000
 _STATUSES: tuple[str, ...] = get_args(Status)
+# Common words from people's own lists, matched as the whole cell.
+_STATUS_WORDS: dict[str, Status] = {
+    "sent": "applied",
+    "submitted": "applied",
+    "beworben": "applied",
+    "gesendet": "applied",
+    "abgeschickt": "applied",
+    "eingereicht": "applied",
+    "vorstellungsgespräch": "interview",
+    "angebot": "offer",
+    "zusage": "offer",
+    "abgelehnt": "rejected",
+    "absage": "rejected",
+    "zurückgezogen": "withdrawn",
+}
 
 
 def _unsafe(value: str) -> str:
@@ -61,7 +76,7 @@ def _day(value: str) -> date | None:
 def from_csv(text: str) -> list[Application]:
     """Applications from a CSV with at least the columns company and role (as written by to_csv).
 
-    Rows without a company or role are left out; a bad status becomes draft, a bad date is empty."""
+    Rows without a company or role are left out; an unknown status becomes draft, a bad date is empty."""
     reader = csv.DictReader(io.StringIO(text.lstrip("\ufeff")))
     names = {(n or "").strip().casefold() for n in reader.fieldnames or []}
     if not {"company", "role"} <= names:
@@ -76,6 +91,7 @@ def from_csv(text: str) -> list[Application]:
         if not row.get("company") or not row.get("role"):
             continue
         status = row.get("status", "").casefold()
+        status = _STATUS_WORDS.get(status, status)
         created = row.get("created_at", "")
         try:
             made = datetime.fromisoformat(created) if created else datetime.now(UTC)

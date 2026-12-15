@@ -118,6 +118,7 @@
   <div class="tracker-toolbar-actions">
     <button type="submit">Search</button>
     <a class="button" href="/tracker?per_page={{ per_page }}" data-search-clear{% if not (q or chosen) %} hidden{% endif %}>Clear</a>
+    <a class="button refresh-btn" href="/tracker?{{ query | urlencode }}&page={{ page }}" data-live-refresh title="Refresh applications" aria-label="Refresh applications"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M16.5 10a6.5 6.5 0 1 1-1.7-4.4M16.5 4.2v3.3h-3.3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
   </div>
 </form>
 

@@ -225,9 +225,21 @@
     {% if target %}
     <section class="card" id="saved-answers" aria-labelledby="saved-answers-title">
       <div class="card-head">
-        <h2 id="saved-answers-title">Saved answers ({{ answers | length }})</h2>
-        {% if answers %}
-        <span class="hint" style="margin:0">Review, edit, save changes, then copy into the portal.</span>
+        <div>
+          <h2 id="saved-answers-title">Saved answers ({{ answers | length }})</h2>
+          {% if answers %}
+          <p class="hint" style="margin:var(--s1) 0 0">Review, edit, save changes, then copy into the portal.</p>
+          {% endif %}
+        </div>
+        {% if answers | length > 1 %}
+        <form method="post" action="/answers/regenerate" class="inline" data-confirm="Regenerate all {{ answers | length }} saved answers? Any manual edits will be replaced." data-lock-page data-busy="Regenerating all answers... Please wait." data-notify-title="Answers regenerated" data-notify-body="All saved answers for {{ target.company }} were regenerated.">
+          {% if target.application and target.application.id is not none %}
+          <input type="hidden" name="app" value="{{ target.application.id }}">
+          {% elif target.ref %}
+          <input type="hidden" name="f" value="{{ target.ref }}">
+          {% endif %}
+          <button type="submit" class="sm"{% if not ai_ready %} disabled{% endif %}>Regenerate all ({{ answers | length }})</button>
+        </form>
         {% endif %}
       </div>
       {% if answers %}
@@ -257,6 +269,15 @@
         <div class="actions" style="margin-top:var(--s3)">
           <button type="submit" form="edit-{{ a.id }}" class="sm">Save changes</button>
           <button type="button" class="sm" data-copy-target="ans-text-{{ a.id }}">Copy answer</button>
+          <form method="post" action="/answers/regenerate" class="inline" data-lock-page data-busy="Regenerating answer... Please wait." data-notify-title="Answer regenerated" data-notify-body="The saved answer was regenerated."{% if a.edited %} data-confirm="Regenerate this answer? Your manual edits will be replaced."{% endif %}>
+            <input type="hidden" name="answer_id" value="{{ a.id }}">
+            {% if target.application and target.application.id is not none %}
+            <input type="hidden" name="app" value="{{ target.application.id }}">
+            {% elif target.ref %}
+            <input type="hidden" name="f" value="{{ target.ref }}">
+            {% endif %}
+            <button type="submit" class="sm" aria-label="Regenerate answer to: {{ a.question }}"{% if not ai_ready %} disabled{% endif %}>Regenerate</button>
+          </form>
           <form method="post" action="/answers/delete" class="inline" data-confirm="Delete this saved answer?">
             <input type="hidden" name="answer_id" value="{{ a.id }}">
             {% if target.application and target.application.id is not none %}

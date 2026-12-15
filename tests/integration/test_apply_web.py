@@ -394,6 +394,9 @@ def test_unsupported_claims_are_left_out_of_the_letter_with_a_warning(
 
 def test_a_question_is_answered_within_the_limit_on_the_report(client: TestClient) -> None:
     answer = LETTER_DE[1].split(". ")[0] + "."
+    refreshed = LETTER_DE[2].split(". ")[0] + "."
+    active_answer = answer
+    active_src = SRC[1]
     answer_calls = 0
 
     def handler(req: LlmRequest) -> str:
@@ -403,14 +406,14 @@ def test_a_question_is_answered_within_the_limit_on_the_report(client: TestClien
             return json.dumps(
                 {
                     "answers": [
-                        {"index": 1, "text": answer, "source_ids": SRC[1]},
-                        {"index": 2, "text": answer, "source_ids": SRC[1]},
+                        {"index": 1, "text": active_answer, "source_ids": active_src},
+                        {"index": 2, "text": active_answer, "source_ids": active_src},
                     ]
                 }
             )
         if "answer one question" in req.system:
             answer_calls += 1
-            return json.dumps({"text": answer, "source_ids": SRC[1]})
+            return json.dumps({"text": active_answer, "source_ids": active_src})
         if "tailor a candidate's CV" in req.system:
             return json.dumps(CV_REPLY)
         return json.dumps(
@@ -447,6 +450,26 @@ def test_a_question_is_answered_within_the_limit_on_the_report(client: TestClien
     assert r.status_code == 200
     assert answer_calls == calls_before + 1
     assert "Erzählen Sie mehr über sich." in r.text
+    assert "Regenerate all (2)" in r.text
+
+    # Regenerate a single saved answer on the report page
+    active_answer = refreshed
+    active_src = SRC[2]
+    calls_before = answer_calls
+    r = client.post(
+        f"/jobs/{sid}/report/question/regenerate",
+        data={"answer_id": "q-1"},
+    )
+    assert r.status_code == 200
+    assert answer_calls == calls_before + 1
+    assert refreshed in r.text and answer in r.text  # q-1 updated, q-2 still original
+
+    # Regenerate all saved answers on the report page in 1 batched AI call
+    calls_before = answer_calls
+    r = client.post(f"/jobs/{sid}/report/question/regenerate", data={})
+    assert r.status_code == 200
+    assert answer_calls == calls_before + 1
+    assert r.text.count(refreshed) >= 2 and answer not in r.text
 
 
 def test_options_offer_collapsed_cv_and_letter_pickers_and_use_the_choice(
@@ -527,11 +550,11 @@ def test_generate_writes_directly_to_wsl_destination_and_keeps_local_output_clea
     assert not any(p.is_file() for p in (tmp_path / "out").rglob("*"))
     assert not any(p.is_symlink() for p in dest.rglob("*"))
     assert "Saved directly to your output destination" in r.text
-    # A newly generated application starts in tracker status 'draft' and shows in Drafts until applied.
+    # A newly generated application starts in tracker status 'draft' and shows in In progress until applied.
     home_html = client.get("/").text
-    assert "1 draft" in home_html and "Ready to apply" in home_html
+    assert "1 ready to apply" in home_html and "Ready to apply" in home_html
     tracker_html = client.get("/tracker").text
-    assert "1 draft" in tracker_html and "/tracker/1/files/" in tracker_html
+    assert "1 ready to apply" in tracker_html and "/tracker/1/files/" in tracker_html
     # Clicking Continue on a generated draft application reopens Fit report & PDFs even after restart.
     client.app.state.jobs.clear()  # type: ignore[attr-defined]
     resumed = client.post("/tracker/1/resume")

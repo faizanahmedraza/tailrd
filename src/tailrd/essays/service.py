@@ -18,7 +18,12 @@ from tailrd.config import Settings
 from tailrd.errors import JdIncompleteError, OutputPathError, ProfileValidationError
 from tailrd.essays.store import SHEET_JSON, AnswerSheetStore, SavedAnswer
 from tailrd.fsutil import ensure_inside, write_atomic
-from tailrd.generate.answer_writer import QuestionSpec, write_answer, write_answers_batch
+from tailrd.generate.answer_writer import (
+    MAX_BATCH_QUESTIONS,
+    QuestionSpec,
+    write_answer,
+    write_answers_batch,
+)
 from tailrd.jd.extractor import extract_jd
 from tailrd.jd.slug import make_job_id, role_key
 from tailrd.llm.base import LlmClient
@@ -360,6 +365,71 @@ def write_batch_and_save(
     return target.store.add_many(
         to_save, company=target.company, role=target.role, application_id=app_id
     )
+
+
+def regenerate_answers(
+    target: AnswerTarget,
+    profile: Profile,
+    llm: LlmClient | None,
+    *,
+    answer_id: str | None = None,
+    answers: list[tuple[str, str]] | None = None,
+    profile_name: str = "",
+) -> list[SavedAnswer]:
+    """Regenerate one saved answer (by `answer_id`) or all saved answers in place.
+
+    Regenerating multiple answers batches up to `MAX_BATCH_QUESTIONS` per AI call so a full
+    refresh uses the minimum number of API requests while keeping ids and order intact.
+    """
+    sheet = target.store.load()
+    if answer_id is not None:
+        chosen = [target.store.get(answer_id)]
+    else:
+        chosen = list(sheet.answers)
+        if not chosen:
+            raise ProfileValidationError("There are no saved answers to regenerate.")
+    replacements: dict[str, SavedAnswer] = {}
+    if len(chosen) == 1:
+        item = chosen[0]
+        res = write_answer(
+            profile,
+            target.jd,
+            llm,
+            item.question,
+            item.limit,
+            answers=answers,
+            notes=item.notes,
+        )
+        replacements[item.id] = SavedAnswer(
+            id=item.id,
+            question=res.question,
+            text=res.text,
+            limit=res.limit,
+            lang=res.lang,
+            profile=profile_name,
+            notes=item.notes,
+            warnings=res.warnings,
+        )
+    else:
+        for start in range(0, len(chosen), MAX_BATCH_QUESTIONS):
+            chunk = chosen[start : start + MAX_BATCH_QUESTIONS]
+            specs = [
+                QuestionSpec(question=item.question, limit=item.limit, notes=item.notes)
+                for item in chunk
+            ]
+            results = write_answers_batch(profile, target.jd, llm, specs, answers=answers)
+            for item, res in zip(chunk, results, strict=True):
+                replacements[item.id] = SavedAnswer(
+                    id=item.id,
+                    question=res.question,
+                    text=res.text,
+                    limit=res.limit,
+                    lang=res.lang,
+                    profile=profile_name,
+                    notes=item.notes,
+                    warnings=res.warnings,
+                )
+    return target.store.replace_many(replacements)
 
 
 @dataclass

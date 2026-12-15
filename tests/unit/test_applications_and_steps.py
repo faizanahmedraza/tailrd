@@ -203,7 +203,7 @@ def test_home_shows_the_five_latest_sent_applications_without_actions(client: Te
     assert "Company 12." in section and "Company 2." not in section
     assert "Company 11." not in section  # drafts have a list of their own
     drafts = page.split('id="drafts-title"')[1].split("</details>")[0]
-    assert "Company 11." in drafts and drafts.count("/resume") == 4 and "All drafts" in drafts
+    assert "Company 11." in drafts and drafts.count("/resume") == 4 and "All in progress" in drafts
     assert "/resume" not in section and "/delete" not in section and ">Actions<" not in section
     assert "View all (12)" in page
 

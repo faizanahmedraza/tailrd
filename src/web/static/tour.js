@@ -77,7 +77,7 @@
       text: "Every generated application is tracked with status, timestamps, files, and notes.",
       points: [
         "Instant live search: use commas, #12 or #10-15, company:, role:, or status:.",
-        "The Drafts row lists every application that is ready to send: click its #number to filter, or Continue to reopen Fit report & PDFs directly.",
+        "The In progress row lists unfinished jobs and every application that is ready to send: click its #number to filter, or Continue to reopen Fit report & PDFs directly.",
         "Compare any two tailored CVs line-by-line at the bottom of this page.",
       ],
     },

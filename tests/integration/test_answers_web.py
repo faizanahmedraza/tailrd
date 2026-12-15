@@ -21,20 +21,21 @@ from tailrd.tracker.repo import TrackerRepo
 ROOT = Path(__file__).parent.parent.parent
 PROFILE = parse_with_rules((ROOT / "tests/fixtures/cv_en.txt").read_text(encoding="utf-8"))
 FACT = "At BrightMart I built weekly sales dashboards in Power BI that 12 store managers use every week."
+FACT_2 = "At BrightMart I cut report preparation time from 6 hours to 1 hour by automating SQL and Python scripts."
 
 
-def _answer_llm() -> FakeLlmClient:
+def _answer_llm(text: str = FACT, source_id: str = "exp-1.b1") -> FakeLlmClient:
     def handler(req: LlmRequest) -> str:
         if "multiple questions" in req.system:
             return json.dumps(
                 {
                     "answers": [
-                        {"index": 1, "text": FACT, "source_ids": ["exp-1.b1"]},
-                        {"index": 2, "text": FACT, "source_ids": ["exp-1.b1"]},
+                        {"index": 1, "text": text, "source_ids": [source_id]},
+                        {"index": 2, "text": text, "source_ids": [source_id]},
                     ]
                 }
             )
-        return json.dumps({"text": FACT, "source_ids": ["exp-1.b1"]})
+        return json.dumps({"text": text, "source_ids": [source_id]})
 
     return FakeLlmClient(handler)
 
@@ -236,3 +237,58 @@ def test_tracker_hash_number_jump_and_multi_question_single_api_call(
     assert len(llm.requests) == 1
     saved = AnswerSheetStore(Path(app.run_dir)).load().answers
     assert len(saved) == 2 and saved[0].limit is None and saved[1].limit == 300
+
+
+def test_regenerate_single_and_all_saved_answers_via_web(
+    env: tuple[TestClient, Settings, TrackerRepo],
+) -> None:
+    client, _settings, repo = env
+    app = repo.list_all()[0]
+    assert app.id is not None
+
+    # Save two answers first
+    r = client.post(
+        "/answers/write",
+        data={
+            "app": str(app.id),
+            "question": ["Tell us more about yourself.", "Why this role?"],
+            "limit": ["", "300"],
+            "notes": ["Power BI dashboards", "Automation"],
+        },
+    )
+    assert r.status_code == 200
+    assert "Regenerate all (2)" in r.text
+    assert r.text.count('action="/answers/regenerate"') == 3  # 1 regenerate-all + 2 per-answer
+
+    # Manually edit q-1 so we can verify regeneration clears the edited flag
+    client.post(
+        "/answers/edit",
+        data={"answer_id": "q-1", "app": str(app.id), "text": FACT + " Hand-edited."},
+    )
+    folder = Path(app.run_dir)
+    assert AnswerSheetStore(folder).get("q-1").edited is True
+
+    # Regenerate a single answer (q-1)
+    single_llm = _answer_llm(FACT_2, "exp-1.b2")
+    client.app.state.llm = single_llm  # type: ignore[attr-defined]
+    r = client.post("/answers/regenerate", data={"answer_id": "q-1", "app": str(app.id)})
+    assert r.status_code == 200
+    assert "Answer regenerated and saved." in r.text
+    assert len(single_llm.requests) == 1
+    after_one = AnswerSheetStore(folder).load().answers
+    assert [a.id for a in after_one] == ["q-1", "q-2"]
+    assert after_one[0].text == FACT_2 and after_one[0].edited is False
+    assert after_one[1].text == FACT  # untouched
+
+    # Regenerate all answers in one batched AI call
+    all_llm = _answer_llm(FACT_2, "exp-1.b2")
+    client.app.state.llm = all_llm  # type: ignore[attr-defined]
+    r = client.post("/answers/regenerate", data={"app": str(app.id)})
+    assert r.status_code == 200
+    assert "Regenerated 2 answers and saved." in r.text
+    assert len(all_llm.requests) == 1
+    after_all = AnswerSheetStore(folder).load().answers
+    assert [a.id for a in after_all] == ["q-1", "q-2"]
+    assert all(a.text == FACT_2 for a in after_all)
+    assert [a.notes for a in after_all] == ["Power BI dashboards", "Automation"]
+    assert FACT_2 in (folder / SHEET_MD).read_text(encoding="utf-8")
