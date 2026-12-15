@@ -392,7 +392,7 @@ label { display: block; margin: var(--s4) 0 var(--s1); font-size: var(--fs-sm); 
 label.inline { display: inline-flex; align-items: flex-start; gap: var(--s3); margin: var(--s1) 0; font-size: var(--fs-base); font-weight: 400; cursor: pointer; }
 label.inline > input { margin-top: 3px; flex: none; }
 label.inline.choice { display: flex; max-width: 72ch; margin: var(--s2) 0; }
-input[type=text], input[type=number], input[type=search], input[type=date], input[type=password],
+input[type=text], input[type=number], input[type=search], input[type=date], input[type=datetime-local], input[type=password],
 input[type=email], input[type=url], input[type=file], textarea, select {
   width: 100%;
   min-height: 46px;
@@ -775,7 +775,7 @@ details.question > :not(summary) { margin-left: 26px; }
 .help-tip-btn:hover + .help-tip-panel,
 .help-tip-btn:focus-visible + .help-tip-panel,
 .help-tip-btn[aria-expanded="true"] + .help-tip-panel { display: block; }
-.tracker-edit { display: grid; grid-template-columns: minmax(130px, 180px) minmax(130px, 180px) minmax(200px, 1fr) auto; gap: var(--s3); align-items: end; }
+.tracker-edit { display: grid; grid-template-columns: minmax(130px, 160px) minmax(210px, 240px) minmax(200px, 1fr) auto; gap: var(--s3); align-items: end; }
 .tracker-edit label { margin-top: 0; }
 .pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3); padding: var(--s3) 0; border-top: var(--rule); }
 .pager-links { display: flex; gap: var(--s2); }

@@ -362,3 +362,33 @@ def test_rows_say_their_value_stay_open_and_open_for_a_wrong_field(base_url: str
         page.goto(base_url + "/settings#set-output")
         assert page.locator("#set-output").evaluate("e => e.open")  # a link opens its row
         browser.close()
+
+
+def test_tracker_status_change_prefills_seven_day_datetime_picker(base_url: str) -> None:
+    from datetime import date, timedelta
+
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        page = browser.new_page()
+        page.goto(base_url + "/tracker")
+        page.locator("tr.app-row [data-row-toggle]").first.click()
+        detail = page.locator("tr.app-detail:not([hidden])").first
+        status_select = detail.locator("select[data-status-select]")
+        follow_input = detail.locator("input[data-follow-up-input]")
+        assert follow_input.get_attribute("type") == "datetime-local"
+        assert follow_input.input_value() == ""
+
+        expected_day = (date.today() + timedelta(days=7)).isoformat()
+        status_select.select_option("applied")
+        val_applied = follow_input.input_value()
+        assert val_applied.startswith(expected_day + "T"), val_applied
+
+        status_select.select_option("interview")
+        val_interview = follow_input.input_value()
+        assert val_interview.startswith(expected_day + "T"), val_interview
+
+        # A hand-picked date & time is preserved when toggling between applied and interview.
+        follow_input.fill("2027-01-15T10:15")
+        status_select.select_option("applied")
+        assert follow_input.input_value() == "2027-01-15T10:15"
+        browser.close()

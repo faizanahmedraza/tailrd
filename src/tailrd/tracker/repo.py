@@ -15,6 +15,12 @@ OPEN_STATUSES = ("applied", "interview")
 
 
 def _row(r: sqlite3.Row) -> Application:
+    follow_up_at = datetime.fromisoformat(r["follow_up_at"]) if r["follow_up_at"] else None
+    follow_up_on = (
+        date.fromisoformat(r["follow_up_on"])
+        if r["follow_up_on"]
+        else (follow_up_at.date() if follow_up_at else None)
+    )
     return Application(
         id=r["id"],
         company=r["company"],
@@ -24,11 +30,24 @@ def _row(r: sqlite3.Row) -> Application:
         status=r["status"],
         applied_on=date.fromisoformat(r["applied_on"]) if r["applied_on"] else None,
         applied_at=datetime.fromisoformat(r["applied_at"]) if r["applied_at"] else None,
-        follow_up_on=date.fromisoformat(r["follow_up_on"]) if r["follow_up_on"] else None,
+        follow_up_on=follow_up_on,
+        follow_up_at=follow_up_at,
         notes=r["notes"],
         run_dir=r["run_dir"],
         created_at=datetime.fromisoformat(r["created_at"]),
         updated_at=datetime.fromisoformat(r["updated_at"] or r["created_at"]),
+    )
+
+
+def _as_utc(moment: datetime) -> datetime:
+    return moment.astimezone(UTC) if moment.tzinfo else moment.astimezone().astimezone(UTC)
+
+
+def _default_follow_up_at(today: date) -> datetime | None:
+    if today != date.today():
+        return None
+    return datetime.now().astimezone().replace(second=0, microsecond=0) + timedelta(
+        days=FOLLOW_UP_DAYS
     )
 
 
@@ -37,11 +56,12 @@ class TrackerRepo:
         self.db_path = db_path
 
     def add(self, app: Application) -> Application:
+        follow_up_on = app.follow_up_on or (app.follow_up_at.date() if app.follow_up_at else None)
         with connect(self.db_path) as conn:
             cur = conn.execute(
                 "INSERT INTO applications (company, role, job_id, jd_hash, status, applied_on,"
-                " applied_at, notes, run_dir, created_at, follow_up_on, updated_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " applied_at, notes, run_dir, created_at, follow_up_on, follow_up_at, updated_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     app.company,
                     app.role,
@@ -53,11 +73,18 @@ class TrackerRepo:
                     app.notes,
                     app.run_dir,
                     app.created_at.isoformat(),
-                    app.follow_up_on.isoformat() if app.follow_up_on else None,
+                    follow_up_on.isoformat() if follow_up_on else None,
+                    app.follow_up_at.isoformat() if app.follow_up_at else None,
                     app.last_changed.isoformat(),
                 ),
             )
-            return app.model_copy(update={"id": cur.lastrowid, "updated_at": app.last_changed})
+            return app.model_copy(
+                update={
+                    "id": cur.lastrowid,
+                    "follow_up_on": follow_up_on,
+                    "updated_at": app.last_changed,
+                }
+            )
 
     def list_all(self, status: Status | None = None) -> list[Application]:
         query = "SELECT * FROM applications"
@@ -85,21 +112,29 @@ class TrackerRepo:
         applied_on: date | None = None,
         applied_at: datetime | None = None,
         follow_up_on: date | None = None,
+        follow_up_at: datetime | None = None,
         run_dir: str | None = None,
         clear_follow_up: bool = False,
     ) -> None:
         """Change the given fields; None keeps a field as it is. clear_follow_up removes the
-        reminder (follow_up_on would set a new one)."""
+        reminder (follow_up_on / follow_up_at would set a new one)."""
+        if follow_up_at is not None and follow_up_on is None:
+            follow_up_on = follow_up_at.date()
         sets: list[str] = []
         values: list[object] = []
-        if clear_follow_up and follow_up_on is None:
+        if clear_follow_up and follow_up_on is None and follow_up_at is None:
             sets.append("follow_up_on = NULL")
+            sets.append("follow_up_at = NULL")
+        elif follow_up_on is not None and follow_up_at is None:
+            # Replacing with a date-only reminder clears any older time component.
+            sets.append("follow_up_at = NULL")
         for column, value in (
             ("status", status),
             ("notes", notes),
             ("applied_on", applied_on.isoformat() if applied_on else None),
             ("applied_at", applied_at.isoformat() if applied_at else None),
             ("follow_up_on", follow_up_on.isoformat() if follow_up_on else None),
+            ("follow_up_at", follow_up_at.isoformat() if follow_up_at else None),
             ("run_dir", run_dir),
         ):
             if value is not None:
@@ -124,10 +159,12 @@ class TrackerRepo:
         follow_up_on: date | None = None,
         applied_at: datetime | None = None,
         *,
+        follow_up_at: datetime | None = None,
         clear_follow_up: bool = False,
     ) -> Application | None:
-        """Change the status. Moving to "applied" records the date/time once and plans a follow-up.
-        clear_follow_up removes an existing reminder instead of keeping it."""
+        """Change the status. Moving to "applied" records the date/time once; changing status to
+        "applied" or "interview" plans a default 7-day follow-up unless one was explicitly given
+        or cleared."""
         current = self.get(app_id)
         if current is None:
             return None
@@ -139,36 +176,56 @@ class TrackerRepo:
                 chosen_applied_at = applied_at
             elif today == date.today():
                 chosen_applied_at = datetime.now(UTC)
-        follow_up = follow_up_on or (
-            today + timedelta(days=FOLLOW_UP_DAYS)
-            if first_time and not current.follow_up_on and not clear_follow_up
-            else None
-        )
+        chosen_follow_up_at = follow_up_at
+        chosen_follow_up_on = follow_up_on or (follow_up_at.date() if follow_up_at else None)
+        entering_open = status in OPEN_STATUSES and status != current.status
+        if chosen_follow_up_on is None and entering_open and not clear_follow_up:
+            chosen_follow_up_on = today + timedelta(days=FOLLOW_UP_DAYS)
+            chosen_follow_up_at = _default_follow_up_at(today)
         self.update(
             app_id,
             status=status,
             notes=notes,
             applied_on=applied_on,
             applied_at=chosen_applied_at,
-            follow_up_on=follow_up,
+            follow_up_on=chosen_follow_up_on,
+            follow_up_at=chosen_follow_up_at,
             clear_follow_up=clear_follow_up,
         )
         return self.get(app_id)
 
-    def set_follow_up(self, app_id: int, follow_up_on: date | None) -> Application | None:
-        """Move the reminder to a date, or remove it with None. The status stays."""
+    def set_follow_up(
+        self,
+        app_id: int,
+        follow_up_on: date | None,
+        follow_up_at: datetime | None = None,
+    ) -> Application | None:
+        """Move the reminder to a date/time, or remove it with None. The status stays."""
         if self.get(app_id) is None:
             return None
-        self.update(app_id, follow_up_on=follow_up_on, clear_follow_up=follow_up_on is None)
+        if follow_up_at is not None and follow_up_on is None:
+            follow_up_on = follow_up_at.date()
+        self.update(
+            app_id,
+            follow_up_on=follow_up_on,
+            follow_up_at=follow_up_at,
+            clear_follow_up=follow_up_on is None and follow_up_at is None,
+        )
         return self.get(app_id)
 
-    def due(self, today: date) -> list[Application]:
-        """Open applications whose follow-up date has come."""
-        return [
-            a
-            for a in self.list_all()
-            if a.follow_up_on and a.follow_up_on <= today and a.status in OPEN_STATUSES
-        ]
+    def due(self, today: date, now: datetime | None = None) -> list[Application]:
+        """Open applications whose follow-up date (and time, when set) has come."""
+        now_utc = _as_utc(now) if now is not None else None
+        out: list[Application] = []
+        for a in self.list_all():
+            if a.status not in OPEN_STATUSES or a.follow_up_on is None:
+                continue
+            if a.follow_up_at is not None and now_utc is not None:
+                if _as_utc(a.follow_up_at) <= now_utc:
+                    out.append(a)
+            elif a.follow_up_on <= today:
+                out.append(a)
+        return out
 
     def find_by_hash(self, jd_hash: str) -> list[Application]:
         with connect(self.db_path) as conn:

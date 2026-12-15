@@ -34,6 +34,8 @@ def connect(path: Path) -> Iterator[sqlite3.Connection]:
         columns = {row["name"] for row in conn.execute("PRAGMA table_info(applications)")}
         if "follow_up_on" not in columns:
             conn.execute("ALTER TABLE applications ADD COLUMN follow_up_on TEXT")
+        if "follow_up_at" not in columns:
+            conn.execute("ALTER TABLE applications ADD COLUMN follow_up_at TEXT")
         if "updated_at" not in columns:
             # Existing rows were last changed no earlier than they were created.
             conn.execute("ALTER TABLE applications ADD COLUMN updated_at TEXT")

@@ -90,9 +90,19 @@ def _sort_rows(rows: list[Application], sort: str, direction: str) -> list[Appli
             + undated
         )
     if sort == "follow_up":
-        dated = [a for a in rows if a.follow_up_on is not None]
-        undated = [a for a in rows if a.follow_up_on is None]
-        return sorted(dated, key=lambda a: a.follow_up_on or date.min, reverse=reverse) + undated
+        dated = [a for a in rows if a.follow_up_on is not None or a.follow_up_at is not None]
+        undated = [a for a in rows if a.follow_up_on is None and a.follow_up_at is None]
+        return (
+            sorted(
+                dated,
+                key=lambda a: (
+                    a.follow_up_on or (a.follow_up_at.date() if a.follow_up_at else date.min),
+                    _utc(a.follow_up_at) if a.follow_up_at else datetime.min.replace(tzinfo=UTC),
+                ),
+                reverse=reverse,
+            )
+            + undated
+        )
     return sorted(rows, key=lambda a: str(getattr(a, sort)).casefold(), reverse=reverse)
 
 
@@ -239,7 +249,7 @@ async def tracker_page(
     s = request.app.state.settings
     files_by_id = {a.id: _app_files(s.output_dir, s.link_dir, a) for a in rows if a.id is not None}
     counts = {s: sum(1 for a in all_rows if a.status == s) for s in STATUSES}
-    due = repo.due(date.today())
+    due = repo.due(date.today(), now=datetime.now(UTC))
     due_ids = [a.id for a in due if a.id is not None]
     due_query = id_query(due_ids)
     ctx = {
@@ -373,7 +383,7 @@ async def tracker_file(request: Request, app_id: int, filename: str) -> Response
 async def tracker_due_json(request: Request) -> Response:
     """Return open applications whose follow-up reminder is due today."""
     today = date.today()
-    due = _repo(request).due(today)
+    due = _repo(request).due(today, now=datetime.now(UTC))
     return JSONResponse(
         {
             "today": today.isoformat(),
@@ -474,6 +484,30 @@ async def tracker_compare(request: Request, a: int, b: int, lang: str = "") -> R
     return render_page(request, "tracker_compare.html", ctx)
 
 
+def _parse_follow_up(raw: str) -> tuple[date | None, datetime | None]:
+    """Accept YYYY-MM-DDTHH:MM (datetime-local) or YYYY-MM-DD (plain date)."""
+    text = raw.strip()
+    if not text:
+        return None, None
+    if "T" in text or " " in text:
+        dt = datetime.fromisoformat(text)
+        if dt.tzinfo is None:
+            dt = dt.astimezone()
+        return dt.date(), dt
+    return date.fromisoformat(text), None
+
+
+def _snooze_target(app: Application) -> tuple[date, datetime | None]:
+    later = date.today() + timedelta(days=FOLLOW_UP_DAYS)
+    if app.follow_up_at is None:
+        return later, None
+    local_old = app.follow_up_at.astimezone()
+    later_dt = datetime(
+        later.year, later.month, later.day, local_old.hour, local_old.minute
+    ).astimezone()
+    return later, later_dt
+
+
 @router.post("/tracker/follow-up/all")
 async def tracker_follow_up_all(
     request: Request,
@@ -486,11 +520,15 @@ async def tracker_follow_up_all(
         return error_page(request, ProfileValidationError("Unknown reminder action."), "/tracker")
     repo = _repo(request)
     wanted = set(ids)
-    chosen = [a for a in repo.due(date.today()) if a.id in wanted]
+    chosen = [a for a in repo.due(date.today(), now=datetime.now(UTC)) if a.id in wanted]
     later = date.today() + timedelta(days=FOLLOW_UP_DAYS) if action == "snooze" else None
     for a in chosen:
         if a.id is not None:
-            repo.set_follow_up(a.id, later)
+            if action == "snooze":
+                snooze_day, snooze_at = _snooze_target(a)
+                repo.set_follow_up(a.id, snooze_day, snooze_at)
+            else:
+                repo.set_follow_up(a.id, None, None)
     n = len(chosen)
     noun = "application" if n == 1 else "applications"
     if n == 0:
@@ -512,8 +550,18 @@ async def tracker_follow_up(
     """Done removes the reminder; Snooze moves it a week from today. The status stays."""
     if action not in ("done", "snooze"):
         return error_page(request, ProfileValidationError("Unknown reminder action."), "/tracker")
-    later = date.today() + timedelta(days=FOLLOW_UP_DAYS) if action == "snooze" else None
-    updated = _repo(request).set_follow_up(app_id, later)
+    repo = _repo(request)
+    current = repo.get(app_id)
+    if current is None:
+        return error_page(
+            request, ProfileValidationError("That application does not exist."), "/tracker"
+        )
+    if action == "snooze":
+        later, later_at = _snooze_target(current)
+        updated = repo.set_follow_up(app_id, later, later_at)
+    else:
+        later, later_at = None, None
+        updated = repo.set_follow_up(app_id, None, None)
     if updated is None:
         return error_page(
             request, ProfileValidationError("That application does not exist."), "/tracker"
@@ -522,7 +570,8 @@ async def tracker_follow_up(
     if later is None:
         set_flash(request, f"Followed up: {name}. Its reminder is removed.")
     else:
-        set_flash(request, f"Snoozed: {name}. You will be reminded on {later.isoformat()}.")
+        when = later_at.strftime("%Y-%m-%d %H:%M") if later_at else later.isoformat()
+        set_flash(request, f"Snoozed: {name}. You will be reminded on {when}.")
     return redirect(_back_to_panel(back))
 
 
@@ -536,11 +585,13 @@ async def tracker_update(
     back: str = Form(""),
 ) -> Response:
     try:
-        follow_up_on = date.fromisoformat(follow_up) if follow_up.strip() else None
+        follow_up_on, follow_up_at = _parse_follow_up(follow_up)
     except ValueError:
         return error_page(
             request,
-            ProfileValidationError("The reminder date must look like 2026-11-20."),
+            ProfileValidationError(
+                "The reminder date and time must be valid (for example 2026-11-20 09:00)."
+            ),
             "/tracker",
         )
     if status not in STATUSES:
@@ -549,15 +600,21 @@ async def tracker_update(
         )
     repo = _repo(request)
     current = repo.get(app_id)
-    # An emptied "Remind me on" box removes the reminder. One that was empty already stays
-    # empty, so the first move to "applied" still plans the usual follow-up.
-    clear = follow_up_on is None and current is not None and current.follow_up_on is not None
+    # An emptied "Remind me on" box removes an existing reminder. One that was empty already stays
+    # unset so switching to "applied" or "interview" still plans the default 7-day follow-up.
+    clear = (
+        follow_up_on is None
+        and follow_up_at is None
+        and current is not None
+        and (current.follow_up_on is not None or current.follow_up_at is not None)
+    )
     updated = repo.set_status(
         app_id,
         status,  # type: ignore[arg-type]
         date.today(),
         notes.strip()[:2000],
         follow_up_on,
+        follow_up_at=follow_up_at,
         clear_follow_up=clear,
     )
     if updated is None:

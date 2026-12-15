@@ -318,3 +318,65 @@ def test_import_skips_applications_that_are_already_listed(
     assert sorted((a.company, a.role, a.job_id) for a in repo.list_all()) == [
         ("Acme", "Dev", "Ac"), ("Acme", "Dev", "OTHER-9"), ("Acme", "Ops", "Ac"), ("Zed", "Dev", "Z1"),
     ]  # fmt: skip
+
+
+def test_applied_and_interview_default_to_seven_day_reminder(tmp_path: Path) -> None:
+    repo = TrackerRepo(tmp_path / "t.db")
+    first = _add(repo, "Acme")
+    second = _add(repo, "Beta")
+    assert first.id is not None and second.id is not None
+
+    # Moving draft -> interview plans a 7-day follow-up by default.
+    iv = repo.set_status(first.id, "interview", date(2026, 11, 10))
+    assert iv is not None and iv.follow_up_on == date(2026, 11, 17)
+
+    # Moving draft -> applied -> interview resets the default 7-day reminder on the new stage.
+    ap = repo.set_status(second.id, "applied", date(2026, 11, 1))
+    assert ap is not None and ap.follow_up_on == date(2026, 11, 8)
+    ap_iv = repo.set_status(second.id, "interview", date(2026, 11, 5))
+    assert ap_iv is not None and ap_iv.follow_up_on == date(2026, 11, 12)
+
+    # Explicit clear removes both date and timestamp instead of re-applying default.
+    cleared = repo.set_status(second.id, "applied", date(2026, 11, 6), clear_follow_up=True)
+    assert cleared is not None and cleared.follow_up_on is None and cleared.follow_up_at is None
+
+
+def test_follow_up_datetime_picker_saves_time_and_respects_due_time(
+    client: TestClient, tmp_path: Path
+) -> None:
+    repo = TrackerRepo(tmp_path / "data" / "tailrd.db")
+    app = _add(repo, "Acme")
+    assert app.id is not None
+
+    # Tracker form uses a calendar date+time picker (<input type="datetime-local">).
+    html = client.get("/tracker").text
+    assert f'id="follow-{app.id}" name="follow_up" type="datetime-local"' in html
+
+    # Saving a datetime-local value stores both date and timestamp.
+    saved = client.post(
+        f"/tracker/{app.id}", data={"status": "interview", "follow_up": "2026-12-20T14:30"}
+    )
+    assert saved.status_code == 200
+    stored = repo.get(app.id)
+    assert stored is not None
+    assert stored.follow_up_on == date(2026, 12, 20)
+    assert stored.follow_up_at is not None
+    assert (stored.follow_up_at.hour, stored.follow_up_at.minute) == (14, 30)
+
+    # Time-aware due check: not due 5 minutes before, due at the chosen minute.
+    before = datetime(2026, 12, 20, 14, 25, tzinfo=stored.follow_up_at.tzinfo)
+    at_time = datetime(2026, 12, 20, 14, 30, tzinfo=stored.follow_up_at.tzinfo)
+    assert repo.due(date(2026, 12, 20), now=before) == []
+    assert [a.id for a in repo.due(date(2026, 12, 20), now=at_time)] == [app.id]
+
+    # Snoozing preserves the chosen hour and minute 7 days from today.
+    snoozed = client.post(f"/tracker/{app.id}/follow-up", data={"action": "snooze"})
+    assert snoozed.status_code == 200
+    after_snooze = repo.get(app.id)
+    assert after_snooze is not None and after_snooze.follow_up_at is not None
+    assert (after_snooze.follow_up_at.hour, after_snooze.follow_up_at.minute) == (14, 30)
+
+    # Clearing the field removes both date and timestamp.
+    client.post(f"/tracker/{app.id}", data={"status": "interview", "follow_up": ""})
+    cleared = repo.get(app.id)
+    assert cleared is not None and cleared.follow_up_on is None and cleared.follow_up_at is None

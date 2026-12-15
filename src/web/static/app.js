@@ -1422,12 +1422,65 @@
         const timeEl = el.querySelector(".dt-time");
         if (dateEl && timeEl) {
           dateEl.textContent = dFmt.format(d);
-          timeEl.textContent = tFmt.format(d);
+          if (el.hasAttribute("data-due-rel")) {
+            const now = new Date();
+            const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            const day = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+            const diff = Math.round((day.getTime() - today.getTime()) / 86400000);
+            const overdue = d.getTime() <= now.getTime();
+            timeEl.classList.toggle("is-due", overdue);
+            let rel;
+            if (diff > 1) rel = `In ${diff} days`;
+            else if (diff === 1) rel = "Tomorrow";
+            else if (diff === 0) rel = overdue ? "Due now" : "Today";
+            else if (diff === -1) rel = "1 day overdue";
+            else rel = `${Math.abs(diff)} days overdue`;
+            timeEl.textContent = `${tFmt.format(d)} · ${rel}`;
+          } else {
+            timeEl.textContent = tFmt.format(d);
+          }
         } else {
           el.textContent = `${dFmt.format(d)}, ${tFmt.format(d)}`;
         }
         el.title = dtFull.format(d);
       }
+    });
+  }
+  function toLocalInputValue(d) {
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+  // Auto-fill the calendar date+time reminder (+7 days by default) when switching status to applied or interview.
+  function wireFollowUpDefaults(root = document) {
+    root.querySelectorAll("input[data-follow-up-input]").forEach((input) => {
+      if (input.dataset.followUpWired) return;
+      input.dataset.followUpWired = "1";
+      const iso = input.getAttribute("data-follow-up-iso");
+      if (iso) {
+        const parsed = new Date(iso);
+        if (!Number.isNaN(parsed.getTime())) input.value = toLocalInputValue(parsed);
+      }
+      input.addEventListener("input", () => {
+        input.dataset.userEdited = "1";
+      });
+    });
+    root.querySelectorAll("select[data-status-select]").forEach((sel) => {
+      if (sel.dataset.statusSelectWired) return;
+      sel.dataset.statusSelectWired = "1";
+      sel.addEventListener("change", () => {
+        const form = sel.closest("form");
+        const input = form && form.querySelector("input[data-follow-up-input]");
+        if (!input) return;
+        const val = sel.value;
+        if (val !== "applied" && val !== "interview") return;
+        const switched = val !== sel.dataset.initialStatus;
+        if (!input.value || (!input.dataset.userEdited && switched)) {
+          const days = Number(input.dataset.defaultDays) || 7;
+          const target = new Date(Date.now() + days * 86400000);
+          target.setSeconds(0, 0);
+          input.value = toLocalInputValue(target);
+        }
+      });
     });
   }
   // Wire Gmail folder preset pills (Recommended / Include archive / Inbox only).
@@ -1462,10 +1515,12 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     formatLocalTimes();
+    wireFollowUpDefaults();
     wireFolderPickers();
   });
   document.addEventListener("tailrd:page-updated", () => {
     formatLocalTimes();
+    wireFollowUpDefaults();
     wireFolderPickers();
   });
 })();

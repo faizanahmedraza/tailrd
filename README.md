@@ -4,6 +4,12 @@ Tailored to the role. True to your work. Tailrd runs on your own computer: keep 
 
 It never makes up jobs, degrees, or numbers. Anything your profile does not cover becomes a short question for you. Your photo, signature, and personal details stay on your computer and are never sent to an AI model.
 
+## Demo video
+
+[![Watch the Tailrd demo video](docs/assets/demo-preview.png)](https://www.faizanahmedraza.com/demos/tailrd_demo.mp4)
+
+[Watch the demo video (MP4)](https://www.faizanahmedraza.com/demos/tailrd_demo.mp4)
+
 ## What you need
 
 - Python 3.11 or newer

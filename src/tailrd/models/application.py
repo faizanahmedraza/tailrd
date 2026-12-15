@@ -22,6 +22,7 @@ class Application(TailrdModel):
     applied_on: date | None = None
     applied_at: datetime | None = None
     follow_up_on: date | None = None
+    follow_up_at: datetime | None = None
     notes: str = ""
     run_dir: str = ""
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
@@ -38,4 +39,12 @@ class Application(TailrdModel):
             return self.applied_at
         if self.applied_on is not None:
             return datetime(self.applied_on.year, self.applied_on.month, self.applied_on.day)
+        return None
+
+    @property
+    def follow_up_moment(self) -> datetime | None:
+        if self.follow_up_at is not None:
+            return self.follow_up_at
+        if self.follow_up_on is not None:
+            return datetime(self.follow_up_on.year, self.follow_up_on.month, self.follow_up_on.day)
         return None

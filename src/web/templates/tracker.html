@@ -64,7 +64,7 @@
   <ul class="follow-up-list">
     {% for a in due %}
     <li>
-      <span><a class="muted" href="/tracker?{{ {'q': '#' ~ a.id, 'per_page': per_page, 'fu': 1} | urlencode }}" title="Show only this application">#{{ a.id }}</a> {{ a.company }}, {{ a.role }} <span class="muted">(since {{ a.follow_up_on.isoformat() }})</span></span>
+      <span><a class="muted" href="/tracker?{{ {'q': '#' ~ a.id, 'per_page': per_page, 'fu': 1} | urlencode }}" title="Show only this application">#{{ a.id }}</a> {{ a.company }}, {{ a.role }} <span class="muted">(since {% if a.follow_up_at %}{{ a.follow_up_at.astimezone().strftime('%Y-%m-%d %H:%M') }}{% else %}{{ a.follow_up_on.isoformat() }}{% endif %})</span></span>
       <span class="follow-up-actions">
         <form method="post" action="/tracker/{{ a.id }}/follow-up">
           <input type="hidden" name="back" value="{{ back }}">
@@ -145,7 +145,8 @@
           <td class="col-status" data-label="Status"><span class="badge {% if a.status in ('offer', 'interview') %}badge-success{% elif a.status == 'applied' %}badge-primary{% elif a.status == 'rejected' %}badge-danger{% else %}badge-muted{% endif %}">{{ a.status | capitalize }}</span></td>
           {% set applied_dt = a.applied_moment.astimezone() if a.applied_moment else none %}
           <td class="col-date" data-label="Applied">{% if applied_dt %}<time datetime="{{ applied_dt.isoformat() }}" data-local-time="datetime" title="{{ applied_dt.strftime('%d %b %Y, %H:%M').lstrip('0') }}"><span class="dt-date">{{ applied_dt.strftime('%d %b %Y').lstrip('0') }}</span><span class="dt-time">{{ applied_dt.strftime('%H:%M') }}</span></time>{% else %}-{% endif %}</td>
-          <td class="col-date" data-label="Reminder">{% if a.follow_up_on %}<time datetime="{{ a.follow_up_on.isoformat() }}" data-local-time="date"{% if a.status in ('applied', 'interview') %} data-due-rel="1"{% endif %} title="{{ a.follow_up_on.strftime('%d %b %Y').lstrip('0') }}"><span class="dt-date">{{ a.follow_up_on.strftime('%d %b %Y').lstrip('0') }}</span><span class="dt-time">{% if a.status in ('applied', 'interview') %}Reminder{% else %}&nbsp;{% endif %}</span></time>{% else %}-{% endif %}</td>
+          {% set fu_dt = a.follow_up_at.astimezone() if a.follow_up_at else none %}
+          <td class="col-date" data-label="Reminder">{% if fu_dt %}<time datetime="{{ fu_dt.isoformat() }}" data-local-time="datetime"{% if a.status in ('applied', 'interview') %} data-due-rel="1"{% endif %} title="{{ fu_dt.strftime('%d %b %Y, %H:%M').lstrip('0') }}"><span class="dt-date">{{ fu_dt.strftime('%d %b %Y').lstrip('0') }}</span><span class="dt-time">{{ fu_dt.strftime('%H:%M') }}</span></time>{% elif a.follow_up_on %}<time datetime="{{ a.follow_up_on.isoformat() }}" data-local-time="date"{% if a.status in ('applied', 'interview') %} data-due-rel="1"{% endif %} title="{{ a.follow_up_on.strftime('%d %b %Y').lstrip('0') }}"><span class="dt-date">{{ a.follow_up_on.strftime('%d %b %Y').lstrip('0') }}</span><span class="dt-time">{% if a.status in ('applied', 'interview') %}Reminder{% else %}&nbsp;{% endif %}</span></time>{% else %}-{% endif %}</td>
           {% set changed = a.last_changed.astimezone() %}
           <td class="col-date" data-label="Updated"><time datetime="{{ changed.isoformat() }}" data-local-time="datetime" title="{{ changed.strftime('%d %b %Y, %H:%M').lstrip('0') }}"><span class="dt-date">{{ changed.strftime('%d %b %Y').lstrip('0') }}</span><span class="dt-time">{{ changed.strftime('%H:%M') }}</span></time></td>
           <td class="col-action" data-label="Actions">{{ app_actions(a, "/tracker?" ~ (query | urlencode) ~ "&page=" ~ page) }}</td>
@@ -158,13 +159,14 @@
               <div class="tracker-edit">
                 <div>
                   <label for="status-{{ a.id }}">Status</label>
-                  <select id="status-{{ a.id }}" name="status">
+                  <select id="status-{{ a.id }}" name="status" data-status-select data-initial-status="{{ a.status }}">
                     {% for s in statuses %}<option value="{{ s }}"{% if s == a.status %} selected{% endif %}>{{ s | capitalize }}</option>{% endfor %}
                   </select>
                 </div>
                 <div>
                   <label for="follow-{{ a.id }}">Remind me on</label>
-                  <input id="follow-{{ a.id }}" name="follow_up" type="text" value="{{ a.follow_up_on.isoformat() if a.follow_up_on else '' }}" placeholder="2026-11-20" inputmode="numeric">
+                  {% set fu_input = fu_dt.strftime('%Y-%m-%dT%H:%M') if fu_dt else (a.follow_up_on.isoformat() ~ 'T09:00' if a.follow_up_on else '') %}
+                  <input id="follow-{{ a.id }}" name="follow_up" type="datetime-local" value="{{ fu_input }}" data-follow-up-input data-default-days="{{ snooze_days }}"{% if a.follow_up_at %} data-follow-up-iso="{{ a.follow_up_at.isoformat() }}"{% endif %}>
                 </div>
                 <div class="tracker-note">
                   <label for="notes-{{ a.id }}">Note</label>

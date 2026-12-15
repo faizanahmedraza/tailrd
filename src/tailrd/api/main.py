@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import secrets
 from collections.abc import Awaitable, Callable
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -223,7 +223,7 @@ def create_app(settings: Settings | None = None, llm: LlmClient | None = None) -
             profile = None
         repo = TrackerRepo(settings.data_dir / "tailrd.db")
         all_apps = repo.list_all()
-        due_apps = repo.due(date.today())
+        due_apps = repo.due(date.today(), now=datetime.now(UTC))
         flash, request.app.state.flash = request.app.state.flash, None
         ctx = {
             "flash": flash,

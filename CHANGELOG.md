@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.35.1 (2026-12-15)
+
+- Added a calendar date & time picker (`<input type="datetime-local">`) for **Remind me on** in the Applications tracker (`tracker.html`, `home.html`, `app.css`, `app.js`, `models/application.py`, `tracker/db.py`, `tracker/repo.py`, `routes_tracker.py`, `api/main.py`):
+  - Auto-migrated `follow_up_at` alongside `follow_up_on` for time-aware due checks, chronological sorting, and time-preserving snoozing while staying backward-compatible with plain `YYYY-MM-DD` inputs.
+  - Defaulted reminders to **+7 days** (date + time) both on the backend and live in the UI picker whenever status changes to **Applied** or **Interview**, while preserving any manually chosen date/time or explicit clear.
+  - Added unit and Playwright browser tests in `tests/unit/test_tracker_extras.py` and `tests/integration/test_a11y.py`.
+- Added a **Demo video** section with a real Home UI preview thumbnail (`docs/assets/demo-preview.png`) to `README.md`.
+
 ## 0.35.0 (2026-12-14)
 
 - Full Web UI redesign (PR #1):

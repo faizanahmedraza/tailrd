@@ -70,7 +70,7 @@
   <ul class="to-do">
     {% for a in due_apps[:4] %}
     <li>
-      <span class="to-do-what"><strong>{{ a.company }}</strong><span>{{ a.role }}, due since {{ a.follow_up_on.strftime('%d %b').lstrip('0') }}</span></span>
+      <span class="to-do-what"><strong>{{ a.company }}</strong><span>{{ a.role }}, due since {% if a.follow_up_at %}{{ a.follow_up_at.astimezone().strftime('%d %b, %H:%M').lstrip('0') }}{% else %}{{ a.follow_up_on.strftime('%d %b').lstrip('0') }}{% endif %}</span></span>
       <form method="post" action="/tracker/{{ a.id }}/follow-up">
         <input type="hidden" name="back" value="/">
         <button type="submit" name="action" value="done" class="sm" aria-label="Done: followed up with {{ a.company }}, {{ a.role }}. Removes the reminder.">Done</button>
