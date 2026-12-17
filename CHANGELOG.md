@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.36.2 (2026-12-17)
+
+- Added automatic GitHub Releases via `.github/workflows/release.yml`: pushing any `v*` tag (or running manually via `workflow_dispatch`) now extracts that version's notes from `CHANGELOG.md` and publishes a GitHub Release automatically.
+
 ## 0.36.1 (2026-12-17)
 
 - **Only fitting skills on the CV:** a short skill heading is no longer filled with unrelated skills. Skills that the job does not ask for and that no job, project or degree shows are left out (named in the report notes), headings that do not fit the job go, long project technology lists are cut to the relevant ones, and `"point cloud"` no longer false-matches `"cloud"` (`generate/cv_writer.py`, `tests/unit/test_cv_writer.py`).
