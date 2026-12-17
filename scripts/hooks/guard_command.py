@@ -50,6 +50,7 @@ class GuardDecision:
     decision: str  # "allow", "deny", "ask"
     reason: str
     auto_approve: bool = False  # on the safe-command allowlist: skip the agent's own prompt
+    force_ask: bool = False  # explicitly ask even when an agent's own allow rules might match
 
 
 def _resolve_repo_relative(raw_path: str, repo_root: Path = REPO_ROOT) -> tuple[Path | None, Path]:
@@ -147,6 +148,10 @@ def evaluate_shell_command(
     for rule in active_policy.deny_commands:
         if rule.pattern.search(stripped):
             return GuardDecision("deny", rule.reason)
+
+    for rule in active_policy.ask_commands:
+        if rule.pattern.search(stripped):
+            return GuardDecision("ask", rule.reason, force_ask=True)
 
     if not SHELL_META_RE.search(stripped):
         for allow_pattern in active_policy.allow_commands:
@@ -283,7 +288,7 @@ def format_response(
     if caller == "codex":
         return _codex_response(result, event)
     # Claude Code PreToolUse hookSpecificOutput format.
-    if result.decision == "ask":
+    if result.decision == "ask" and not result.force_ask:
         return {}
     return {
         "hookSpecificOutput": {
@@ -306,11 +311,11 @@ def _codex_response(result: GuardDecision, event: str) -> dict[str, Any]:
         return {"hookSpecificOutput": {"hookEventName": event, "decision": behavior}}
     if result.decision == "deny":
         return _codex_deny(result.reason)
-    if result.decision == "ask" and "guardrail" in result.reason.lower():
-        # Codex hooks cannot ask the user, so a guardrail edit is handed back to the user.
+    if result.decision == "ask" and (result.force_ask or "guardrail" in result.reason.lower()):
+        # Codex hooks cannot ask the user, so sensitive actions are handed back to the user.
         return _codex_deny(
-            f"{result.reason} Codex cannot ask from a hook: show the user the exact change and "
-            "let them apply it themselves."
+            f"{result.reason} Codex cannot ask from a hook: ask the user first or let them "
+            "run it themselves."
         )
     return {}
 

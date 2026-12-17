@@ -101,6 +101,7 @@ def graph_command() -> None:
 @handle_errors
 def backup(
     target: Path = typer.Argument(..., help="A folder (the file gets a dated name) or a new .zip"),
+    yes: bool = typer.Option(False, "--yes", "-y", help="Skip the confirmation."),
 ) -> None:
     """Save profiles, tracker, job folders and settings in one ZIP (no API keys)."""
     settings = get_settings()
@@ -114,6 +115,12 @@ def backup(
                 f"Choose a place outside {folder}, best on another drive: a backup next to the "
                 "data is lost with it."
             )
+    if not yes:
+        typer.echo(
+            "This saves an unencrypted ZIP with your profiles, tracker, job folders and settings "
+            f"(no API keys) to {target}."
+        )
+        typer.confirm("Create this backup?", abort=True)
     write_backup(settings, target)
     typer.echo(f"Saved {target} ({target.stat().st_size / 1_000_000:.1f} MB).")
     typer.echo("The file is not encrypted and holds personal data. Keep it somewhere safe.")

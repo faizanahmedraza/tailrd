@@ -742,3 +742,38 @@ def test_local_policy_example_is_valid_and_documents_every_choice(tmp_path: Path
             assert merged[key] == value, f"{key} is not a valid value"
     help_keys = {k.removeprefix("_") for k in example["automation"] if k.startswith("_")}
     assert set(policy_mod.AUTOMATION_DEFAULTS) - {"stop_on"} <= help_keys
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        r"tailrd backup E:\backups",
+        ".venv/bin/tailrd backup /tmp/tailrd.zip",
+        r".\.venv\Scripts\tailrd.exe backup E:\ --yes",
+    ],
+)
+def test_guard_always_asks_for_tailrd_backup_across_agents(command: str, tmp_path: Path) -> None:
+    decision = guard.evaluate_shell_command(command)
+    assert decision.decision == "ask" and not decision.auto_approve and decision.force_ask
+    assert "backup" in decision.reason.lower()
+
+    # Even a machine-local allow_commands override cannot auto-approve `tailrd backup`.
+    agents_dir = tmp_path / ".agents"
+    agents_dir.mkdir()
+    (agents_dir / "policy.json").write_text(
+        (REPO_ROOT / ".agents" / "policy.json").read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    (agents_dir / "policy.local.json").write_text(
+        json.dumps({"allow_commands": [r"^.*tailrd.*backup.*$"]}), encoding="utf-8"
+    )
+    merged = policy_mod.load_policy(tmp_path)
+    forced = guard.evaluate_shell_command(command, repo_root=tmp_path, policy=merged)
+    assert forced.decision == "ask" and not forced.auto_approve and forced.force_ask
+
+    assert guard.format_response("antigravity", decision)["decision"] == "ask"
+    assert guard.format_response("cursor", decision)["permission"] == "ask"
+    claude_out = guard.format_response("claude", decision)["hookSpecificOutput"]
+    assert claude_out["permissionDecision"] == "ask"
+    codex_pre = guard.format_response("codex", decision, "PreToolUse")["hookSpecificOutput"]
+    assert codex_pre["permissionDecision"] == "deny"
+    assert guard.format_response("codex", decision, "PermissionRequest") == {}

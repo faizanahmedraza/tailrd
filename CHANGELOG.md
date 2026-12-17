@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.36.3 (2026-12-17)
+
+- **Always ask before running `tailrd backup`:**
+  - Added interactive confirmation (`Create this backup?`, with `--yes`/`-y` mirroring `tailrd restore`) to `tailrd backup` (`src/tailrd/cli.py`).
+  - Added `ask_commands` to `.agents/policy.json`, `scripts/hooks/policy.py`, and `scripts/hooks/guard_command.py` (evaluated before `allow_commands`), plus `Bash(*tailrd backup*)` in `.claude/settings.json` (`permissions.ask`) and rule 7 in `AGENTS.md`, so no AI agent can run `tailrd backup` automatically without explicit user approval across Antigravity, Claude Code, Codex, and Cursor / Grok Build.
+  - Added unit and CLI test coverage in `tests/unit/test_agent_hooks.py` and `tests/integration/test_backup.py`.
+
 ## 0.36.2 (2026-12-17)
 
 - Added automatic GitHub Releases via `.github/workflows/release.yml`: pushing any `v*` tag (or running manually via `workflow_dispatch`) now extracts that version's notes from `CHANGELOG.md` and publishes a GitHub Release automatically.

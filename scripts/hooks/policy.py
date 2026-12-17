@@ -73,6 +73,7 @@ class AgentPolicy:
     allow_commands: tuple[re.Pattern[str], ...]
     deny_commands: tuple[DenyRule, ...]
     post_edit: PostEditConfig
+    ask_commands: tuple[DenyRule, ...] = ()
 
 
 def _split_rel(raw: str) -> tuple[str, ...]:
@@ -234,6 +235,7 @@ def load_policy(repo_root: Path = REPO_ROOT) -> AgentPolicy:
     )
 
     allow_commands = tuple(_compile_patterns(_merge_list(base, local, "allow_commands")))
+    ask_commands = tuple(_compile_deny_rules(_merge_list(base, local, "ask_commands")))
     deny_commands = tuple(_compile_deny_rules(_merge_list(base, local, "deny_commands")))
 
     base_pe = _subdict(base, "post_edit")
@@ -266,6 +268,7 @@ def load_policy(repo_root: Path = REPO_ROOT) -> AgentPolicy:
         allow_commands=allow_commands,
         deny_commands=deny_commands,
         post_edit=post_edit,
+        ask_commands=ask_commands,
     )
 
 

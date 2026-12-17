@@ -234,13 +234,15 @@ def test_command_line(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         usb = tmp_path / "usb"
         usb.mkdir()
         run = CliRunner().invoke
-        assert run(cli, ["backup", str(usb)]).exit_code == 0
+        assert run(cli, ["backup", str(usb)], input="n\n").exit_code == 1
+        assert not list(usb.iterdir())
+        assert run(cli, ["backup", str(usb)], input="y\n").exit_code == 0
         (file,) = usb.iterdir()
         content = file.read_bytes()
-        assert run(cli, ["backup", str(file)]).exit_code == 1  # never replaces a file
+        assert run(cli, ["backup", str(file)], input="y\n").exit_code == 1  # never replaces a file
         assert file.read_bytes() == content
         for bad in (settings.data_dir, settings.output_dir / "b.zip", tmp_path / "none" / "b.zip"):
-            assert run(cli, ["backup", str(bad)]).exit_code == 1
+            assert run(cli, ["backup", str(bad)], input="y\n").exit_code == 1
 
         _fill(settings, "Globex")
         assert run(cli, ["restore", str(file)], input="n\n").exit_code == 1

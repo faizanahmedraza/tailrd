@@ -52,6 +52,9 @@
       "mcp__tailrd__tracker_set_status",
       "mcp__playwright"
     ],
+    "ask": [
+      "Bash(*tailrd backup*)"
+    ],
     "deny": [
       "Read(.env)",
       "Edit(.env)",

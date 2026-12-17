@@ -32,6 +32,13 @@
     "^(?:\\./)?scripts/hooks/run_python\\.sh\\s+scripts/hooks/policy\\.py\\s+automation$",
     "^scripts\\\\hooks\\\\run_python\\.cmd\\s+scripts\\\\hooks\\\\policy\\.py\\s+automation$"
   ],
+  "ask_commands": [
+    {
+      "pattern": "\\btailrd(?:\\.exe)?\\s+backup\\b",
+      "reason": "Creating a backup (`tailrd backup`) writes an unencrypted ZIP of personal data and always requires explicit user confirmation.",
+      "ignore_case": true
+    }
+  ],
   "deny_commands": [
     {
       "pattern": "\\brm\\s+(?:-[A-Za-z]*r[A-Za-z]*f|-[A-Za-z]*f[A-Za-z]*r|-r\\s+-f|-f\\s+-r)\\b",
