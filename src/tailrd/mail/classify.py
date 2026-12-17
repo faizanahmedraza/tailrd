@@ -88,6 +88,25 @@ _RULES: dict[MailKind, list[tuple[re.Pattern[str], int]]] = {
             2,
         ),
         (
+            # "move forward with candidates whose experience more closely matches": the comparison
+            # is needed, since receipts also say "we move forward with candidates who qualify"
+            _rx(
+                r"\b(?:move|moving|go|going|proceed|proceeding|advance|advancing|continue|"
+                r"continuing) (?:forward |ahead )?with (?:the |those |some )?"
+                r"(?:candidates|applicants) (?:whose|who|that)\b[^.!?\n]{0,60}"
+                r"\b(?:more|better|closer|closely|stronger)\b"
+            ),
+            2,
+        ),
+        (
+            _rx(
+                r"\bentschieden\b[^.!?\n]{0,40}\bmit (?:kandidat|bewerber|bewerbenden|personen)"
+                r"[^.!?\n]{0,60}\b(?:deren|die)\b[^.!?\n]{0,60}"
+                r"\b(?:besser|mehr|eher|näher|genauer|stärker)\b"
+            ),
+            2,
+        ),
+        (
             _rx(
                 r"\b(?:decided|chosen) to (?:pursue|move forward with|proceed with|go with|focus on) "
                 r"(?:other|another)"
@@ -113,10 +132,59 @@ _RULES: dict[MailKind, list[tuple[re.Pattern[str], int]]] = {
         (_rx(r"\b(?:not|isn't|aren't) (?:the right|a) (?:fit|match) (?:for|at this time)\b"), 2),
         (
             _rx(
-                r"\b(?:more closely|better) (?:match(?:ed)?|align(?:ed)?) (?:with )?"
-                r"(?:the|our) (?:requirements|role|position|needs)\b"
+                r"\b(?:more closely|better) (?:match(?:ed|es)?|align(?:ed|s)?) (?:with )?"
+                r"(?:the|our) (?:specific |current )?(?:requirements|role|position|needs)\b"
             ),
             1,
+        ),
+        (
+            _rx(
+                r"\bnot (?:to )?(?:take|taking|move|moving|progress|progressing|advance|advancing) "
+                r"your (?:application|candidacy|profile) (?:further|forward|ahead|to the next)\b"
+            ),
+            2,
+        ),
+        (
+            _rx(
+                r"\b(?:application|candidacy|profile|you) (?:was|were|is|are) (?:unfortunately )?"
+                r"not (?:selected|successful|shortlisted|chosen)\b"
+            ),
+            2,
+        ),
+        (
+            _rx(
+                r"\bno longer (?:be )?(?:being )?(?:consider(?:ing|ed)|under consideration|"
+                r"(?:hiring|recruiting) for)\b"
+            ),
+            2,
+        ),
+        (
+            _rx(
+                r"\b(?:decided|chosen) to (?:go|move|proceed|continue) (?:forward |ahead )?with "
+                r"(?:someone else|an?(?:other)? (?:[\w-]+ )?(?:candidate|applicant))\b"
+            ),
+            2,
+        ),
+        (
+            _rx(
+                r"\b(?:moved|gone|went|proceeded) (?:forward |ahead )?with "
+                r"(?:other|another|different|a different) (?:candidates?|applicants?)\b"
+            ),
+            2,
+        ),
+        (
+            _rx(
+                r"\bhave (?:now |already |since |recently )?filled (?:this|the) "
+                r"(?:position|role|vacancy)\b"
+            ),
+            2,
+        ),
+        (
+            _rx(
+                r"\b(?:position|role|vacancy) (?:has been|is now) (?:closed|cancell?ed|"
+                r"put on hold)\b|\b(?:position|role|vacancy) is no longer (?:available|open)\b"
+            ),
+            2,
         ),
         (_rx(r"\bunsuccessful\b"), 1),
         (_rx(r"\bunfortunately\b"), 1),
@@ -127,7 +195,7 @@ _RULES: dict[MailKind, list[tuple[re.Pattern[str], int]]] = {
                 r"\bleider\b.{0,80}\b(?:"
                 r"nicht (?:weiter|berücksichtigen|einladen|verfolgen|überzeugen|"
                 r"in betracht|in die engere|für (?:sie|dich|die nächste)|zu einem|zum)|"
-                r"keine (?:positive|positiven|gute|guten|zusage|einladung|möglichkeit|berücksichtigung)|"
+                r"(?<!noch )keine (?:positive|positiven|gute|guten|zusage|einladung|möglichkeit|berücksichtigung)|"
                 r"absage|anderweitig|anders entschieden)\b"
             ),
             2,
@@ -141,7 +209,59 @@ _RULES: dict[MailKind, list[tuple[re.Pattern[str], int]]] = {
         (_rx(r"\b(?:uns )?(?:leider )?anders entschieden"), 2),
         (_rx(r"\b(?:nicht|keine?) (?:weiter |länger )?(?:berücksichtigen|berücksichtigt)"), 1),
         (_rx(r"\bfür (?:einen |eine )?(?:anderen?|andere) (?:kandidat|bewerber|bewerbung)"), 2),
-        (_rx(r"\bnicht in die engere (?:wahl|auswahl)"), 2),
+        (_rx(r"\bnicht in die (?:engere (?:wahl|auswahl)|(?:nächste|finale) (?:runde|phase))"), 2),
+        (
+            # Not receipts: "Ihre Bewerbung kann ohne Lebenslauf nicht berücksichtigt werden"
+            _rx(
+                r"\b(?:ihre|deine) bewerbung\b(?:(?!\b(?:ohne|per|erst|unvollst))[^.!?]){0,60}"
+                r"\bnicht\b(?:(?!\b(?:ohne|per|sonst)\b)[^.!?]){0,40}\b(?:berücksichtigen|berücksichtigt|"
+                r"weiter ?zu ?verfolgen|weiter ?verfolgen|fortzuführen)\b"
+            ),
+            2,
+        ),
+        (
+            _rx(
+                r"prozess\b[^.!?]{0,30}\bnicht\b[^.!?]{0,30}"
+                r"\b(?:fort|weiter)(?:zu)?(?:setzen|führen)\b"
+            ),
+            2,
+        ),
+        (
+            _rx(
+                r"\b(?:ihnen|dir)\b(?:(?!\bnoch\b)[^.!?]){0,30}\bkeine zusage "
+                r"(?:geben|erteilen|machen)\b"
+            ),
+            2,
+        ),
+        (_rx(r"\bmüssen (?:wir )?(?:ihnen|dir)\b[^.!?]{0,30}\babsagen\b"), 2),
+        (_rx(r"\bgegen (?:dich|(?:ihre|deine) bewerbung) entschieden\b"), 2),
+        (
+            _rx(
+                r"\b(?:ihnen|dir) (?:leider )?(?:die|diese) (?:stelle|position) "
+                r"(?:leider |derzeit |aktuell )?nicht anbieten\b"
+            ),
+            2,
+        ),
+        (
+            _rx(
+                r"\b(?:ihr|dein) profil (?:passt|entspricht) (?:leider |derzeit |aktuell )?nicht\b"
+            ),
+            2,
+        ),
+        (
+            _rx(
+                r"\b(?:stelle|position|vakanz)\b[^.!?]{0,40}"
+                r"\b(?:intern|inzwischen|mittlerweile|anderweitig) besetzt\b"
+            ),
+            2,
+        ),
+        (
+            _rx(
+                r"\bfür (?:ihren|deinen) weiteren\b[^.!?]{0,50}\bweg wünschen wir (?:ihnen|dir)\b"
+                r"[^.!?]{0,20}\b(?:alles gute|viel erfolg)\b"
+            ),
+            1,
+        ),
         (
             _rx(
                 r"\b(?:stelle|position|vakanz) (?:wurde |ist )?"
@@ -323,6 +443,10 @@ _CONDITIONAL_AFTER = _rx(
     r"you(?:'re|\s+are)?\s+(?:shortlisted|selected|successful)|"
     r"(?:ihre|deine)\s+(?:bewerbung|qualifikation|unterlagen|erfahrung|profil))\b"
 )
+# "We will write to you if you have not been selected" is a receipt, not a rejection.
+_REJECTION_CONDITION = _rx(
+    r"\b(?:if|in case|once|until|unless|when|falls|sofern|sobald|wenn|sollten?)\b"
+)
 _CLAUSE_BREAK = re.compile(r"[.!?\n;,]")
 _SENTENCE_BREAK = re.compile(r"[.!?\n]")
 
@@ -402,16 +526,24 @@ def _is_blocked_positive(text: str, start: int, end: int) -> bool:
     return bool(_CONDITIONAL_START.search(sentence))
 
 
+def _is_possible_rejection(text: str, start: int) -> bool:
+    """True when the clause of a match only says what happens in case of a rejection."""
+    clause = _CLAUSE_BREAK.split(text[max(0, start - 90) : start])[-1]
+    return bool(_REJECTION_CONDITION.search(clause))
+
+
 def _is_hedged(text: str, start: int) -> bool:
     """True when the sentence leading up to a match talks about the future or a possibility."""
     sentence = _SENTENCE_BREAK.split(text[max(0, start - 160) : start])[-1]
     return bool(_HEDGE.search(sentence))
 
 
-def _first_valid_hit(pattern: re.Pattern[str], text: str, *, guard_positive: bool) -> str | None:
+def _first_valid_hit(pattern: re.Pattern[str], text: str, kind: MailKind) -> str | None:
     hedge_check = pattern in _MENTIONS
     for hit in pattern.finditer(text):
-        if guard_positive and _is_blocked_positive(text, hit.start(), hit.end()):
+        if kind in ("interview", "offer") and _is_blocked_positive(text, hit.start(), hit.end()):
+            continue
+        if kind == "rejection" and _is_possible_rejection(text, hit.start()):
             continue
         if hedge_check and _is_hedged(text, hit.start()):
             continue
@@ -431,12 +563,11 @@ def classify(message: MailMessage) -> Classification | None:
     full = f"{subject}\n{body}"
     found: dict[MailKind, tuple[int, str]] = {}
     for kind, rules in _RULES.items():
-        guard = kind in ("interview", "offer")
         checks = [(p, w, full) for p, w in rules]
         checks += [(p, w, subject) for p, w in _SUBJECT_RULES.get(kind, [])]
         score, best, evidence = 0, 0, ""
         for pattern, weight, text in checks:
-            matched = _first_valid_hit(pattern, text, guard_positive=guard)
+            matched = _first_valid_hit(pattern, text, kind)
             if matched is not None:
                 score += weight
                 if weight > best:

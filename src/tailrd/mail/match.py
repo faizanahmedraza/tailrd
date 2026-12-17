@@ -96,6 +96,35 @@ def _phrase_regex(tokens: tuple[str, ...]) -> re.Pattern[str]:
     return re.compile(r"\b" + sep.join(re.escape(t) for t in tokens) + r"\b", re.IGNORECASE)
 
 
+# Job boards give some names as one word ("planetlabs"), while the emails say "Planet".
+_JOINED = re.compile(r"([a-zäöüß0-9]{4,}?)(labs?|ai|tech)")
+_HIRING_WORDS = _GENERIC | _LEGAL | {"acquisition", "at", "from", "no"}
+
+
+@lru_cache(maxsize=4096)
+def _short_name_regex(short: str) -> re.Pattern[str]:
+    """The short name where it can only be the employer ("interest in Planet"). It must be
+    capitalised and not start a longer name, since it may be a common word ("together")."""
+    cue = r"(?i:interest in|appl\w+ (?:to|at|with)|joining|working (?:at|for|with)|bewerbung bei|@)"
+    name = f"(?:{re.escape(short.capitalize())}|{re.escape(short.upper())})"
+    return re.compile(rf"{cue}\s+{name}\b(?!\s+[A-Z])")
+
+
+def _joined_name_score(company: str, view: _View) -> tuple[int, str]:
+    parts = _JOINED.fullmatch(company)
+    if parts is None or parts[1] in _GENERIC:
+        return 0, ""
+    short = parts[1]
+    if short in (view.domain, *view.local_words):
+        return 5, "sender address"
+    spaced = _phrase_regex((short, parts[2]))
+    if view.name_words - _HIRING_WORDS == {short} or spaced.search(view.message.sender_name):
+        return 4, "sender name"
+    if spaced.search(view.text) or _short_name_regex(short).search(view.text):
+        return 3, "email text"
+    return 0, ""
+
+
 class _View:
     """An email split into words once, however many applications it is compared with."""
 
@@ -160,7 +189,7 @@ def _company_score(app: Application, view: _View) -> tuple[int, str]:
             # like JOIN, LinkedIn, Ashby, Greenhouse) is strong enough on its own, while still
             # ranking below a sender or subject match for another company.
             return 3, "email text"
-        return 0, ""
+        return _joined_name_score(first, view)
     # Multi-word company names: match the contiguous phrase (or joined form) so scattered common
     # words ("Machine Learning ... please do not reply") never false-match "Machine Learning Reply".
     phrase = _phrase_regex(tokens)

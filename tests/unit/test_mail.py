@@ -294,6 +294,25 @@ def _add(
             "receipt",
         ),
         (
+            "Thank you for your interest in Dust",
+            "Thank you for your interest in the Software Engineer position. While we were impressed "
+            "by your background, we've decided to move forward with candidates whose experience "
+            "more closely matches the specific requirements for this role.",
+            "rejection",
+        ),
+        (
+            "Ihre Bewerbung bei Acme",
+            "Vielen Dank für Ihre Bewerbung. Wir haben uns entschieden, mit Kandidaten "
+            "fortzufahren, deren Profil besser zur Stelle passt.",
+            "rejection",
+        ),
+        (
+            "Application received",
+            "Thank you for applying. We will only move forward with candidates who meet the "
+            "requirements and will contact you soon.",
+            "receipt",
+        ),
+        (
             "Job alert: 12 new Python jobs for you",
             "Thank you for applying? New jobs matching your search at Acme!",
             None,
@@ -318,6 +337,74 @@ def test_classify_de_and_en(subject: str, body: str, expected: str | None) -> No
         assert verdict is not None
         assert verdict.kind == expected
         assert verdict.evidence
+
+
+@pytest.mark.parametrize("thanks", ["Thank you for applying. ", "Vielen Dank für Ihre Bewerbung. "])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Ihre Bewerbung für diese Position werden wir nicht im weiteren Auswahlprozess berücksichtigen.",
+        "Wir haben uns entschieden, Ihre Bewerbung für diese Position nicht im weiteren Auswahlprozess zu berücksichtigen.",
+        "Wir haben uns entschieden, Ihre Bewerbung nicht weiterzuverfolgen.",
+        "Wir werden Ihre Bewerbung im weiteren Verfahren nicht berücksichtigen.",
+        "Leider können wir Ihre Bewerbung nicht berücksichtigen.",
+        "Wir haben uns für andere Bewerberinnen und Bewerber entschieden.",
+        "Wir haben uns für einen anderen Bewerber entschieden.",
+        "Wir können Ihnen die Stelle nicht anbieten.",
+        "Wir möchten den Bewerbungsprozess mit dir nicht fortsetzen.",
+        "Wir haben uns dazu entschieden, den Prozess nicht mit dir fortzuführen.",
+        "Deine Bewerbung kam diesmal nicht in die nächste Runde.",
+        "Wir haben beschlossen, deine Bewerbung nicht weiter zu verfolgen.",
+        "Die Position ist nicht mehr verfügbar und wurde intern besetzt.",
+        "Deshalb können wir dir heute keine Zusage geben.",
+        "Wir müssen dir heute absagen.",
+        "Wir haben uns gegen deine Bewerbung entschieden.",
+        "Für Ihren weiteren beruflichen Weg wünschen wir Ihnen alles Gute. Ihr Profil passt leider nicht zu unseren Anforderungen.",
+        "We have decided to pursue other applicants.",
+        "We will not be moving your application forward.",
+        "We've decided not to take your application further.",
+        "We have decided not to go ahead with your application.",
+        "Your application was not selected for this role.",
+        "You have not been selected to continue.",
+        "We are no longer considering your application.",
+        "We've chosen to go with someone else.",
+        "We won't be progressing your application.",
+        "We are not able to move your application to the next stage.",
+        "After careful consideration, your profile is not a match for this role.",
+        "The role has been closed and we are no longer hiring for it.",
+        "We decided to move forward with a candidate whose background is a closer fit.",
+        "We have moved forward with other candidates.",
+        "We have filled this position.",
+    ],
+)
+def test_common_rejection_wordings(thanks: str, text: str) -> None:
+    verdict = classify(_msg(subject="Update", body=thanks + text))
+    assert verdict is not None and verdict.kind == "rejection"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Wir werden Ihre Unterlagen sorgfältig prüfen und uns bei Ihnen melden. Viel Erfolg!",
+        "Bitte beachten Sie, dass wir unvollständige Bewerbungen nicht berücksichtigen können.",
+        "Bewerbungen per Post können nicht im Auswahlprozess berücksichtigt werden.",
+        "Sollten wir uns gegen Ihre Bewerbung entscheiden, informieren wir Sie.",
+        "Wir melden uns, sobald wir über den weiteren Auswahlprozess entschieden haben.",
+        "Falls wir Ihre Bewerbung nicht berücksichtigen können, erhalten Sie eine Nachricht.",
+        "If you have not been selected, you will hear from us.",
+        "If your application is not selected, we will keep your details on file.",
+        "We will review your application and get back to you. We do not move applications between roles.",
+        "Due to volume, only selected candidates will be contacted.",
+        "Ihre Bewerbung kann ohne Lebenslauf nicht berücksichtigt werden.",
+        "Leider können wir dir noch keine Zusage geben, wir melden uns.",
+        "Bitte senden Sie Ihre Bewerbung nicht per Post, sie kann sonst nicht berücksichtigt werden.",
+        "Wir informieren Sie auch, wenn Ihre Bewerbung nicht berücksichtigt werden konnte.",
+        "Once we have decided to move forward with a candidate, we will tell you.",
+    ],
+)
+def test_receipts_that_mention_a_rejection_stay_receipts(text: str) -> None:
+    verdict = classify(_msg(subject="Update", body="Thank you for applying. " + text))
+    assert verdict is not None and verdict.kind == "receipt"
 
 
 # ---- Application matching -----------------------------------------------------------------------
@@ -518,6 +605,27 @@ def test_draft_matches_portal_receipt_with_distinctive_body_company(
     assert repo.get(arculus.id).status == "applied"  # type: ignore[union-attr]
     assert repo.get(cloover.id).status == "applied"  # type: ignore[union-attr]
     assert no_network == []
+
+
+@pytest.mark.parametrize(
+    ("company", "sender_name", "body", "found"),
+    [
+        ("planetlabs", "Planet Talent Acquisition", "We reviewed your profile.", True),
+        ("planetlabs", "", "Thank you for your interest in Planet and the time invested.", True),
+        ("planetlabs", "", "Thank you for applying to Planet Labs.", True),
+        ("planetlabs", "", "Thank you for applying to Acme. We help our planet.", False),
+        ("planetlabs", "", "Thank you for your interest in Planet Sports.", False),
+        ("togetherai", "Acme", "Thank you for applying to Acme. Together we grow.", False),
+        ("togetherai", "Better Together Fund", "Thank you for applying.", False),
+        ("OpenAI", "Open", "Thank you for applying.", False),
+    ],
+)
+def test_name_joined_by_a_job_board_matches_its_short_form(
+    company: str, sender_name: str, body: str, found: bool
+) -> None:
+    app = Application(company=company, role="Software Engineer", job_id="", jd_hash="x")
+    message = _msg(sender_name=sender_name, sender_address="no-reply@us.greenhouse.io", body=body)
+    assert (best_match([app], message)[0] is not None) is found
 
 
 def test_ats_sender_local_part_names_the_company(tmp_path: Path) -> None:

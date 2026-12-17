@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.36.4 (2026-12-18)
+
+- **Check Gmail** recognises rejections such as "we've decided to move forward with candidates whose experience more closely matches" (English and German) and some 20 other common wordings such as "nicht im weiteren Auswahlprozess zu berücksichtigen" instead of reading them as application receipts. A receipt that only says what happens "if you are not selected" is no longer read as a rejection. It also matches emails to a company the job board gave as one word (tracked as `planetlabs`, email from "Planet").
+
 ## 0.36.3 (2026-12-17)
 
 - **Always ask before running `tailrd backup`:**
