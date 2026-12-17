@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import logging
 import secrets
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
+from functools import lru_cache, partial
 from typing import Any, Literal
 
 from fastapi import APIRouter, Form, Request
@@ -22,9 +24,11 @@ from tailrd.gaps.detector import detect_gaps
 from tailrd.gaps.service import AnswerChoice, record_answers
 from tailrd.gaps.suggest import suggest_answers
 from tailrd.generate.answer_writer import AnswerResult
+from tailrd.jd.check import JobCheck, check_job
 from tailrd.jd.drafts import DraftRecord, DraftStore
 from tailrd.jd.dupes import find_duplicate
 from tailrd.jd.extractor import ExtractResult, complete_jd, extract_jd
+from tailrd.jd.fetcher import DownloadedPage, download_page
 from tailrd.jd.intake import get_job_text
 from tailrd.llm.base import LlmClient
 from tailrd.llm.factory import try_create_client
@@ -49,6 +53,7 @@ class JobSession:
     jd: JobDescription | None
     gaps: list[Gap] | None = None
     duplicate: Application | None = None
+    check: JobCheck | None = None  # go or no-go, shown on the review page
     done: list[str] = field(default_factory=list)
     answers: list[AnswerRecord] = field(default_factory=list)
     run: RunResult | None = None
@@ -170,14 +175,36 @@ async def new_job(request: Request) -> Response:
     )
 
 
+def _check(
+    request: Request, jd: JobDescription, downloader: Callable[[str], DownloadedPage] | None = None
+) -> JobCheck:
+    settings = request.app.state.settings
+    return check_job(
+        jd, ProfileStore(settings.profile_dir).load(), TrackerRepo(settings.data_dir / "tailrd.db"),
+        date.today(), proxy=settings.http_proxy, downloader=downloader,
+    )  # fmt: skip
+
+
 @router.post("/jobs/analyze")
 def analyze(
-    request: Request, text: str = Form(""), url: str = Form(""), use_ai: str = Form("")
+    request: Request,
+    text: str = Form(""),
+    url: str = Form(""),
+    use_ai: str = Form(""),
+    checked: str = Form(""),
 ) -> Response:
     settings = request.app.state.settings
+    fetch = lru_cache(partial(download_page, proxy=settings.http_proxy))  # checked twice, read once
     try:
         job_text, source_url = get_job_text(text, url, proxy=settings.http_proxy)
-        result = extract_jd(job_text, llm_for(request) if use_ai else None, source_url=source_url)
+        llm = llm_for(request) if use_ai else None
+        if llm is not None and not checked:
+            rough = extract_jd(job_text, None, source_url=source_url).jd  # simple rules, no AI call
+            found = _check(request, rough, fetch)
+            if not found.go:
+                ctx = {"check": found, "jd": rough, "text": job_text, "url": source_url or ""}
+                return render_job_page(request, "jobs_check.html", ctx)
+        result = extract_jd(job_text, llm, source_url=source_url)
     except TailrdError as exc:
         return job_error(request, exc, "/jobs/new")
     same = draft_store(request).find_same(result.jd)
@@ -188,6 +215,7 @@ def analyze(
                 resumed.duplicate = find_duplicate(
                     TrackerRepo(settings.data_dir / "tailrd.db"), resumed.jd
                 )
+                resumed.check = _check(request, resumed.jd, fetch)
             if resumed.generated:
                 resumed.generated = False
                 save_draft(request, same.id, resumed)
@@ -195,6 +223,7 @@ def analyze(
     session = JobSession(result, None if result.missing else result.jd)
     if session.jd is not None:
         session.duplicate = find_duplicate(TrackerRepo(settings.data_dir / "tailrd.db"), session.jd)
+        session.check = _check(request, session.jd, fetch)
     sid = secrets.token_urlsafe(8)
     job_sessions(request)[sid] = session
     save_draft(request, sid, session)
@@ -279,7 +308,7 @@ def suggest(request: Request, sid: str) -> Response:
 
 
 @router.post("/jobs/{sid}/complete")
-async def complete(
+def complete(
     request: Request, sid: str, company: str = Form(""), role_title: str = Form("")
 ) -> Response:
     session = get_session(request, sid)
@@ -295,6 +324,7 @@ async def complete(
         return render_job_page(request, "jobs_review.html", ctx, 422)
     settings = request.app.state.settings
     session.duplicate = find_duplicate(TrackerRepo(settings.data_dir / "tailrd.db"), session.jd)
+    session.check = _check(request, session.jd)
     save_draft(request, sid, session)
     return RedirectResponse(f"/jobs/{sid}", status_code=303)
 

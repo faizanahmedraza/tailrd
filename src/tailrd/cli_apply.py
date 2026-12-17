@@ -16,7 +16,7 @@ from tailrd.apply import (
     personal_available,
 )
 from tailrd.cli_common import handle_errors
-from tailrd.cli_job import ask_gap_questions, check_duplicate, read_job
+from tailrd.cli_job import ask_gap_questions, read_job
 from tailrd.config import Settings, get_settings
 from tailrd.errors import ProfileValidationError
 from tailrd.jd.drafts import DraftStore
@@ -84,10 +84,9 @@ def print_report(result: RunResult, jd: JobDescription) -> None:
         )
         typer.echo(f"  matched: {', '.join(a.ats.matched) or 'none'}")
         typer.echo(f"  missing: {', '.join(a.ats.missing) or 'none'}")
-        low, high = a.chance_range
-        typer.echo(
-            f"Interview chance: {a.interview_chance} (about {low} to {high} percent, an estimate)"
-        )
+        low, high = a.keyword_match_range
+        typer.echo(f"Keyword match: {a.keyword_match} ({low} to {high} percent, an estimate)")
+        typer.echo(f"Interview chance: {a.interview_chance}. {a.interview_note}")
         typer.echo("Next steps:")
         for step in a.next_steps:
             due = f" (by {step.due.isoformat()})" if step.due else ""
@@ -108,10 +107,20 @@ def print_report(result: RunResult, jd: JobDescription) -> None:
     typer.echo("\nUpload-ready files:")
     for path in result.files.upload_ready:
         typer.echo(f"  {path}")
+    print_needs_edit(result.files.needs_edit, result.application.id)
     typer.echo(f"Archive (job text, analysis, PDFs): {result.files.archive_dir}")
     if result.link is not None:
         typer.echo(f"Saved to output destination: {result.link}")
     typer.echo(f"Tracker: draft entry #{result.application.id}")
+
+
+def print_needs_edit(paths: list[Path], app_id: int | None) -> None:
+    if not paths:
+        return
+    typer.secho("NOT ready to send (plain template letter):", fg=typer.colors.YELLOW)
+    for path in paths:
+        typer.echo(f"  {path}")
+    typer.echo(f"  Write it again with: tailrd job letter {app_id}   or edit it yourself.")
 
 
 def _consent_for_personal(
@@ -232,8 +241,7 @@ def apply(
         raise ProfileValidationError("--cv-mode must be tailored or strict.")
     named_personal = _parse_personal(personal)
 
-    jd, llm = read_job(settings, file, url, paste, no_ai, draft)
-    check_duplicate(settings, jd, yes)
+    jd, llm = read_job(settings, file, url, paste, no_ai, draft, yes=yes)
     saved = DraftStore(settings.data_dir / "drafts").load(draft) if draft else None
     earlier = saved.answers if saved is not None else []  # answers given before for this job
     asked = (

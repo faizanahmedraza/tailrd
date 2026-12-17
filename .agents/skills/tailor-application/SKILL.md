@@ -65,6 +65,10 @@ This prints the merged defaults from `.agents/policy.json` and the user's git-ig
 | `cv_format` | `ask` (default): ask at the start of every apply request (Step 4, "Document choices"). `resume`: one-page resume. `cv`: full CV. |
 | `include_photo` / `include_signature` | `ask` (default): ask with `cv_format`, only if the profile stores one. `yes` / `no`: don't ask. |
 | `follow_up_days` | Days until the follow-up reminder (default 7). |
+| `salary_floor_eur` | Salary to give when a form asks: the bottom of the published range if it is above this number, otherwise this number. `null`: use the profile's `salary_rule` / `salary_expectation`. |
+| `max_german_level` | Skip jobs that require more German than this, or "fluent" / "verhandlungssicher" German when it is below C1. `null`: Step 2 alone decides. |
+| `max_years_required` | Skip jobs that require more years of experience than this ("6+ years" when it is 5). `null`: no limit. |
+| `phd_positions` | `tell_me_first` (default): list PhD positions for the user, never apply on your own. `apply` / `skip`. |
 | `stop_on` | Hard stops. A local override can add more but never remove these. |
 
 Remember each answer the user gives for the rest of the session; never ask the same thing twice.
@@ -82,7 +86,7 @@ Remember each answer the user gives for the rest of the session; never ask the s
      `--ocr` for a scanned PDF, `--no-ai` to avoid an AI call). Then show
      `tailrd profile summary` and ask only for what is still empty and matters for applying:
      language levels (CEFR), work authorization, location/relocation, notice period, earliest
-     start, salary expectation. Save each after the user confirms it, e.g.
+     start, salary expectation and rule, permit expiry, visa sponsorship, consent choices. Save each after the user confirms it, e.g.
      `tailrd profile set extras.notice_period "1 month" --yes` (list items such as languages:
      `tailrd profile add`).
 4. Read saved search preferences: `tailrd search prefs`.
@@ -150,12 +154,26 @@ The level ceiling is strict:
    `tailrd tracker check --json` (no names = every tracked company). Then check your candidates:
    MCP `tracker_check_companies(companies=[...])` or
    `tailrd tracker check "Acme GmbH" "Globex" --json`.
-   - `already_applied: true` → drop it (any status past draft, including rejected/withdrawn).
+   - `already_applied: true` → drop it (any status past draft, including rejected; a job
+     withdrawn before it was sent does not count).
    - `has_draft: true` only → documents exist but were never sent; finish that one (Step 1b)
      instead of starting a new application to the same company.
    - `similar` → a related name (e.g. a sister company); mention it and let the user decide.
 4. **Verify each posting** is live, on the employer's site or a reputable board, matches the
-   language scope from Step 2 and the user's work rights and location.
+   language scope from Step 2, the user's work rights and location, and the limits from Step 0
+   (`max_german_level`, `max_years_required`, `phd_positions`).
+   **Check that the poster is the real employer**, before any document is made, because a wrong
+   one wastes AI credits: open the poster's own website and read what it does. A staffing,
+   outsourcing or recruiting firm, a posting that says "our client", or a company whose
+   business does not fit the job means the real employer is someone else. Then find the real
+   employer and its own posting, run the tracker check on that name, and tell the user who it
+   is. If you cannot find out, or the firm only places people the user is not one of (for
+   example from one country), leave the job out and say why.
+   **Run the quick check** on every job that is left, before any AI credit is spent: MCP
+   `check_job(text=..., url=..., company=..., role_title=...)` or `tailrd job check <file> --url
+   <url> --company "Acme GmbH"`. It uses no AI. `No-go` → drop the job and say why, unless the
+   user wants it anyway. Lines marked `check` are open points: settle them yourself. It only
+   knows simple signs, so it does not replace the employer check above.
 5. Present a short list (company, role, location/remote, language requirement, why it fits,
    link) and let the user pick. A role or company the user names later overrides your list.
 
@@ -193,17 +211,33 @@ Nothing stored → don't ask about it. Pass the answers on:
    out unless the user named a layout: Tailrd then uses Lebenslauf (DE) / International (EN) for
    the CV and Anschreiben DIN 5008 (DE) / Cover letter (EN) for the letter. Note the returned
    `application_id`.
-5. `fit_report(application_id)`: share ATS score, honest recommendation, interview-chance
-   estimate, main gaps and the output folder.
+5. `fit_report(application_id)`: share ATS score, honest recommendation, keyword match,
+   interview chance (from the user's own results; never call keyword match a chance), main gaps and the output folder.
 
 ### CLI
 ```bash
+tailrd job check --url <url>                   # go or no-go, no AI
 tailrd job analyse --url <url> --no-ask        # requirements and gap questions
 tailrd apply --url <url> --lang auto --yes     # add --review only if the user opted in
 # document choices: --one-page (resume), --photo/--no-photo, --signature/--no-signature
 # options (only when the user asks): --layout <cv-id> --letter-layout <id> --show-payload
 ```
 `apply` prints `Tracker: draft entry #<id>`: that id is used below.
+
+### Read both documents before anything is sent
+A finished file is not yet a good one. For every application, in every mode:
+1. Stage the files (Step 5, item 3) and open the staged CV and letter PDFs in
+   `.playwright-mcp/upload/`. Read them from the first to the last line.
+2. Look for broken or half sentences, a wrong company or role name, repeated points, claims the
+   profile does not back, mixed languages, and a letter that could go to any employer. The
+   letter must say why this job and prove it with one or two concrete facts.
+3. **Letter bad, CV fine:** write only the letter again: MCP
+   `rewrite_cover_letter(application_id)` (returns the new text) or
+   `tailrd job letter <app_id> --yes`, with the same `signature` and `letter_layout`. The CV and
+   report stay. Then stage and read again. Still bad after two tries: show it to the user.
+4. **A letter marked `needs_edit`** ("NOT ready to send", `letter_warning` when staging) is a plain
+   template because the AI letter failed. Never upload it as it is: do item 3.
+5. A problem in the CV: run Step 4 again for this job.
 
 ### Layouts
 | Situation | CV | Letter | Options |
@@ -236,8 +270,12 @@ an upload at `output/` or `data/` directly.
    I submit automatically when everything is filled, or stop so you can review first?"*
 2. **Profile data:** `tailrd profile portal-fields --json` gives contact details, links
    (LinkedIn/GitHub/portfolio), address, work authorization, notice period, earliest start,
-   salary expectation, languages, education, experience, optional EEO fields, saved answers and
-   additional documents. Fill every field you can from it.
+   salary expectation and rule, permit expiry, visa sponsorship, consent choices, languages,
+   education, experience, optional EEO fields, saved answers and additional documents. Fill every
+   field you can from it. Optional consent boxes (talent pool, newsletters, automated screening)
+   follow the `consent_*` fields; `Ask me each time` or empty means ask, and leave the box
+   unticked until then. Never state a permanent permit when `permit_expires_on` is set.
+   Salary: follow `salary_floor_eur` (Step 0).
 3. **Files** (when `allow_file_uploads` is true):
    ```bash
    tailrd tracker stage-files <app_id> --json                 # CV + cover letter PDFs
@@ -319,14 +357,27 @@ an upload at `output/` or `data/` directly.
 ## Step 6: Log it
 
 Right after a confirmed submission:
-- MCP `tracker_set_status(application_id, "applied", note="Submitted via <portal>")`, or
-  `tailrd tracker set <app_id> applied --note "Submitted via <portal>"`.
+- MCP `tracker_set_status(application_id, "applied", job_url=..., found_on=...,
+  salary_given=..., files_sent=[...])`, or `tailrd tracker set <app_id> applied --link <url>
+  --found-on LinkedIn --salary "50,000 EUR" --sent-file <name> --sent-file <name>`. `found_on` is
+  the board or site where the job was first seen, written the same way every time, because
+  the reply numbers are counted per board. Keep the note for anything else.
+- **Keep every form answer exactly as sent** (also the short ones: salary, notice period, yes/no),
+  so the user can read them before an interview: MCP `record_sent_answers(application_id,
+  answers=[{question, answer}])`, or pipe the same JSON list into
+  `tailrd tracker sent-answers <app_id> -`. Never include a password.
 - Marking `applied` sets a follow-up reminder automatically (7 days). If `follow_up_days` differs,
   pass `follow_up_on` / `--follow-up YYYY-MM-DD`. Tell the user the reminder date.
 - Make sure staged copies are gone (`tailrd tracker stage-files --clean`).
-- Later: `tracker_due` / `tailrd tracker due` lists follow-ups that have come due;
-  `tailrd tracker scan-mail` previews Gmail replies (never pass `--apply` before the user saw
-  the proposed changes).
+- Later: `tracker_due` / `tailrd tracker due` lists follow-ups that have come due.
+  Offer to draft the email: MCP `draft_email(application_id, kind, recipient, notes)` or
+  `tailrd tracker email <id> --kind follow-up|thank-you|cold --to "<name>" --notes "..."`. For a
+  thank-you ask the user what was discussed, for a cold email find the founder's real name. Show
+  the draft. **Never send it**: the user sends every email themselves.
+-   `tailrd tracker scan-mail` previews Gmail replies (never pass `--apply` before the user saw
+  the proposed changes). `tailrd tracker show <id>` prints an application with its status history,
+  `tailrd job answers --app <id>` the answers sent, and `tailrd tracker replies` the reply
+  numbers per job board and CV version.
 
 ## Checklist before you finish
 
@@ -335,8 +386,13 @@ Right after a confirmed submission:
 - [ ] Search used the agent's own web search unless the user allowed Tailrd's search.
 - [ ] Companies already in the tracker were skipped.
 - [ ] Language scope respected (no C1/C2 roles above the user's level).
+- [ ] Limits from Step 0 respected (German level, years, PhDs), salary given by the rule.
+- [ ] Poster checked to be the real employer before documents were made.
+- [ ] Quick check run on every job before AI credits were spent; no email was sent for the user.
+- [ ] CV and letter read from start to end before sending; no `needs_edit` letter was sent.
 - [ ] Review panel used only after the user said yes.
 - [ ] Nothing invented; new answers saved only with consent.
 - [ ] Submission mode respected; every hard stop handed over with the tab left open and
       everything else filled, then resumed after the user's "done".
-- [ ] Every submitted application marked `applied` with a follow-up date, staged files cleaned.
+- [ ] Every submitted application marked `applied` with a follow-up date, link, where it was found,
+      salary and files; form answers recorded as sent; staged files cleaned.

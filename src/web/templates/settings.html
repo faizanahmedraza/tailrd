@@ -3,6 +3,7 @@
 {% from "_mail_folders.html" import mail_folder_picker %}
 {% from "_fold.html" import fold %}
 {% from "_icons.html" import icon %}
+{% from "_dropzone.html" import dropzone %}
 {% block title %}Settings - Tailrd{% endblock %}
 {% block content %}
 <div class="page-head">
@@ -225,6 +226,26 @@
 </form>
 
 <h2>This browser and this installation</h2>
+{% call fold("set-backup", "Backup and restore", now="Everything in one file", pic="file") %}
+  <p class="hint" style="margin-top:0">
+    One ZIP file with all your profiles (photo, signature and documents included), the tracker with its history, unfinished jobs, the settings on this page, and everything in <code>{{ output_dir }}</code>: CVs, letters, answers and emails.
+  </p>
+  <p class="hint">
+    <strong>Not included:</strong> API keys, the Gmail app password, folder paths{% if extra_docs_dir %}, and your extra documents in <code>{{ extra_docs_dir }}</code>{% endif %}.
+    The file is not encrypted and holds personal data. Keep a copy off this computer, for example on a USB drive.
+  </p>
+  <div class="actions">
+    <a class="button" href="/settings/backup">Download backup</a>
+  </div>
+  <form method="post" action="/settings/restore" enctype="multipart/form-data" data-busy="Restoring your backup..." style="margin-top:20px">
+    <label for="restore_file">Restore a backup</label>
+    {{ dropzone("restore_file", "file", ".zip", "Replaces your profiles, tracker, unfinished jobs and settings. Applications added after the backup leave the tracker, but their folders stay. Tailrd first saves what you have now as a backup in " ~ data_dir ~ ", so you can go back.", required=true, compact=true) }}
+    <label class="inline choice"><input type="checkbox" name="confirm" value="1" required> <span>Replace my current data with this backup</span></label>
+    <div class="actions">
+      <button type="submit">Restore backup</button>
+    </div>
+  </form>
+{% endcall %}
 {% call fold("set-theme", "Appearance", pic="theme") %}
   <label for="theme">Theme</label>
   <select id="theme" data-theme-select data-echo style="max-width:20rem">

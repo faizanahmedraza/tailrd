@@ -99,11 +99,30 @@ def test_full_flow_and_no_personal_data_in_any_result(tmp_path: Path, engine: st
         listed = await tool("tracker_list", {})
         moved = await tool(
             "tracker_set_status",
-            {"application_id": gen["application_id"], "status": "applied", "note": "sent"},
+            {
+                "application_id": gen["application_id"],
+                "status": "applied",
+                "note": "sent",
+                "found_on": "JOIN",
+                "job_url": "https://jobs.example/1",
+                "salary_given": "50000",
+                "files_sent": ["Alex_Morgan_CV.pdf"],
+            },
         )
         checked = await tool(
             "tracker_check_companies", {"companies": [job["company"], "Unrelated Example AG"]}
         )
+        sent = await tool(
+            "record_sent_answers",
+            {
+                "application_id": gen["application_id"],
+                "answers": [{"question": "Notice period?", "answer": "4 weeks"}],
+            },
+        )
+        assert sent["answers"][0]["sent_text"] == "4 weeks"
+        assert (moved["found_on"], moved["files_sent"]) == ("JOIN", 1)
+        no_ai = await c.call_tool("rewrite_cover_letter", {"application_id": gen["application_id"]})
+        assert no_ai.is_error and "needs an AI model" in all_text(no_ai)
         layouts = await tool("list_layouts", {})
         res = await c.read_resource(f"tailrd://applications/{gen['application_id']}/report")
         again = await tool("analyse_job", {"text": JD_TEXT, "use_ai": False})
@@ -125,8 +144,8 @@ def test_full_flow_and_no_personal_data_in_any_result(tmp_path: Path, engine: st
     assert "Candidate facts" in out["preview"]["text"] or out["preview"]["text"]
     gen = out["gen"]
     assert gen["application_id"] and gen["documents"] == [
-        {"kind": "cv", "language": "en", "format": "pdf"},
-        {"kind": "letter", "language": "en", "format": "pdf"},
+        {"kind": "cv", "language": "en", "format": "pdf", "needs_edit": False},
+        {"kind": "letter", "language": "en", "format": "pdf", "needs_edit": True},  # no AI used
     ]
     assert (ctx.settings.output_dir / gen["output_folder"]).is_dir()
     assert gen["ats_score"]["en"] >= 0

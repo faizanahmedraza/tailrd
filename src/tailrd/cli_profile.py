@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import date
 from pathlib import Path
 
 import typer
@@ -15,6 +16,7 @@ from tailrd.llm.payload import build_ledger, check_request, redact_personal
 from tailrd.models.profile import Profile
 from tailrd.pipeline import assets_for
 from tailrd.profile.answers import AnswersLog
+from tailrd.profile.check import KIND_LABELS, check_profile
 from tailrd.profile.documents import (
     add_additional_doc,
     build_portal_fields,
@@ -177,6 +179,23 @@ def summary(
         f"Photo stored: {'yes' if assets.photo else 'no'}  "
         f"Signature stored: {'yes' if assets.signature else 'no'}"
     )
+
+
+@profile_app.command("check")
+@handle_errors
+def check() -> None:
+    """Find missing numbers, skills without supporting experience and outdated facts."""
+    profile, _ = _require_profile()
+    findings = check_profile(profile, date.today())
+    if not findings:
+        typer.echo("Nothing to improve was found.")
+        return
+    for kind, label in KIND_LABELS.items():
+        texts = [f.text for f in findings if f.kind == kind]
+        if texts:
+            typer.secho(label, bold=True)
+        for text in texts:
+            typer.echo(f"  - {text}")
 
 
 @profile_app.command("portal-fields")

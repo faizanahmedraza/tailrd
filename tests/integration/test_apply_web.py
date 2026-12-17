@@ -230,7 +230,7 @@ def test_generate_shows_report_and_serves_pdfs(client: TestClient, tmp_path: Pat
     import re
 
     assert re.search(r"ATS score: \d+ / 100", r.text)
-    assert re.search(r"Interview chance: (Low|Medium|High)</h3>", r.text)
+    assert re.search(r"Keyword match: (Low|Medium|High)</h3>", r.text)
     assert re.search(r"Apply recommendation: <strong>(Strong Yes|Yes|Maybe|No)</strong>", r.text)
     assert (out / "Isarwerk-Software-GmbH" / "CV_Lena_Schneider.pdf").is_file() and (
         out / "Isarwerk-Software-GmbH" / "CoverLetter_Lena_Schneider.pdf"
@@ -254,6 +254,21 @@ def test_generate_shows_report_and_serves_pdfs(client: TestClient, tmp_path: Pat
     assert "30 Kollegen" not in (tmp_path / "data" / "profile" / "profile.json").read_text(
         encoding="utf-8"
     )
+
+
+def test_the_letter_alone_is_written_again_from_the_report(
+    client: TestClient, tmp_path: Path
+) -> None:
+    sid = start(client)
+    r = client.post(f"/jobs/{sid}/generate", data={"language": "auto"})  # no AI
+    assert "not ready to send" in r.text and "Write only the letter again" in r.text
+    company = tmp_path / "out" / "Isarwerk-Software-GmbH"
+    cv, letter = company / "CV_Lena_Schneider.pdf", company / "CoverLetter_Lena_Schneider.pdf"
+    before = cv.read_bytes(), letter.read_bytes()
+    r = client.post(f"/jobs/{sid}/report/letter")
+    assert r.status_code == 200 and "not ready to send" not in r.text
+    assert "plain template" not in r.text  # the old letter's warning is gone too
+    assert cv.read_bytes() == before[0] and letter.read_bytes() != before[1]
 
 
 def test_cv_only_button_writes_no_letter_and_forms_lock_the_page(

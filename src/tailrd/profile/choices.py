@@ -33,6 +33,12 @@ NOTICE_PERIOD = [
     "3 months",
     "6 months",
 ]
+SPONSORSHIP = [
+    "No, not now or in the future",
+    "Not now, but later",
+    "Yes, now",
+]
+CONSENT = ["Yes", "No", "Ask me each time"]
 SKILL_LEVEL = ["Beginner", "Intermediate", "Advanced", "Expert"]
 LANGUAGE_LEVEL = ["A1", "A2", "B1", "B2", "C1", "C2", "native"]
 MARITAL_STATUS = ["Single", "Married", "Registered partnership", "Divorced", "Widowed"]

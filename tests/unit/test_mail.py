@@ -193,6 +193,30 @@ def _add(
             "receipt",
         ),
         (
+            "Your application for the position as Data Platform Engineer",
+            "Thanks for applying to Acme! So what are the next steps?\n"
+            "Application Review – Our team reviews your application.\n"
+            "Get2Know Interview – An introductory conversation to learn more about you.\n"
+            "Final Interview – A deeper conversation with leadership.\n"
+            "Offer Stage – If successful, we will extend an offer and discuss the details.",
+            "receipt",
+        ),
+        (
+            "Our process",
+            "Thanks for applying to Acme! Offer Stage – If successful, we'll extend an offer.",
+            "receipt",
+        ),
+        (
+            "Our process",
+            "Thanks for applying to Acme! Offer: We will extend an offer to the best candidate.",
+            "receipt",
+        ),
+        (
+            "Great news",
+            "Thanks for applying to Acme! We would like to extend an offer to you.",
+            "offer",
+        ),
+        (
             "Your offer from Acme",
             "Thank you for your application and the great interviews. Please find attached your "
             "offer letter.",

@@ -6,7 +6,7 @@ import json
 import re
 import sqlite3
 from collections.abc import Iterator
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -90,6 +90,7 @@ def active_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[T
     ProfileStore(settings.profile_dir).save(
         parse_with_rules((ROOT / "tests/fixtures/cv_en.txt").read_text(encoding="utf-8"))
     )
+    recent = (date.today() - timedelta(days=5)).isoformat()
     search_json = json.dumps(
         {
             "jobs": [
@@ -98,7 +99,7 @@ def active_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[T
                     "title": "Python Backend Engineer",
                     "company": "Nordic Systems GmbH",
                     "location": "Berlin",
-                    "posted_date": "2026-11-15",
+                    "posted_date": recent,
                 }
             ]
         }
@@ -109,17 +110,17 @@ def active_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[T
             WebSearchSource(url="https://jobs.example.com/py-berlin", title="Python Backend"),
         ),
     )
-    html = """<!doctype html><html><head>
-    <script type="application/ld+json">{
+    html = f"""<!doctype html><html><head>
+    <script type="application/ld+json">{{
       "@context": "https://schema.org",
       "@type": "JobPosting",
       "title": "Python Backend Engineer",
-      "hiringOrganization": {"@type": "Organization", "name": "Nordic Systems GmbH"},
-      "jobLocation": {"@type": "Place", "address": {"addressLocality": "Berlin"}},
-      "datePosted": "2026-11-15",
+      "hiringOrganization": {{"@type": "Organization", "name": "Nordic Systems GmbH"}},
+      "jobLocation": {{"@type": "Place", "address": {{"addressLocality": "Berlin"}}}},
+      "datePosted": "{recent}",
       "employmentType": "FULL_TIME",
       "description": "Build FastAPI services with Python and PostgreSQL."
-    }</script></head><body><h1>Python Backend Engineer</h1></body></html>"""
+    }}</script></head><body><h1>Python Backend Engineer</h1></body></html>"""
 
     monkeypatch.setattr(
         "tailrd.search.service.download_page",

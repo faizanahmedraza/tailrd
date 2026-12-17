@@ -18,7 +18,6 @@ from tailrd.apply import collect_answers
 from tailrd.errors import OutputPathError, ProfileValidationError, TailrdError
 from tailrd.fsutil import ensure_inside
 from tailrd.jd.drafts import DraftRecord, DraftStore
-from tailrd.jd.dupes import jd_hash
 from tailrd.jd.extractor import extract_jd
 from tailrd.jd.slug import role_key
 from tailrd.models.application import Application, Status
@@ -28,6 +27,7 @@ from tailrd.profile.answers import AnswersLog
 from tailrd.profile.store import ProfileStore
 from tailrd.tracker.compare import cv_lines, diff_lines
 from tailrd.tracker.export import from_csv, to_csv
+from tailrd.tracker.replies import by_cv_version, by_source
 from tailrd.tracker.repo import FOLLOW_UP_DAYS, TrackerRepo
 
 router = APIRouter()
@@ -248,6 +248,7 @@ async def tracker_page(
         headers[key] = {"label": label, "url": "/tracker?" + urlencode(link), "state": state}
     s = request.app.state.settings
     files_by_id = {a.id: _app_files(s.output_dir, s.link_dir, a) for a in rows if a.id is not None}
+    histories = repo.histories()
     counts = {s: sum(1 for a in all_rows if a.status == s) for s in STATUSES}
     due = repo.due(date.today(), now=datetime.now(UTC))
     due_ids = [a.id for a in due if a.id is not None]
@@ -276,6 +277,12 @@ async def tracker_page(
         "flash": flash,
         "files_by_id": files_by_id,
         "counts": counts,
+        "histories": histories,
+        "sources": sorted({a.source for a in all_rows if a.source}),
+        "reply_tables": [
+            ("Where you found the job", by_source(all_rows, histories)),
+            ("CV version", by_cv_version(all_rows, histories)),
+        ],
         "drafts": DraftStore(request.app.state.settings.data_dir / "drafts").list_open(all_rows),
         "draft_apps": [a for a in all_rows if a.status == "draft"],
         "mail_pending": len(request.app.state.mail_pending),
@@ -293,11 +300,7 @@ def tracker_resume(request: Request, app_id: int) -> Response:
         )
     s = request.app.state.settings
     store = DraftStore(s.data_dir / "drafts")
-    record: DraftRecord | None = None
-    for existing in store.list_all():
-        if jd_hash(existing.shown.raw_text) == app.jd_hash:
-            record = existing
-            break
+    record = store.find_by_hash(app.jd_hash)
     if record is None:
         folder = resolve_run_dir(s.output_dir, s.link_dir, app.run_dir)
         try:
@@ -583,6 +586,11 @@ async def tracker_update(
     notes: str = Form(""),
     follow_up: str = Form(""),
     back: str = Form(""),
+    details: str = Form(""),
+    job_url: str = Form(""),
+    source: str = Form(""),
+    salary: str = Form(""),
+    files_sent: str = Form(""),
 ) -> Response:
     try:
         follow_up_on, follow_up_at = _parse_follow_up(follow_up)
@@ -608,6 +616,13 @@ async def tracker_update(
         and current is not None
         and (current.follow_up_on is not None or current.follow_up_at is not None)
     )
+    if details:  # the form showed these boxes, so an empty one means "clear it"
+        try:
+            repo.set_details(
+                app_id, job_url=job_url, source=source, salary=salary, files_sent=files_sent
+            )
+        except ProfileValidationError as exc:
+            return error_page(request, exc, "/tracker")
     updated = repo.set_status(
         app_id,
         status,  # type: ignore[arg-type]

@@ -29,6 +29,18 @@
     "include_signature": "ask",
 
     "_follow_up_days": "Days after submitting until the tracker reminds you to follow up (1-60).",
-    "follow_up_days": 7
+    "follow_up_days": 7,
+
+    "_salary_floor_eur": "Yearly salary in EUR the agent gives when a form asks: the bottom of the published range if that is above this number, otherwise this number. null = no rule, the agent uses your profile.",
+    "salary_floor_eur": null,
+
+    "_max_german_level": "Highest German level a job may require (A1 to C2); jobs asking for more, or for fluent German, are skipped. null = your profile's level decides.",
+    "max_german_level": null,
+
+    "_max_years_required": "Most years of experience a job may require; jobs asking for more are skipped. null = no limit.",
+    "max_years_required": null,
+
+    "_phd_positions": "tell_me_first = the agent lists PhD positions and waits for your yes. apply = like any other job. skip = leave them out.",
+    "phd_positions": "tell_me_first"
   }
 }

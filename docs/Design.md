@@ -96,7 +96,7 @@ Light and dark, auto plus a manual choice on the Settings page. Print never uses
 - **Home:** one box for a job ad or a link to it, beside the app's own CV layouts. Below, what waits for you (reminders and drafts side by side), the five latest applications that were sent, and three lines on what the app works with (profile, AI model with the reason when it is not available, applications).
 - **Wizard:** stepper on top. Step 2 shows the facts of the job, then the questions; step 3 is seven rows whose defaults fit most jobs, so it can be left with one press.
 - **Profile:** name and contact, a search box, then one row per section with its entries in the closed row; below, managing profiles, import and backup.
-- **Report:** how well you fit beside the files, the preview, then rows for missing keywords, score in detail, interview chance, form questions, next steps and preparation.
+- **Report:** how well you fit beside the files, the preview, then rows for missing keywords, score in detail, interview chance and keyword match, form questions, next steps and preparation.
 - **Applications:** reminders and drafts as rows, search, the table with expandable rows, and comparing two CVs as a row.
 - **Settings:** one row per topic with its current value, saved together at the bottom; below, what belongs to this browser and this installation.
 

@@ -31,18 +31,22 @@ from tailrd.mcp_server.service import (
     CompanyCheckOut,
     GenerationOut,
     JobAnalysis,
+    JobCheckOut,
     JobSearchOut,
     LanguageChoice,
     LayoutOut,
+    LetterOut,
     McpContext,
     ProfileItem,
     ProfileSummary,
     QuestionIn,
     SavedAnswerOut,
+    SentAnswerIn,
     TextOut,
     WrittenAnswerOut,
 )
 from tailrd.models.application import Status
+from tailrd.models.documents import EmailKind
 
 P = ParamSpec("P")
 R = TypeVar("R")
@@ -54,7 +58,8 @@ IDEMPOTENT = ToolAnnotations(
 )
 
 INSTRUCTIONS = """Tailrd tailors a CV and cover letter (German and/or English) to one job, from the
-user's own profile, and never invents experience. Usual flow: analyse_job (text or url) ->
+user's own profile, and never invents experience. Usual flow: check_job (go or no-go, no
+AI) -> analyse_job (text or url) ->
 ask the user the returned questions -> answer_gaps -> optionally preview_payload ->
 generate_application -> fit_report. Ask the user before saving any answer to their profile.
 Contact details, photo and signature are never returned. Documents are saved on the user's computer
@@ -119,6 +124,16 @@ def build_server(ctx: McpContext) -> MCPServer:
     def use_profile(profile_id: str) -> ProfileItem:
         """Switch the active profile (ids from list_profiles)."""
         return service.use_profile(ctx, profile_id)
+
+    @server.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=True))
+    @_tool_errors
+    def check_job(
+        text: str = "", url: str = "", company: str = "", role_title: str = ""
+    ) -> JobCheckOut:
+        """Go or no-go before spending AI credits on a job (uses none itself): already applied
+        there, still open, more German than the user has, agency or real employer. Call it before
+        analyse_job. Pass the text and the url together when you have both."""
+        return service.check_job(ctx, text, url, company, role_title)
 
     @server.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False))
     @_tool_errors
@@ -187,6 +202,23 @@ def build_server(ctx: McpContext) -> MCPServer:
             review, photo, signature,
         )  # fmt: skip
 
+    @server.tool(annotations=WRITE)
+    @_tool_errors
+    def rewrite_cover_letter(
+        application_id: int,
+        language: LanguageChoice = "auto",
+        letter_layout: str = "",
+        signature: bool | None = None,
+        docx: bool = True,
+    ) -> LetterOut:
+        """Write only the cover letter of a generated application again and return its text. The CV,
+        the fit report and the tracker entry stay. Use it when a letter reads badly or came back
+        with needs_edit. If the AI letter fails, the old one is kept. Give the same letter_layout
+        and signature as the first time."""
+        return service.rewrite_cover_letter(
+            ctx, application_id, language, letter_layout, signature, docx
+        )
+
     @server.tool(annotations=READ)
     @_tool_errors
     def fit_report(application_id: int, language: str = "") -> TextOut:
@@ -242,9 +274,18 @@ def build_server(ctx: McpContext) -> MCPServer:
         status: Status,
         note: str | None = None,
         follow_up_on: date | None = None,
+        job_url: str | None = None,
+        found_on: str | None = None,
+        salary_given: str | None = None,
+        files_sent: list[str] | None = None,
     ) -> ApplicationOut:
-        """Change an application's status, note or follow-up date."""
-        return service.tracker_set_status(ctx, application_id, status, note, follow_up_on)
+        """Change an application's status, note or follow-up date, and record how it was sent:
+        the job link, where the job was found, the salary given and the names of the files
+        uploaded. Fields left out stay as they are."""
+        return service.tracker_set_status(
+            ctx, application_id, status, note, follow_up_on, job_url=job_url, found_on=found_on,
+            salary_given=salary_given, files_sent=files_sent,
+        )  # fmt: skip
 
     @server.tool(annotations=READ)
     @_tool_errors
@@ -307,6 +348,26 @@ def build_server(ctx: McpContext) -> MCPServer:
         return service.update_application_answer(
             ctx, answer_id, text, application_id=application_id, folder_ref=folder_ref
         )
+
+    @server.tool(annotations=IDEMPOTENT)
+    @_tool_errors
+    def record_sent_answers(
+        application_id: int, answers: list[SentAnswerIn]
+    ) -> ApplicationAnswersOut:
+        """After submitting, keep every form question and answer exactly as sent, so the user can
+        review them before an interview. Stored locally in the job's folder."""
+        return service.record_sent_answers(ctx, application_id, answers)
+
+    @server.tool(annotations=WRITE)
+    @_tool_errors
+    def draft_email(
+        application_id: int, kind: EmailKind, recipient: str = "", notes: str = ""
+    ) -> SavedAnswerOut:
+        """Draft a short email about a tracked application from the job and the sent letter:
+        follow_up, thank_you (after an interview; put what was discussed in notes) or cold (to a
+        founder; needs the recipient's name). Saved in the job's folder for the user to review.
+        Never send it: the user sends every email themselves."""
+        return service.draft_email(ctx, application_id, kind, recipient, notes)
 
     @server.resource("tailrd://layouts", mime_type="application/json")
     def layouts_resource() -> str:

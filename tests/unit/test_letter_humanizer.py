@@ -320,3 +320,11 @@ def test_scan_catches_wikipedia_ai_writing_signs_en_and_de() -> None:
     # Rules with cv: false (like German semicolons or English 'robust') do not trigger in CV mode.
     assert scan_phrases(["Python; FastAPI"], "de", cv=True) == []
     assert scan_phrases(["Built robust pipelines."], "en", cv=True) == []
+
+
+def test_trim_mode_finds_a_sentence_with_a_grouped_number_or_a_skill_alias() -> None:
+    bad = [GOOD[0], GOOD[1] + " I also ran 60,000 jobs. We used k8s for that.", *GOOD[2:]]
+    r = write_letter(
+        EN_PROFILE, EN_JD, FakeLlmClient(lambda _r: reply(bad)), "en", on_unresolved="trim"
+    )
+    assert r.source == "llm" and r.letter.paragraphs == GOOD

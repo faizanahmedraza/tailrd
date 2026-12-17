@@ -7,7 +7,7 @@ from pathlib import Path
 
 import typer
 
-from tailrd.apply import collect_answers
+from tailrd.apply import collect_answers, make_options, saved_job
 from tailrd.cli_common import handle_errors, optional_llm
 from tailrd.config import Settings, get_settings
 from tailrd.errors import JdIncompleteError, ProfileValidationError
@@ -22,6 +22,7 @@ from tailrd.essays.service import (
 from tailrd.gaps.detector import detect_gaps
 from tailrd.gaps.service import AnswerChoice, record_answers
 from tailrd.generate.answer_writer import QuestionSpec, check_limit
+from tailrd.jd.check import check_job
 from tailrd.jd.drafts import DraftStore
 from tailrd.jd.dupes import find_duplicate
 from tailrd.jd.extractor import ExtractResult, complete_jd, extract_jd
@@ -30,15 +31,20 @@ from tailrd.llm.base import LlmClient
 from tailrd.llm.payload import GuardedLlmClient
 from tailrd.models.jd import JobDescription
 from tailrd.models.profile import AnswerRecord, Profile
+from tailrd.pipeline import assets_for, rewrite_letters
 from tailrd.profile.answers import AnswersLog
 from tailrd.profile.registry import ProfileRegistry
 from tailrd.profile.store import ProfileStore
 from tailrd.rag.similar import hints_for
+from tailrd.render.engine import TemplateRegistry
+from tailrd.tracker.lookup import check_companies, is_submitted, named_in
 from tailrd.tracker.repo import TrackerRepo
 
 job_app = typer.Typer(
     help="Read a job description and check it against your profile.", no_args_is_help=True
 )
+
+MAX_EARLIER = 5  # earlier applications shown in the warning
 
 
 def _print_jd(jd: JobDescription) -> None:
@@ -73,6 +79,16 @@ def _complete(result: ExtractResult) -> JobDescription:
         raise typer.Exit(1) from exc
 
 
+def _job_input(file: Path | None, paste: bool) -> str | None:
+    if paste:
+        return typer.get_text_stream("stdin").read()
+    if file is None:
+        return None
+    if not file.is_file():
+        raise ProfileValidationError(f"File not found: {file}")
+    return file.read_text(encoding="utf-8")
+
+
 def read_job(
     settings: Settings,
     file: Path | None,
@@ -80,8 +96,11 @@ def read_job(
     paste: bool,
     no_ai: bool,
     draft: str | None = None,
+    *,
+    yes: bool = False,
 ) -> tuple[JobDescription, LlmClient | None]:
-    """Get the job from a saved draft, or its text from a file, link or standard input."""
+    """Get the job from a saved draft, or its text from a file, link or standard input. Shows the
+    quick check before the AI is used, and warns about earlier applications."""
     if draft is not None:
         if file is not None or url or paste:
             raise ProfileValidationError("Give either --draft or a job file, --url or --paste.")
@@ -92,35 +111,76 @@ def read_job(
         result = ExtractResult(
             record.result_jd, record.source, record.missing, record.warnings, record.injection_flags
         )
-        return record.jd or _complete(result), llm
-    text: str | None = None
-    if paste:
-        text = typer.get_text_stream("stdin").read()
-    elif file is not None:
-        if not file.is_file():
-            raise ProfileValidationError(f"File not found: {file}")
-        text = file.read_text(encoding="utf-8")
-    job_text, source_url = get_job_text(text, url, proxy=settings.http_proxy)
+        jd = record.jd or _complete(result)
+        if llm is not None:
+            quick_check(settings, jd, yes)
+        else:
+            check_duplicate(settings, jd, yes)
+        return jd, llm
+    job_text, source_url = get_job_text(_job_input(file, paste), url, proxy=settings.http_proxy)
 
     llm = None if no_ai else optional_llm(settings)
+    warned: set[int | None] = set()
+    if llm is not None:
+        rough = extract_jd(job_text, None, source_url=source_url).jd  # simple rules, no AI call
+        warned = quick_check(settings, rough, yes)
     if llm is not None and not llm.is_local:
         typer.echo(f"Note: the job text is sent to {llm.provider}. Use --no-ai to avoid this.")
     result = extract_jd(job_text, llm, source_url=source_url)
     for warning in result.warnings:
         typer.secho(f"! {warning}", fg=typer.colors.YELLOW)
     jd = _complete(result) if result.missing else result.jd
+    check_duplicate(settings, jd, yes, warned)
     return jd, llm
 
 
-def check_duplicate(settings: Settings, jd: JobDescription, yes: bool) -> None:
-    previous = find_duplicate(TrackerRepo(settings.data_dir / "tailrd.db"), jd)
+def quick_check(settings: Settings, jd: JobDescription, yes: bool = True) -> set[int | None]:
+    """Print go or no-go before AI credits are spent. On a no-go it asks whether to go on, unless
+    `yes`. Returns the ids of the earlier applications it named."""
+    check = check_job(
+        jd, ProfileStore(settings.profile_dir).load(), TrackerRepo(settings.data_dir / "tailrd.db"),
+        date.today(), proxy=settings.http_proxy,
+    )  # fmt: skip
+    typer.secho(f"\nQuick check (no AI used): {check.verdict}", bold=True)
+    colors = {"ok": None, "check": typer.colors.YELLOW, "stop": typer.colors.RED}
+    for line in check.lines:
+        typer.secho(f"  [{line.state}] {line.question} {line.note}", fg=colors[line.state])
+    if (not check.go or check.seen) and not yes and not typer.confirm("Continue anyway?"):
+        raise typer.Exit(0)
+    return check.seen
+
+
+def check_duplicate(
+    settings: Settings, jd: JobDescription, yes: bool, warned: set[int | None] | None = None
+) -> set[int | None]:
+    """Warn about earlier work on this job and earlier applications to its company, and ask
+    whether to go on. Leaves out the ids in `warned` and returns every id warned about so far."""
+    warned = warned or set()
+    repo = TrackerRepo(settings.data_dir / "tailrd.db")
+    notes: dict[int | None, str] = {}
+    previous = find_duplicate(repo, jd)
     if previous is not None:
-        typer.secho(
-            f"! You already worked on this job (#{previous.id}, status: {previous.status}).",
-            fg=typer.colors.YELLOW,
+        notes[previous.id] = (
+            f"You already worked on this job (#{previous.id}, status: {previous.status})."
         )
-        if not yes and not typer.confirm("Continue anyway?"):
-            raise typer.Exit(0)
+    sent = [a for a in repo.list_all() if is_submitted(a)]
+    if jd.company.strip():
+        check = check_companies(sent, [jd.company])[0]
+        same, similar = check.applications, check.similar
+    else:  # the rules found no company: look for a known one in the heading of the posting
+        head = [line for line in jd.raw_text.splitlines() if line.strip()][:3]
+        same, similar = named_in(sent, " ".join(head)), []
+    for found, label in ((same, "You already applied to"), (similar, "Similar company name:")):
+        for a in found:
+            notes.setdefault(a.id, f"{label} {a.company} (#{a.id} {a.role}, status: {a.status}).")
+    new = [note for app_id, note in notes.items() if app_id not in warned]
+    for note in new[:MAX_EARLIER]:
+        typer.secho(f"! {note}", fg=typer.colors.YELLOW)
+    if len(new) > MAX_EARLIER:
+        typer.secho(f"! ... and {len(new) - MAX_EARLIER} more.", fg=typer.colors.YELLOW)
+    if new and not yes and not typer.confirm("Continue anyway?"):
+        raise typer.Exit(0)
+    return warned | set(notes)
 
 
 def ask_gap_questions(
@@ -163,6 +223,25 @@ def ask_gap_questions(
     return records
 
 
+@job_app.command("check")
+@handle_errors
+def check(
+    file: Path | None = typer.Argument(None, help="Text file with the job description."),
+    url: str | None = typer.Option(None, "--url", help="Link to the job posting."),
+    paste: bool = typer.Option(False, "--paste", help="Read the job text from standard input."),
+    company: str = typer.Option("", "--company", "-c", help="Company, if you know it."),
+    role: str = typer.Option("", "--role", "-r", help="Job title, if you know it."),
+) -> None:
+    """Go or no-go before you spend AI credits: already applied, still open, German level, agency.
+
+    Give --url next to a file or --paste to also check that the job is still open."""
+    settings = get_settings()
+    job_text, source_url = get_job_text(_job_input(file, paste), url, proxy=settings.http_proxy)
+    jd = extract_jd(job_text, None, source_url=source_url).jd
+    known = {"company": company.strip(), "role_title": role.strip()}
+    quick_check(settings, jd.model_copy(update={k: v for k, v in known.items() if v}))
+
+
 @job_app.command("analyse")
 @handle_errors
 def analyse(
@@ -177,9 +256,8 @@ def analyse(
 ) -> None:
     """Read a job, show what it asks for, then ask the questions your profile cannot answer."""
     settings = get_settings()
-    jd, _ = read_job(settings, file, url, paste, no_ai)
+    jd, _ = read_job(settings, file, url, paste, no_ai, yes=yes)
     _print_jd(jd)
-    check_duplicate(settings, jd, yes)
 
     store = ProfileStore(settings.profile_dir)
     profile = store.load()
@@ -316,6 +394,8 @@ def list_job_answers(
         for a in answers:
             cap = f"{a.length}/{a.limit}" if a.limit else f"{a.length}"
             typer.echo(f"\n[{a.id}] ({cap} chars, {a.lang.upper()}) {a.question}\n{a.text}")
+            if a.sent_text is not None:
+                typer.echo("(sent as above)" if a.sent_text == a.text else f"Sent: {a.sent_text}")
         return
     sheets = list_sheets(settings)
     if not sheets:
@@ -324,3 +404,59 @@ def list_job_answers(
     for s in sheets:
         tag = f" [tracker #{s.application.id}: {s.application.status}]" if s.application else ""
         typer.echo(f"- {s.company} - {s.role}: {s.count} answer(s){tag} ({s.folder})")
+
+
+@job_app.command("letter")
+@handle_errors
+def rewrite_letter(
+    app_id: int = typer.Argument(..., help="Number shown by `tracker list`."),
+    lang: str = typer.Option(
+        "auto", "--lang", help="auto (every language of the CV), de, en or both."
+    ),
+    letter_layout: str | None = typer.Option(
+        None, "--letter-layout", help="Cover letter layout id."
+    ),
+    signature: bool | None = typer.Option(None, "--signature/--no-signature"),
+    place: str | None = typer.Option(None, "--place", help="Place for the date line."),
+    attach: list[str] = typer.Option([], "--attach", help="Attachment to list (repeatable)."),
+    start_date: str | None = typer.Option(None, "--start-date", help="Earliest start date."),
+    docx: bool = typer.Option(True, "--docx/--no-docx", help="Also write an editable Word file."),
+    yes: bool = typer.Option(False, "--yes", "-y", help="Do not ask for confirmation."),
+) -> None:
+    """Write only the cover letter of an application again. Its CV and report stay as they are.
+
+    Give the same --signature, --letter-layout, --attach and --start-date as the first time."""
+    settings = get_settings()
+    if lang not in ("auto", "de", "en", "both"):
+        raise ProfileValidationError("--lang must be auto, de, en or both.")
+    found = TrackerRepo(settings.data_dir / "tailrd.db").get(app_id)
+    if found is None:
+        raise ProfileValidationError(f"Application #{app_id} is not in your tracker.")
+    store = ProfileStore(settings.profile_dir)
+    profile = store.load()
+    if profile is None:
+        raise ProfileValidationError("No profile yet. Run: tailrd profile import <file>")
+    llm = optional_llm(settings)
+    if llm is None:
+        raise ProfileValidationError("Writing the letter again needs an AI model.")
+    if not llm.is_local and not yes:
+        typer.echo(f"The job text and your facts are sent to {llm.provider}, no contact details.")
+        if not typer.confirm("Write the letter again?", default=True):
+            raise typer.Exit(0)
+    jd, records = saved_job(settings, found)
+    options = make_options(
+        profile, jd, TemplateRegistry(), assets_for(profile, store), date.today(),
+        letter_layout=letter_layout, signature=signature, place=place, attachments=attach,
+        start_date=start_date, docx=docx,
+    )  # fmt: skip
+    done = rewrite_letters(
+        settings, profile, jd, options, llm, found,
+        language=lang,  # type: ignore[arg-type]
+        answers=collect_answers(AnswersLog(store.answers_path), records).answers,
+        on_progress=lambda message: typer.echo(f"  ... {message}"),
+    )  # fmt: skip
+    for warning in done.warnings:
+        typer.secho(f"! {warning}", fg=typer.colors.YELLOW)
+    typer.echo("New cover letter (read it before you send it):")
+    for path in done.files.upload_ready:
+        typer.echo(f"  {path}")

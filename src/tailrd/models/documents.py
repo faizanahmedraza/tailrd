@@ -11,6 +11,7 @@ from tailrd.models.base import TailrdModel
 from tailrd.models.review import ReviewNote
 
 Lang = Literal["de", "en"]
+EmailKind = Literal["follow_up", "thank_you", "cold"]
 PersonalField = Literal["birth_date", "birth_place", "nationality", "marital_status"]
 
 
@@ -87,6 +88,9 @@ class DocumentRef(TailrdModel):
     kind: Literal["cv", "letter"]
     language: str
     format: str
+    needs_edit: bool = Field(
+        False, description="A plain template letter, not ready to send: rewrite or edit it first"
+    )
 
 
 class RunSummary(TailrdModel):
@@ -97,7 +101,12 @@ class RunSummary(TailrdModel):
     documents: list[DocumentRef]
     ats_score: dict[str, int]
     recommendation: dict[str, str]
-    interview_chance: dict[str, str]
+    keyword_match: dict[str, str] = Field(
+        default_factory=dict, description="How well the CV matches the posting; not a chance"
+    )
+    interview_chance: dict[str, str] = Field(
+        description="From the user's own tracker results for similar jobs"
+    )
     warnings: list[str]
     updated_existing: bool
     second_opinions: dict[str, list[ReviewNote]] = Field(

@@ -9,6 +9,7 @@ from typing import get_args
 
 from tailrd.errors import ProfileValidationError
 from tailrd.models.application import Application, Status
+from tailrd.tracker.repo import MAX_DETAIL, clean_link
 
 COLUMNS = (
     "id",
@@ -21,6 +22,11 @@ COLUMNS = (
     "notes",
     "created_at",
     "updated_at",
+    "job_url",
+    "source",
+    "salary",
+    "files_sent",
+    "cv_version",
 )
 
 
@@ -73,6 +79,13 @@ def _day(value: str) -> date | None:
         return None
 
 
+def _link(value: str) -> str:
+    try:
+        return clean_link(value)
+    except ProfileValidationError:
+        return ""
+
+
 def from_csv(text: str) -> list[Application]:
     """Applications from a CSV with at least the columns company and role (as written by to_csv).
 
@@ -114,6 +127,11 @@ def from_csv(text: str) -> list[Application]:
                 notes=row.get("notes", "")[:2000],
                 created_at=made,
                 updated_at=touched,
+                job_url=_link(row.get("job_url", "")),
+                source=row.get("source", "")[:MAX_DETAIL],
+                salary=row.get("salary", "")[:MAX_DETAIL],
+                files_sent=row.get("files_sent", "")[:MAX_DETAIL],
+                cv_version=row.get("cv_version", "")[:MAX_DETAIL],
             )
         )
     return rows

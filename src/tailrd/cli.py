@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+from pathlib import Path
+
 import typer
 
 from tailrd import __version__
+from tailrd.backup import backup_name, restore_backup, write_backup
 from tailrd.cli_apply import apply
+from tailrd.cli_common import handle_errors
 from tailrd.cli_job import job_app
 from tailrd.cli_profile import profile_app
 from tailrd.cli_rag import rag_app
@@ -13,7 +18,7 @@ from tailrd.cli_search import search_app
 from tailrd.cli_tracker import tracker_app
 from tailrd.config import get_settings
 from tailrd.doctor import run_checks
-from tailrd.errors import TailrdError, format_error_detail_terminal
+from tailrd.errors import ProfileValidationError, TailrdError, format_error_detail_terminal
 from tailrd.logging_setup import setup_logging
 
 app = typer.Typer(help="Tailrd: your application, fitted to every job.", no_args_is_help=True)
@@ -90,6 +95,47 @@ def graph_command() -> None:
     from tailrd.graph.flow import mermaid
 
     typer.echo(mermaid())
+
+
+@app.command()
+@handle_errors
+def backup(
+    target: Path = typer.Argument(..., help="A folder (the file gets a dated name) or a new .zip"),
+) -> None:
+    """Save profiles, tracker, job folders and settings in one ZIP (no API keys)."""
+    settings = get_settings()
+    target = target.expanduser()
+    if target.is_dir():
+        target = target / backup_name(datetime.now())
+    inside = target.resolve()
+    for folder in (settings.data_dir, settings.output_dir, settings.effective_output_dir):
+        if inside.is_relative_to(folder.resolve()):
+            raise ProfileValidationError(
+                f"Choose a place outside {folder}, best on another drive: a backup next to the "
+                "data is lost with it."
+            )
+    write_backup(settings, target)
+    typer.echo(f"Saved {target} ({target.stat().st_size / 1_000_000:.1f} MB).")
+    typer.echo("The file is not encrypted and holds personal data. Keep it somewhere safe.")
+
+
+@app.command()
+@handle_errors
+def restore(
+    file: Path = typer.Argument(..., exists=True, dir_okay=False, help="A Tailrd backup ZIP"),
+    yes: bool = typer.Option(False, "--yes", "-y", help="Skip the confirmation."),
+) -> None:
+    """Replace profiles, tracker, unfinished jobs and settings with a backup."""
+    if not yes:
+        typer.echo(
+            "This replaces your profiles, tracker, unfinished jobs and settings. "
+            "What you have now is saved as a backup first."
+        )
+        typer.confirm("Restore this backup?", abort=True)
+    with file.open("rb") as fh:
+        result = restore_backup(get_settings(), fh, Path(".env"))
+    typer.echo(result.message)
+    typer.echo("Restart Tailrd if it is open.")
 
 
 @app.command()

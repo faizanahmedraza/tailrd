@@ -95,6 +95,7 @@ tailrd/
       cli.py                 Typer entry point; cli_apply.py, cli_job.py, cli_profile.py,
                              cli_tracker.py, cli_search.py, cli_rag.py, cli_common.py hold the commands
       apply.py               steps shared by CLI and UI: answers, options, payload preview
+      backup.py              one ZIP with all user data and settings, and its restore
       pipeline.py            one run: write -> verify -> render -> fit -> score -> save
       models/                pydantic models
         base.py  profile.py  jd.py  gaps.py  documents.py  analysis.py  application.py
@@ -464,9 +465,10 @@ class Analysis(BaseModel):
     ats: AtsReport
     recommendation: Literal["Strong Yes", "Yes", "Maybe", "No"]
     reasons: list[str]
-    interview_chance: Literal["Low", "Medium", "High"]
-    chance_range: tuple[int, int]
-    chance_note: str
+    keyword_match: Literal["Low", "Medium", "High"]
+    keyword_match_range: tuple[int, int]
+    interview_chance: str  # from the tracker, "about 1 in 90"
+    interview_note: str
     next_steps: list[NextStep]
     prep: InterviewPrep
 
@@ -631,7 +633,7 @@ Per application: `output/<Company>/<Role>[_<JobID>]/{CV_..., CoverLetter_..., an
 | Formatting | 15 | text extractable, single column or safe table use, consistent dates, no images in ATS-Safe, page count within target |
 | Seniority and experience fit | 20 | JD seniority and years vs profile years, relevance of recent roles |
 
-Recommendation from score plus must-have coverage and hard blockers (work permit, mandatory language level, mandatory certification): Strong Yes, Yes, Maybe, No, with 3-5 reasons generated from the factors. Interview chance is a banded estimate (Low / Medium / High with a % range) derived from the same factors, always labelled an estimate. Constants live in one config module and are covered by unit tests.
+Recommendation from score plus must-have coverage and hard blockers (work permit, mandatory language level, mandatory certification): Strong Yes, Yes, Maybe, No, with 3-5 reasons generated from the factors. Keyword match is a banded estimate (Low / Medium / High with a % range) derived from the same factors; it is not a chance. Interview chance comes from the user's own tracker (`tracker/replies.py` `past_results`): interviews per finished application, for jobs with a similar title when there are at least 50 of them, else for all jobs, and "not enough results yet" below 20. Constants live in one config module and are covered by unit tests.
 
 ## 14. Security and privacy summary
 
@@ -655,7 +657,7 @@ Tests for all four use `tests/privacy_guard.py`: `no_network` (loopback only, DN
 Lets an MCP client (Claude Desktop, Claude Code, Cursor, VS Code) drive Tailrd: "tailor my CV for this posting". Stdio only, so there is no open port; local HTTP is a backlog item.
 
 - `mcp_server/service.py`: each tool is a plain function over the services the CLI uses; `server.py` registers them on the MCP SDK 2.x `MCPServer` with annotations (no destructive tools: no wipe, no delete).
-- Tools: `profile_summary`, `list_profiles`, `use_profile`, `analyse_job`, `complete_job`, `answer_gaps`, `preview_payload`, `generate_application` (optional `review`), `fit_report`, `tracker_list`, `tracker_check_companies`, `tracker_due`, `tracker_set_status`, `list_layouts`, `search_jobs` (only when remote-AI job search is enabled). Resources `tailrd://layouts` and `tailrd://applications/{id}/report`; prompt `tailor_for_job`.
+- Tools: `profile_summary`, `list_profiles`, `use_profile`, `check_job` (go or no-go, no AI), `analyse_job`, `complete_job`, `answer_gaps`, `preview_payload`, `generate_application` (optional `review`), `rewrite_cover_letter`, `record_sent_answers`, `draft_email` (never sends), `fit_report`, `tracker_list`, `tracker_check_companies`, `tracker_due`, `tracker_set_status`, `list_layouts`, `search_jobs` (only when remote-AI job search is enabled). Resources `tailrd://layouts` and `tailrd://applications/{id}/report`; prompt `tailor_for_job`.
 - **Tool results go into the host's model context**, so they follow the same allow-list as a payload: `guard_output()` redacts every forbidden value (and phone digits) to "[kept private]" and re-checks. Output folders are relative (file names contain the candidate's name); no PDF bytes are returned.
 - Tailrd's own configured provider writes the documents; the host model only orchestrates. MCP sampling is not used.
 - Saving an answer to the profile needs the user's consent through elicitation (a `Resolve(...)` dependency returning `Elicit`). A client without elicitation, or a decline, keeps the answer for this job only.

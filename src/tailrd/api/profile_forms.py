@@ -111,6 +111,31 @@ _KINDS: dict[str, tuple[CardField, ...]] = {
         CardField("notice_period", "Notice period", "select", options=_opts(ch.NOTICE_PERIOD)),
         CardField("earliest_start", "Earliest start", hint="For example 1 March 2027."),
         CardField("salary_expectation", "Salary expectation", hint="Stays on this computer."),
+        CardField(
+            "salary_rule",
+            "Salary rule",
+            hint="How to pick the number, for example: bottom of the published range if it is "
+            "above 50,000 EUR, otherwise 50,000 EUR. Stays on this computer.",
+        ),
+        CardField("permit_expires_on", "Permit valid until", "date_iso"),
+        CardField(
+            "future_sponsorship", "Visa sponsorship needed", "select", options=_opts(ch.SPONSORSHIP)
+        ),
+        CardField(
+            "consent_talent_pool",
+            "Keep my data for other jobs (talent pool)",
+            "select",
+            options=_opts(ch.CONSENT),
+        ),
+        CardField(
+            "consent_marketing", "Job alerts and newsletters", "select", options=_opts(ch.CONSENT)
+        ),
+        CardField(
+            "consent_automated_screening",
+            "Automated or AI screening of my application",
+            "select",
+            options=_opts(ch.CONSENT),
+        ),
     ),
     "personal": (
         CardField("birth_date", "Date of birth", "date_iso"),

@@ -8,15 +8,18 @@ import pytest
 from PIL import Image
 
 from tailrd.config import Settings
+from tailrd.errors import VerificationError
 from tailrd.jd.extractor import extract_jd
 from tailrd.llm.base import LlmRequest
 from tailrd.llm.fake import FakeLlmClient
 from tailrd.models.documents import ApplicationOptions
+from tailrd.output.writer import letter_needs_edit
 from tailrd.pipeline import (
     assets_for,
     cv_layout_for,
     default_options,
     languages_of,
+    rewrite_letters,
     run_application,
 )
 from tailrd.profile.edit import set_value
@@ -368,8 +371,8 @@ def test_both_languages_use_matching_layouts_and_suffix_every_file(tmp_path: Pat
     assert [(r.lang, r.cv_layout, r.letter_layout) for r in res.runs] == [
         ("de", "lebenslauf_de", "din5008_de"), ("en", "international_en", "standard_en"),
     ]  # fmt: skip
-    assert names(res.files.upload_ready) == [
-        "CV_Lena_Schneider_DE.pdf", "CV_Lena_Schneider_EN.pdf",
+    assert names(res.files.upload_ready) == ["CV_Lena_Schneider_DE.pdf", "CV_Lena_Schneider_EN.pdf"]
+    assert names(res.files.needs_edit) == [  # no AI: plain template letters
         "CoverLetter_Lena_Schneider_DE.pdf", "CoverLetter_Lena_Schneider_EN.pdf",
     ]  # fmt: skip
     archive = names(res.files.archive)
@@ -675,6 +678,45 @@ def test_a_cv_only_run_writes_no_cover_letter(tmp_path: Path) -> None:
     assert "Writing cover letter" not in events and "Writing CV" in events
     assert llm.requests and all("tailor a candidate's CV" in r.system for r in llm.requests)
     assert res.analyses  # the fit report is still made
+
+
+def test_only_the_letter_is_written_again(tmp_path: Path) -> None:
+    s = settings_for(tmp_path)
+    profile, _ = save_profile(s, "cv_en.txt")
+    job = jd("jd_en.txt")
+    first = run_application(s, profile, job, options(), None, now=lambda: CLOCK)
+    folder, company = first.files.archive_dir, first.files.archive_dir.parent
+    letter = next(p for p in folder.glob("*CoverLetter*.pdf"))
+    assert names(first.files.needs_edit) == ["CoverLetter_Alex_Morgan.pdf"]
+    assert letter_needs_edit(folder, letter.stem)
+    other_files = {p: p.read_bytes() for p in folder.iterdir() if "etter" not in p.name}
+    template = letter.read_bytes()
+
+    def broken(_req: LlmRequest) -> str:
+        text = "Northwind Analytics: I led 900 people as Senior Data Analyst."
+        return json.dumps({"paragraphs": [{"text": text, "source_ids": []}]})
+
+    with pytest.raises(VerificationError, match="not changed"):
+        rewrite_letters(s, profile, job, options(), FakeLlmClient(broken), first.application)
+    assert letter.read_bytes() == template and letter_needs_edit(folder, letter.stem)
+
+    llm = fake_llm()
+    done = rewrite_letters(s, profile, job, options(), llm, first.application)
+    assert llm.requests and not any("tailor a candidate's CV" in r.system for r in llm.requests)
+    assert done.files.upload_ready == [company / "CoverLetter_Alex_Morgan.pdf"]
+    assert done.files.needs_edit == [] and not letter_needs_edit(folder, letter.stem)
+    assert "BrightMart" in analyse_pdf(letter.read_bytes()).text and letter.read_bytes() != template
+    assert {p: p.read_bytes() for p in other_files} == other_files
+    tracked = TrackerRepo(s.data_dir / "tailrd.db").list_all()
+    assert tracked == [first.application]
+
+    # Another role ran there last: its CV stays paired with its own letter.
+    other = job.model_copy(update={"role_title": "Platform Engineer"})
+    run_application(s, profile, other, options(), fake_llm(), now=lambda: CLOCK)
+    before = (company / "CoverLetter_Alex_Morgan.pdf").read_bytes()
+    again = rewrite_letters(s, profile, job, options(), fake_llm(), first.application)
+    assert again.files.upload_ready == [letter]
+    assert (company / "CoverLetter_Alex_Morgan.pdf").read_bytes() == before
 
 
 def test_root_copies_live_in_the_company_folder_not_the_output_folder(tmp_path: Path) -> None:

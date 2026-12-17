@@ -15,10 +15,11 @@ from tailrd.render.engine import TemplateRegistry
 from tailrd.render.pdf import PdfReport
 from tailrd.scoring import constants as c
 from tailrd.scoring.ats import AtsDetail, AtsInputs, build_terms, score_ats
-from tailrd.scoring.interview import DISCLAIMER, estimate_chance
+from tailrd.scoring.interview import interview_chance, keyword_match
 from tailrd.scoring.nextsteps import next_steps
 from tailrd.scoring.prep import build_prep
-from tailrd.scoring.recommendation import find_blockers, recommend
+from tailrd.scoring.recommendation import find_blockers, find_unconfirmed, recommend
+from tailrd.tracker.replies import PastResults
 
 ROOT = Path(__file__).parent.parent.parent
 TODAY = date(2026, 11, 10)
@@ -155,6 +156,35 @@ def test_blockers_force_maybe_or_no() -> None:
     assert any("Possible blocker" in r for r in reasons)
 
 
+def test_strong_yes_needs_confirmed_personal_requirements() -> None:
+    label, reasons = recommend(fake_detail(95, 1.0), [], EN_JD, ["Driving licence"])
+    assert label == "Yes" and any("Driving licence" in r for r in reasons)
+    assert recommend(fake_detail(70, 0.7), [], EN_JD, ["Driving licence"])[0] == "Yes"
+
+    texts = ("Fluent Spanish", "Führerschein Klasse B", "Eligible for security clearance")
+    jd = JobDescription(
+        company="A", role_title="R", job_id="1",
+        must_have=[
+            Requirement(text=texts[0], kind="language"),
+            Requirement(text=texts[1], kind="soft"),
+            Requirement(text=texts[2], kind="soft"),
+            Requirement(text="Work permit", kind="permit"),
+            Requirement(text="Kubernetes", kind="tool"),  # skills count in the score
+        ],
+    )  # fmt: skip
+    nobody = Profile()
+    assert find_unconfirmed(nobody, jd, {}, TODAY) == [texts[0], "Work permit", *texts[1:]]
+    answers = {
+        "language:spanish": "C1",
+        "soft:licence": "Ich habe den Führerschein B",
+        "soft:clearance": "I hold a security clearance",
+        "permit:work_authorization": "EU Blue Card",
+    }
+    assert find_unconfirmed(nobody, jd, answers, TODAY) == []
+    answers["permit:work_authorization"] = "No"
+    assert find_unconfirmed(nobody, jd, answers, TODAY) == ["Work permit"]
+
+
 def test_find_blockers() -> None:
     jd = JobDescription(
         company="A", role_title="R", job_id="1",
@@ -180,23 +210,25 @@ def test_find_blockers() -> None:
     ]  # no nice-to-have blockers
 
 
-def test_interview_estimate_is_banded_labelled_and_monotonic() -> None:
+def test_keyword_match_is_banded_labelled_and_monotonic() -> None:
     last = -1
     labels = []
     for score in range(10, 100, 10):
-        label, (lo, hi), note = estimate_chance(fake_detail(score, score / 100), [])
-        assert (
-            hi - lo >= 10
-            and 1 <= lo < hi <= 95
-            and "estimate" in note.lower()
-            and DISCLAIMER in note
-        )
+        label, (lo, hi) = keyword_match(fake_detail(score, score / 100), [])
+        assert hi - lo >= 10 and 1 <= lo < hi <= 95
         assert lo >= last
         last = lo
         labels.append(label)
     assert labels[0] == "Low" and labels[-1] == "High" and "Medium" in labels
-    low = estimate_chance(fake_detail(80, 0.9), ["blocker"])[1][0]
-    assert low < estimate_chance(fake_detail(80, 0.9), [])[1][0]
+    low = keyword_match(fake_detail(80, 0.9), ["blocker"])[1][0]
+    assert low < keyword_match(fake_detail(80, 0.9), [])[1][0]
+
+
+def test_interview_chance_comes_from_past_results_only() -> None:
+    assert interview_chance(PastResults(19, 5))[0] == "not enough results yet"
+    chance, note = interview_chance(PastResults(180, 2, similar=True))
+    assert chance == "about 1 in 90" and "2 of 180 similar jobs" in note and "rough guide" in note
+    assert interview_chance(PastResults(60, 0))[0] == "no interview yet in 60 jobs (all kinds)"
 
 
 def test_next_steps_are_short_and_relevant() -> None:

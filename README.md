@@ -1,6 +1,6 @@
 # Tailrd
 
-Tailored to the role. True to your work. Tailrd runs on your own computer: keep one or more profiles, paste a job ad (or a link to it), and get tailored CVs, cover letters (PDF and Word), portal answers, and honest fit reports (ATS score, recommendation, interview chance, next steps, and interview prep).
+Tailored to the role. True to your work. Tailrd runs on your own computer: keep one or more profiles, paste a job ad (or a link to it), and get tailored CVs, cover letters (PDF and Word), portal answers, and honest fit reports (ATS score, recommendation, keyword match, an interview chance from your own results, next steps, and interview prep).
 
 It never makes up jobs, degrees, or numbers. Anything your profile does not cover becomes a short question for you. Your photo, signature, and personal details stay on your computer and are never sent to an AI model.
 
@@ -55,10 +55,12 @@ Web interface:
 
 New here? Press **Take the tour** in the footer of any page for a quick 12-step walk through the app.
 
-1. **Profile**: upload your CV (PDF, DOCX, or text) or paste it, check what was read, and open any row to edit or add items. Upload an optional photo and signature under **Profile → Photo & signature**. Keep as many profiles as you need (for example, one per job track) and switch between them from the top bar or **Manage profiles**.
-2. **New application**: paste a job ad or a link right on **Home** (or **Apply → New application**). Tailrd lists what the role asks for and asks short questions only for gaps. Skip anything you cannot answer truthfully. Every job is saved as a **draft** right away so you can pause and continue later, even after a restart.
+1. **Profile**: upload your CV (PDF, DOCX, or text) or paste it, check what was read, and open any row to edit or add items. Use the built-in profile check to spot missing numbers or unproven skills. Upload an optional photo and signature under **Profile → Photo & signature**. Keep as many profiles as you need (for example, one per job track) and switch between them from the top bar or **Manage profiles**.
+2. **New application**: paste a job ad or a link right on **Home** (or **Apply → New application**). A quick check warns you before spending AI credits if the role looks like a poor fit. Tailrd lists what the role asks for and asks short questions only for gaps. Every job is saved under **In progress** right away so you can pause and continue later, even after a restart.
 3. **Options**: pick the language (auto, German, English, or both), CV and cover letter layout, optional photo/signature and personal details, or **Keep the CV on one page**, and preview the exact text before anything goes to an AI model. Editable Word files are created by default alongside PDFs.
-4. **Report, answers & tracker**: review your PDFs, fit score, next steps, interview prep, and open-ended portal answers (**Apply → Application answers**, saved in each job's folder). Every application is tracked under **Apply → Applications** with live search, follow-up reminders, CV comparison, Gmail reply checks, and CSV export.
+4. **Report, answers & tracker**: review your PDFs, fit score, next steps, and interview prep, rewrite just the cover letter if needed, and draft, edit, or regenerate open-ended portal answers (**Apply → Application answers**, saved in each job's folder). Every application is tracked under **Apply → Applications** with live search, quick refresh, date & time follow-up reminders, status history, reply stats, follow-up/thank-you email drafts, CV comparison, Gmail reply checks, and CSV import/export.
+
+**Backup:** **Settings → Backup and restore** (or `tailrd backup E:\` and `tailrd restore <file>`) saves your profiles, tracker, answers, documents, and settings in one ZIP file so you can move or restore them safely. It leaves out API keys, your Gmail app password, and your extra documents folder (the ZIP is not encrypted).
 
 Command line:
 
@@ -67,12 +69,19 @@ tailrd profile import my_cv.pdf               # read and confirm your active pro
 tailrd profile list                           # your profiles (* = active)
 tailrd profile use data-roles                 # switch the active profile
 tailrd profile new "Data roles" --copy        # add a profile, optionally a copy of the active one
+tailrd job check samples\jd_de.txt            # go or no-go before you spend AI credits
 tailrd job analyse samples\jd_de.txt          # read a job and answer questions
 tailrd apply samples\jd_de.txt --lang both    # CV, letter and report in one go
 tailrd apply --url https://example.com/job --lang en --layout ats_safe --no-photo
 tailrd tracker list                           # your applications
 tailrd tracker set 3 applied --note "sent by email" --follow-up 2026-11-20
+tailrd tracker set 3 applied --found-on LinkedIn --salary "52,000 EUR" --link https://example.com/job
+tailrd tracker show 3                         # everything about one application, with its status history
+tailrd tracker replies                        # reply numbers per job board and CV version
+tailrd job letter 3                           # write only the cover letter again
+tailrd profile check                          # missing numbers, unproven skills, outdated facts
 tailrd tracker due                            # follow-ups that are due
+tailrd tracker email 3 --kind follow-up       # draft an email (or thank-you, cold); you send it
 tailrd tracker export --out applications.csv
 tailrd tracker diff 3 5 --lang en             # what changed between two CVs
 tailrd apply samples\jd_en.txt --no-docx      # PDFs only (Word files are on by default)
@@ -182,7 +191,7 @@ claude mcp add tailrd -- bash -c "cd /home/you/tailrd && exec .venv/bin/tailrd m
 
 Add `"-d", "Ubuntu"` at the start of `args` if Tailrd is not in your default WSL distribution. With Tailrd installed on Windows itself, use `"command": "cmd.exe"` and `"args": ["/c", "cd /d C:\\path\\to\\tailrd && .venv\\Scripts\\tailrd.exe mcp"]`.
 
-Then ask, for example: "Use Tailrd to tailor my CV for this job: <link or text>". The `tailor_for_job` prompt walks through the steps: analyse the job, answer the questions, preview what is sent, generate. Other tools: fit report, tracker (list, due follow-ups, set status), layouts, and job search when it is enabled in Settings.
+Then ask, for example: "Use Tailrd to tailor my CV for this job: <link or text>". The `tailor_for_job` prompt walks through the steps: quick go or no-go, analyse the job, answer the questions, preview what is sent, generate. Other tools: fit report, tracker (list, due follow-ups, set status), layouts, and job search when it is enabled in Settings.
 
 ## Automate with AI coding agents
 
@@ -239,12 +248,12 @@ tells you to make them yourself.
 
 ### How the automation works
 
-1. **Profile-first job search without spending credits:** The agent picks your active Tailrd profile and tells you which one (no profile yet: create one in the web UI or hand the agent your CV to import). It reuses every fact in the privacy-filtered summary (`profile_summary` / `tailrd profile summary` + `tailrd search prefs`) and only asks for what is missing. It searches with **its own web search** by default and uses Tailrd's built-in search (which spends `.env` credits) only if you allow it. Companies already in your tracker are skipped (`tailrd tracker check` / MCP `tracker_check_companies`, which ignores case and legal forms like GmbH or Inc.). If your profile lists a second language (e.g. German A2, learning B1) it asks once whether to include roles in it, never above your level (up to B1/B2, never C1/C2). It asks once per session before the optional **3-reviewer AI panel** (`--review`, 3 extra AI calls per language).
-2. **Truthful, humanized tailoring:** The agent passes your chosen job URL or description into Tailrd (`tailrd mcp` or `.venv/bin/tailrd`), surfaces any gap questions to you (never inventing facts), asks consent before saving new answers to your profile, and generates ATS-ready, human-sounding DE/EN PDF + DOCX documents plus a fit report and interview prep.
-3. **Portal filling, uploads and submission (`review` or `autopilot`):** Tailrd itself never submits forms. A browser-capable agent fills the portal from `tailrd profile portal-fields --json`, stages and uploads your tailored CV, cover letter and matching **additional documents** (`tailrd profile docs --add <file>` or `TAILRD_EXTRA_DOCS_DIR` in Settings) with `tailrd tracker stage-files <id>`, then removes the staged copies. It asks once whether you want to **review** before Submit or let it submit on **autopilot**; both pause only for logins/2FA, CAPTCHAs/anti-bot checks or required questions your profile cannot answer. It then leaves that tab open with everything else filled, tells you what to do, and continues after you reply "done".
-4. **Everything tracked:** Each submitted application is marked `applied` in the tracker, which sets a follow-up reminder (7 days by default).
+1. **Unfinished jobs first, then credit-free search:** Before starting new jobs, the agent finishes any applications still in `draft` or started without documents. It picks your active Tailrd profile (or imports your CV if you have none yet), reuses its saved facts (`profile_summary` + `tailrd search prefs`), and searches with **its own web search** by default (only spending `.env` credits if you allow it). It skips companies already in your tracker, checks your standing limits (salary floor, German level, max years, PhD roles), runs a fast go/no-go check before using AI, and asks once about roles in a second language or the optional **3-reviewer AI panel** (`--review`).
+2. **Truthful, human-sounding documents:** The agent passes each job into Tailrd (`tailrd mcp` or `.venv/bin/tailrd`), asks you about real gaps (never inventing facts), asks before saving new answers to your profile, and builds ATS-ready DE/EN PDF + DOCX files plus a fit report and interview prep. If a cover letter is flagged as needing edits, it rewrites the letter before sending.
+3. **Portal filling, uploads, and submission (`review` or `autopilot`):** Tailrd itself never submits forms. A browser-capable agent fills the form from `tailrd profile portal-fields --json`, stages and uploads your CV, cover letter, and matching **additional documents** (`tailrd profile docs --add <file>` or `TAILRD_EXTRA_DOCS_DIR` in Settings) via `tailrd tracker stage-files <id>`, then cleans up the temporary copies. It asks once whether you want **review** (wait before Submit) or **autopilot**; both pause for logins/2FA, CAPTCHAs, or questions your profile cannot answer, leaving that tab open so you can finish it and reply "done".
+4. **Everything tracked:** Submitted applications are marked `applied` with a follow-up reminder (7 days by default), saving the job link, source, salary, files sent, and exact form answers. Follow-up, thank-you, and cold emails are only drafted for you to send.
 
-Set fixed preferences (search engine, search criteria, review panel, submission mode, uploads, resume or CV (`cv_format`), photo and signature (`include_photo`, `include_signature`), follow-up days) in the git-ignored `.agents/policy.local.json`, for example `{"automation": {"submission_mode": "review", "review_panel": "off"}}`. Agents read the merged values with `./scripts/hooks/run_python.sh scripts/hooks/policy.py automation`; the hard stops cannot be switched off.
+Set fixed choices (search engine, search criteria, review panel, submission mode, uploads, one-page resume or full CV, photo/signature, follow-up days, and job limits) in the git-ignored `.agents/policy.local.json`, for example `{"automation": {"submission_mode": "review", "review_panel": "off"}}`. Agents read the merged settings with `./scripts/hooks/run_python.sh scripts/hooks/policy.py automation`; safety stops cannot be turned off.
 
 ### Guardrails, skills and agent files included
 
@@ -295,16 +304,16 @@ Tailrd intentionally never submits forms on its own. The project MCP configs for
 
 ## Check Gmail for employer replies
 
-Tailrd can scan your Gmail **Primary**, **Spam** and **Trash** folders (read-only IMAP with a Google App Password — zero extra dependencies) for application receipts, interview invitations, offers and rejections in German and English, match them to your tracked applications, and let you review and approve status updates.
+Tailrd can scan your Gmail **Primary**, **Updates**, **Spam**, and **Trash** folders (read-only IMAP with a Google App Password — no extra packages needed) for receipts, interview invites, offers, and rejections in German and English, match them to your applications, and let you review updates before applying them.
 
-- **Setup:** Open **Settings** in the Web UI (or edit `.env`) and set `TAILRD_GMAIL_ADDRESS` and `TAILRD_GMAIL_APP_PASSWORD` (create an App Password under Google Account → Security → 2-Step Verification → App passwords). Optional: `TAILRD_MAIL_SCAN_DAYS` (default `30`) and `TAILRD_MAIL_FOLDERS` (default `primary,spam,trash`).
+- **Setup:** Open **Settings** in the Web UI (or edit `.env`) and set `TAILRD_GMAIL_ADDRESS` and `TAILRD_GMAIL_APP_PASSWORD` (create an App Password under Google Account → Security → 2-Step Verification → App passwords). Optional: `TAILRD_MAIL_SCAN_DAYS` (default `10`) and `TAILRD_MAIL_FOLDERS` (default `primary,updates,spam,trash`, also supports `all_mail`).
 - **Web UI:** Go to **Applications → Check Gmail** (`/tracker/mail`), click **Scan Gmail now**, review proposed updates (with a warning if an interview or offer landed in Spam or Trash), then apply or dismiss.
 - **CLI:**
   ```bash
-  tailrd tracker scan-mail                              # scan Primary, Spam, Trash and preview proposals
-  tailrd tracker scan-mail --days 45 --folders primary,spam --apply
+  tailrd tracker scan-mail                              # scan default folders and preview proposals
+  tailrd tracker scan-mail --days 45 --folders primary,updates,spam --apply
   ```
-- **Privacy:** Strictly read-only (`EXAMINE` + `BODY.PEEK`) — emails are never marked as read, moved or deleted, and email text is classified locally with DE/EN rules and never sent to an AI model.
+- **Privacy:** Strictly read-only (`EXAMINE` + `BODY.PEEK`) — emails are never marked as read, moved, or deleted, and email text is checked locally with DE/EN rules and never sent to an AI model.
 
 ## Develop
 

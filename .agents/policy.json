@@ -26,12 +26,9 @@
     "^ls(?:\\s|$)",
     "^(?:\\./|bash\\s+)scripts/check\\.sh$",
     "^\\.\\\\scripts\\\\check\\.ps1$",
-    "^(?:\\.venv/bin/)?(?:ruff|mypy|pytest|pip-audit)(?:\\s|$)",
-    "^\\.venv\\\\Scripts\\\\(?:ruff|mypy|pytest|pip-audit)(?:\\.exe)?(?:\\s|$)",
-    "^(?:\\.venv/bin/python|python3?)\\s+(?:-m\\s+(?:pytest|ruff|mypy|pip_audit)\\b|--version$)",
-    "^\\.venv\\\\Scripts\\\\python(?:\\.exe)?\\s+(?:-m\\s+(?:pytest|ruff|mypy|pip_audit)\\b|--version$)",
-    "^(?:\\.venv/bin/)?tailrd\\s+(?:doctor|version|graph|profile\\s+(?:list|summary(?:\\s+--json)?|portal-fields(?:\\s+--(?:json|text))?|docs(?:\\s+--json)?)|search\\s+prefs|tracker\\s+(?:list|due|check\\b.*|stage-files\\b.*)|rag\\s+status)(?:\\s|$)",
-    "^\\.venv\\\\Scripts\\\\tailrd(?:\\.exe)?\\s+(?:doctor|version|graph|profile\\s+(?:list|summary(?:\\s+--json)?|portal-fields(?:\\s+--(?:json|text))?|docs(?:\\s+--json)?)|search\\s+prefs|tracker\\s+(?:list|due|check\\b.*|stage-files\\b.*)|rag\\s+status)(?:\\s|$)",
+    "^(?:(?:\\.[/\\\\])?\\.venv[/\\\\](?:bin|Scripts)[/\\\\])?(?:ruff|mypy|pytest|pip-audit)(?:\\.exe)?(?:\\s|$)",
+    "^(?:(?:\\.[/\\\\])?\\.venv[/\\\\](?:bin|Scripts)[/\\\\]python|python3?)(?:\\.exe)?\\s+(?:-m\\s+(?:pytest|ruff|mypy|pip_audit)\\b|--version$)",
+    "^(?:(?:\\.[/\\\\])?\\.venv[/\\\\](?:bin|Scripts)[/\\\\])?tailrd(?:\\.exe)?\\s+(?:doctor|version|graph|profile\\s+(?:list|check|summary(?:\\s+--json)?|portal-fields(?:\\s+--(?:json|text))?|docs(?:\\s+--json)?)|search\\s+prefs|tracker\\s+(?:list|due|show|replies|check\\b.*|stage-files\\b.*)|rag\\s+status)(?:\\s|$)",
     "^(?:\\./)?scripts/hooks/run_python\\.sh\\s+scripts/hooks/policy\\.py\\s+automation$",
     "^scripts\\\\hooks\\\\run_python\\.cmd\\s+scripts\\\\hooks\\\\policy\\.py\\s+automation$"
   ],
@@ -41,7 +38,7 @@
       "reason": "Destructive recursive force delete (`rm -rf`) is blocked."
     },
     {
-      "pattern": "\\bRemove-Item\\b.*-Recurse.*-Force",
+      "pattern": "\\b(?:Remove-Item|ri|rm|del|erase|rd|rmdir)\\b(?=[^\\n;|]*\\s-r(?:ec\\w*)?\\b)(?=[^\\n;|]*\\s-fo(?:rce)?\\b)",
       "reason": "Destructive recursive force delete (`Remove-Item -Recurse -Force`) is blocked.",
       "ignore_case": true
     },
@@ -84,12 +81,12 @@
       "reason": "Destructive system command is blocked."
     },
     {
-      "pattern": "(?:^|[;&|]\\s*)(?:cat|head|tail|less|more|grep|rg|sed|awk|nl|bat|source|\\.|Get-Content|gc|type)\\b[^\\n]*?(?:^|[\\s/\\\\\"'])\\.env(?:\\.(?!example\\b|sample\\b|template\\b)[A-Za-z0-9_-]+)?(?=$|[\\s\"'])",
+      "pattern": "(?:^|[;&|({=\\n]\\s*)(?:cat|head|tail|less|more|grep|rg|sed|awk|nl|bat|source|\\.|Get-Content|gc|type|Select-String|sls|Copy-Item|cpi)\\b[^\\n]*?(?:^|[\\s/\\\\\"'])\\.env(?:\\.(?!example\\b|sample\\b|template\\b)[A-Za-z0-9_-]+)?(?=$|[\\s\"');|&}])",
       "reason": "Reading or sourcing `.env` secrets via shell is blocked (inspect `.env.example` instead).",
       "ignore_case": true
     },
     {
-      "pattern": "\\b(?:python3?|node|perl|ruby|base64|curl|http)\\b[^\\n]*?(?:@|[\\s/\\\\\"'(])\\.env(?:\\.(?!example\\b|sample\\b|template\\b)[A-Za-z0-9_-]+)?(?=$|[\\s\"')])",
+      "pattern": "\\b(?:python3?|node|perl|ruby|base64|curl|http|ReadAll(?:Text|Lines|Bytes))\\b[^\\n]*?(?:@|[\\s/\\\\\"'(])\\.env(?:\\.(?!example\\b|sample\\b|template\\b)[A-Za-z0-9_-]+)?(?=$|[\\s\"')])",
       "reason": "Accessing or exfiltrating `.env` secrets via command is blocked.",
       "ignore_case": true
     },
@@ -99,7 +96,7 @@
       "ignore_case": true
     },
     {
-      "pattern": "(?:^|[;&|]\\s*)(?:cat|head|tail|less|more|grep|rg|sed|awk|sqlite3|cp|mv|rm|scp|curl|Get-Content|gc|type)\\b[^\\n]*?(?:^|[\\s\"'@=]|(?<!src/tailrd)(?<!src\\\\tailrd)[/\\\\])(?:data[/\\\\](?:profile|profiles|tailrd\\.db|logs|drafts)|output[/\\\\])",
+      "pattern": "(?:^|[;&|({=\\n]\\s*)(?:cat|head|tail|less|more|grep|rg|sed|awk|sqlite3|cp|mv|rm|scp|curl|Get-Content|gc|type|Select-String|sls|Copy-Item|cpi|Move-Item|Remove-Item|ri|del)\\b[^\\n]*?(?:^|[\\s\"'@=]|(?<!src/tailrd)(?<!src\\\\tailrd)[/\\\\])(?:data[/\\\\](?:profile|profiles|tailrd\\.db|logs|drafts)|output[/\\\\])",
       "reason": "Directly reading, modifying, or sending user PII under `data/` or `output/` via shell is blocked.",
       "ignore_case": true
     }
@@ -125,6 +122,10 @@
     "include_photo": "ask",
     "include_signature": "ask",
     "follow_up_days": 7,
+    "salary_floor_eur": 50000,
+    "max_german_level": "B2",
+    "max_years_required": 5,
+    "phd_positions": "tell_me_first",
     "stop_on": ["login", "2fa", "captcha", "anti_bot", "missing_required_question"]
   }
 }

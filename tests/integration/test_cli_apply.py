@@ -131,3 +131,61 @@ def test_apply_draft_does_not_ask_again_what_was_answered_for_that_job(home: Pat
     assert done.exit_code == 0, done.output
     assert first.text not in done.output
     assert gaps[1].question.text in done.output
+
+
+@pytest.mark.parametrize(
+    "first_lines", ["Data Engineer at Sonar", "Data Engineer\nCompany: SonarSource GmbH"]
+)
+def test_apply_warns_about_an_earlier_application_before_any_ai_call(
+    home: Path, monkeypatch: pytest.MonkeyPatch, first_lines: str
+) -> None:
+    from tailrd.llm.base import LlmRequest
+    from tailrd.llm.fake import FakeLlmClient
+    from tailrd.models.application import Application
+    from tailrd.tracker.repo import TrackerRepo
+
+    ProfileStore(home / "data" / "profile").save(
+        Profile.model_validate_json(
+            (ROOT / "samples/profile.sample.json").read_text(encoding="utf-8")
+        )
+    )
+    TrackerRepo(home / "data" / "tailrd.db").add(
+        Application(company="Sonar", role="SRE", job_id="1", jd_hash="h1", status="applied")
+    )
+    job = home / "job.txt"
+    job.write_text(f"{first_lines}\n" + "We build pipelines in Python and SQL. " * 10, "utf-8")
+
+    calls: list[LlmRequest] = []
+
+    def answer(req: LlmRequest) -> str:
+        calls.append(req)
+        return "{}"
+
+    monkeypatch.setattr("tailrd.cli_job.optional_llm", lambda _s: FakeLlmClient(answer))
+    result = runner.invoke(app, ["apply", str(job)], input="n\n")
+    assert result.exit_code == 0, result.output
+    assert "Sonar (#1 SRE, status: applied)" in result.output
+    assert calls == []
+
+
+def test_job_letter_writes_only_the_letter(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from test_pipeline import fake_llm
+
+    from tailrd.profile.rules import parse_with_rules
+
+    cv_text = (ROOT / "tests/fixtures/cv_en.txt").read_text(encoding="utf-8")
+    ProfileStore(home / "data" / "profile").save(parse_with_rules(cv_text))
+    job = str(ROOT / "samples" / "jd_en.txt")
+    first = runner.invoke(app, ["apply", job, "--no-ai", "--yes", "--no-docx"])
+    assert first.exit_code == 0, first.output
+    assert "NOT ready to send" in first.output and "tailrd job letter 1" in first.output
+    staged = ["tracker", "stage-files", "1", "--text", "--dest", str(home / "stage")]
+    monkeypatch.chdir(home)
+    assert "only a plain template" in runner.invoke(app, staged).output
+    no_ai = runner.invoke(app, ["job", "letter", "1", "--yes"])
+    assert no_ai.exit_code == 1 and "needs an AI model" in no_ai.output
+    monkeypatch.setattr("tailrd.cli_job.optional_llm", lambda _s: fake_llm())
+    done = runner.invoke(app, ["job", "letter", "1", "--yes", "--no-docx"])
+    assert done.exit_code == 0, done.output
+    assert "CoverLetter_Alex_Morgan.pdf" in done.output and "Writing CV" not in done.output
+    assert "only a plain template" not in runner.invoke(app, staged).output

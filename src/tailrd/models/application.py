@@ -12,6 +12,13 @@ from tailrd.models.base import TailrdModel
 Status = Literal["draft", "applied", "interview", "offer", "rejected", "withdrawn"]
 
 
+class StatusStep(TailrdModel):
+    """One entry of an application's status history."""
+
+    status: Status
+    at: datetime | None = None  # None: from before the history was kept, date not known
+
+
 class Application(TailrdModel):
     id: int | None = None
     company: str
@@ -25,6 +32,11 @@ class Application(TailrdModel):
     follow_up_at: datetime | None = None
     notes: str = ""
     run_dir: str = ""
+    job_url: str = ""  # link to the posting
+    source: str = ""  # where the job was found (board, company site, referral)
+    salary: str = ""  # salary given in the application; never sent to an AI
+    files_sent: str = ""  # names of the files uploaded, comma separated
+    cv_version: str = ""  # layout, language and length of the CV, set by the run
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     # Last change of any field (status, notes, dates, files); set by TrackerRepo on every write.
     updated_at: datetime | None = None

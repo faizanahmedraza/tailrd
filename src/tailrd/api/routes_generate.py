@@ -26,7 +26,7 @@ from tailrd.generate.answer_writer import QuestionSpec, parse_limit, write_answe
 from tailrd.llm.payload import GuardedLlmClient
 from tailrd.models.analysis import Analysis
 from tailrd.models.profile import Profile, Skill
-from tailrd.pipeline import assets_for, run_application
+from tailrd.pipeline import assets_for, rewrite_letters, run_application
 from tailrd.profile import choices as ch
 from tailrd.profile.answers import AnswersLog
 from tailrd.profile.registry import ProfileRegistry
@@ -36,6 +36,7 @@ from tailrd.rag.evidence import make_selector
 from tailrd.rag.similar import hints_for
 from tailrd.render.engine import TemplateRegistry
 from tailrd.render.fonts import DOC_FONT_CHOICES, FONT_SIZE_CHOICES, LINE_SPACING_CHOICES
+from tailrd.scoring.interview import DISCLAIMER
 
 router = APIRouter()
 MEDIA_TYPES = {
@@ -255,6 +256,45 @@ def _skill_from_form(name: str, years: str, level: str, category: str) -> Skill:
 
 def _at(values: list[str], i: int) -> str:
     return values[i] if i < len(values) else ""
+
+
+@router.post("/jobs/{sid}/report/letter")
+def rewrite_letter(request: Request, sid: str) -> Response:
+    """Write only the cover letter again; the CV and the fit report stay."""
+    session = get_session(request, sid)
+    settings = request.app.state.settings
+    store = ProfileStore(settings.profile_dir)
+    profile = store.load()
+    run = session.run if session is not None else None
+    if session is None or session.jd is None or run is None or session.options is None:
+        return RedirectResponse(f"/jobs/{sid}", status_code=303)
+    if profile is None:
+        return RedirectResponse(f"/jobs/{sid}/options", status_code=303)
+    try:
+        llm = llm_for(request)
+        if llm is None:
+            raise ProfileValidationError("This needs an AI model. Turn one on under Settings.")
+        inputs = collect_answers(AnswersLog(store.answers_path), session.answers)
+        session.progress = []
+        done = rewrite_letters(
+            settings, _with_session_skills(profile, session), session.jd, session.options, llm,
+            run.application, answers=inputs.answers, registry=_registry(request),
+            on_progress=session.progress.append,
+        )  # fmt: skip
+    except TailrdError as exc:
+        return job_error(request, exc, f"/jobs/{sid}/report")
+    old = {w for r in run.runs if r.letter for w in r.letter.warnings}
+    kept_notes = [w for w in run.warnings if w.removeprefix("DE: ").removeprefix("EN: ") not in old]
+    run.warnings = [*(kept_notes if run.runs else []), *done.warnings]
+    for r in run.runs:
+        r.letter = done.letters.get(r.lang, r.letter)
+    letters = [p for p in run.files.archive if p.suffix == ".pdf" and "CoverLetter" in p.name]
+    kept = [p for p in run.files.archive if p not in letters or p.is_file()]
+    run.files.archive = [*kept, *(p for p in done.files.archive if p not in kept)]
+    fresh = [p for p in done.files.upload_ready if p not in run.files.upload_ready]
+    run.files.upload_ready += fresh
+    run.files.needs_edit = []
+    return RedirectResponse(f"/jobs/{sid}/report", status_code=303)
 
 
 @router.post("/jobs/{sid}/report/skill")
@@ -483,11 +523,14 @@ async def report(request: Request, sid: str) -> Response:
         "extra_skills": [s.name for s in session.extra_skills],
         "jd": session.jd,
         "run": run,
+        "match_note": DISCLAIMER,
         "analyses": items,
         "files": files,
         "archive_dir": str(run.files.archive_dir),
         "link": str(run.link) if run.link else "",
         "upload_ready": [p.name for p in run.files.upload_ready],
+        "needs_edit": [p.name for p in run.files.needs_edit],
+        "has_letter": any("CoverLetter" in p.name for p in run.files.archive),
         "output_dir": str(request.app.state.settings.effective_output_dir.resolve()),
         "company_dir": str(run.files.archive_dir.parent.resolve()),
     }

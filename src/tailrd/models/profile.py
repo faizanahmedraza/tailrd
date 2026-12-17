@@ -137,6 +137,13 @@ class Extras(TailrdModel):
     notice_period: str | None = None
     salary_expectation: str | None = None
     earliest_start: str | None = None
+    # For application portals only; none of these is ever sent to an AI.
+    permit_expires_on: date | None = None
+    future_sponsorship: str | None = None  # profile.choices.SPONSORSHIP, or the user's own words
+    salary_rule: str | None = None  # how to pick the number when a portal asks for one
+    consent_talent_pool: str | None = None  # the consent fields: one of profile.choices.CONSENT
+    consent_marketing: str | None = None
+    consent_automated_screening: str | None = None
 
 
 class Personal(TailrdModel):

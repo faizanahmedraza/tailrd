@@ -99,7 +99,19 @@ def _parse_iso_date(value: object) -> date | None:
     return None
 
 
-def _text_matches_job(page_text: str, title: str, company: str) -> bool:
+def closed_reason(page: DownloadedPage, today: date) -> str | None:
+    """Why the posting on this page is closed, or None when nothing says so."""
+    lowered = page.to_text().casefold()
+    if any(phrase in lowered for phrase in _CLOSED_PHRASES):
+        return "Job posting is closed"
+    posting = find_jobposting(page.body) if page.content_type != "text/plain" else None
+    valid_through = _parse_iso_date(posting.get("validThrough")) if posting else None
+    if valid_through is not None and valid_through < today:
+        return "Listing expired (validThrough)"
+    return None
+
+
+def text_matches_job(page_text: str, title: str, company: str) -> bool:
     hay = _norm(page_text)
     comp_tokens = [t for t in _norm(company).split() if len(t) >= 2 and t not in _LEGAL_SUFFIXES]
     if comp_tokens:
@@ -345,13 +357,9 @@ def _verify_one(
         )
 
     text = page.to_text()
-    lowered = text.casefold()
-    if any(phrase in lowered for phrase in _CLOSED_PHRASES):
+    if reason := closed_reason(page, today):
         return None, DroppedCandidate(
-            url=page.final_url,
-            title=cand.title,
-            company=cand.company,
-            reason="Job posting is closed",
+            url=page.final_url, title=cand.title, company=cand.company, reason=reason
         )
     for bad in prefs.exclude_keywords:
         if _norm(bad) in _norm(text):
@@ -383,13 +391,6 @@ def _verify_one(
         emp_type = flatten_ld(posting.get("employmentType")).strip() or cand.employment_type
         posted_date = _parse_iso_date(posting.get("datePosted")) or cand.posted_date
         valid_through = _parse_iso_date(posting.get("validThrough"))
-        if valid_through is not None and valid_through < today:
-            return None, DroppedCandidate(
-                url=page.final_url,
-                title=title,
-                company=company,
-                reason="Listing expired (validThrough)",
-            )
         if any(c.casefold() in company.casefold() for c in prefs.exclude_companies):
             return None, DroppedCandidate(
                 url=page.final_url, title=title, company=company, reason="Excluded company"
@@ -435,7 +436,7 @@ def _verify_one(
             None,
         )
 
-    if not _text_matches_job(text, cand.title, cand.company):
+    if not text_matches_job(text, cand.title, cand.company):
         return None, DroppedCandidate(
             url=page.final_url,
             title=cand.title,

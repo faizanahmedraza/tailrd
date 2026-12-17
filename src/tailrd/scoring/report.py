@@ -13,10 +13,11 @@ from tailrd.models.profile import Profile
 from tailrd.render.manifest import Manifest
 from tailrd.render.pdf import PdfReport
 from tailrd.scoring.ats import AtsDetail, AtsInputs, score_ats
-from tailrd.scoring.interview import DISCLAIMER, estimate_chance
+from tailrd.scoring.interview import DISCLAIMER, interview_chance, keyword_match
 from tailrd.scoring.nextsteps import next_steps
 from tailrd.scoring.prep import build_prep
-from tailrd.scoring.recommendation import find_blockers, recommend
+from tailrd.scoring.recommendation import find_blockers, find_unconfirmed, recommend
+from tailrd.tracker.replies import PastResults
 
 
 @dataclass
@@ -36,6 +37,7 @@ class ReportInput:
     warnings: list[str] = field(default_factory=list)
     replaced: list[str] = field(default_factory=list)
     changes: list[tuple[str, str]] = field(default_factory=list)
+    past: PastResults = field(default_factory=PastResults)  # from the tracker
 
 
 def build_analysis(inp: ReportInput) -> tuple[Analysis, AtsDetail]:
@@ -45,15 +47,18 @@ def build_analysis(inp: ReportInput) -> tuple[Analysis, AtsDetail]:
         )
     )
     blockers = find_blockers(inp.profile, inp.jd, inp.answers)
-    label, reasons = recommend(detail, blockers, inp.jd)
-    chance, band, note = estimate_chance(detail, blockers)
+    unconfirmed = find_unconfirmed(inp.profile, inp.jd, inp.answers, inp.today)
+    label, reasons = recommend(detail, blockers, inp.jd, unconfirmed)
+    match, band = keyword_match(detail, blockers)
+    chance, note = interview_chance(inp.past)
     analysis = Analysis(
         ats=detail.report,
         recommendation=label,
         reasons=reasons,
+        keyword_match=match,
+        keyword_match_range=band,
         interview_chance=chance,
-        chance_range=band,
-        chance_note=note,
+        interview_note=note,
         next_steps=next_steps(inp.jd, detail, blockers, inp.today),
         prep=build_prep(inp.profile, inp.jd, detail, inp.known_gaps, inp.lang),
     )
@@ -68,12 +73,12 @@ def render_markdown(inp: ReportInput, analysis: Analysis, detail: AtsDetail) -> 
     a, jd = analysis, inp.jd
     maxima = {"keywords": 45, "structure": 20, "formatting": 15, "experience_fit": 20}
     names = {
-        "keywords": "Keyword match",
+        "keywords": "Keywords",
         "structure": "Section structure",
         "formatting": "Formatting",
         "experience_fit": "Seniority and experience fit",
     }
-    lo, hi = a.chance_range
+    lo, hi = a.keyword_match_range
     lines = [
         f"# Analysis: {jd.role_title} at {jd.company}",
         "",
@@ -84,7 +89,8 @@ def render_markdown(inp: ReportInput, analysis: Analysis, detail: AtsDetail) -> 
         "",
         f"- Apply recommendation: **{a.recommendation}**",
         f"- ATS score: **{a.ats.score} / 100**",
-        f"- Interview chance: **{a.interview_chance}** (about {lo} to {hi} percent, an estimate)",
+        f"- Keyword match: **{a.keyword_match}** ({lo} to {hi} percent, an estimate)",
+        f"- Interview chance: **{a.interview_chance}**",
         "",
         "## Apply recommendation",
         "",
@@ -107,7 +113,7 @@ def render_markdown(inp: ReportInput, analysis: Analysis, detail: AtsDetail) -> 
         "",
         "## Interview chance",
         "",
-        f"**{a.interview_chance}**. {a.chance_note}",
+        f"**{a.interview_chance[:1].upper()}{a.interview_chance[1:]}**. {a.interview_note}",
         "",
         "## Next steps",
         "",

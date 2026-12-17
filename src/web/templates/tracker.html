@@ -64,7 +64,7 @@
   <ul class="follow-up-list">
     {% for a in due %}
     <li>
-      <span><a class="muted" href="/tracker?{{ {'q': '#' ~ a.id, 'per_page': per_page, 'fu': 1} | urlencode }}" title="Show only this application">#{{ a.id }}</a> {{ a.company }}, {{ a.role }} <span class="muted">(since {% if a.follow_up_at %}{{ a.follow_up_at.astimezone().strftime('%Y-%m-%d %H:%M') }}{% else %}{{ a.follow_up_on.isoformat() }}{% endif %})</span></span>
+      <span><a class="muted" href="/tracker?{{ {'q': '#' ~ a.id, 'per_page': per_page, 'fu': 1} | urlencode }}" title="Show only this application">#{{ a.id }}</a> {{ a.company }}, {{ a.role }} <span class="muted">(since {% if a.follow_up_at %}{{ a.follow_up_at.astimezone().strftime('%Y-%m-%d %H:%M') }}{% else %}{{ a.follow_up_on.isoformat() }}{% endif %})</span> <a href="/answers?app={{ a.id }}&email=follow_up#email" aria-label="Write the follow-up email for {{ a.company }}, {{ a.role }}">Write email</a></span>
       <span class="follow-up-actions">
         <form method="post" action="/tracker/{{ a.id }}/follow-up">
           <input type="hidden" name="back" value="{{ back }}">
@@ -175,7 +175,30 @@
                 </div>
                 <div><button type="submit" class="primary">Save</button></div>
               </div>
+              <input type="hidden" name="details" value="1">
+              <div class="two-col">
+                <div>
+                  <label for="link-{{ a.id }}">Job link</label>
+                  <input id="link-{{ a.id }}" name="job_url" type="url" value="{{ a.job_url }}" maxlength="1000" placeholder="https://...">
+                </div>
+                <div>
+                  <label for="source-{{ a.id }}">Found on</label>
+                  <input id="source-{{ a.id }}" name="source" type="text" value="{{ a.source }}" maxlength="1000" list="tracker-sources" placeholder="LinkedIn, company site...">
+                </div>
+                <div>
+                  <label for="salary-{{ a.id }}">Salary given</label>
+                  <input id="salary-{{ a.id }}" name="salary" type="text" value="{{ a.salary }}" maxlength="1000">
+                </div>
+                <div>
+                  <label for="sent-{{ a.id }}">Files sent</label>
+                  <input id="sent-{{ a.id }}" name="files_sent" type="text" value="{{ a.files_sent }}" maxlength="1000">
+                </div>
+              </div>
             </form>
+            {% if histories.get(a.id) %}
+            <p class="hint">History: {% for s in histories[a.id] %}{{ s.status | capitalize }} ({{ s.at.astimezone().strftime('%d %b %Y').lstrip('0') if s.at else "date unknown" }}){% if not loop.last %}, {% endif %}{% endfor %}{% if a.cv_version %}. CV version: {{ a.cv_version }}{% endif %}</p>
+            {% endif %}
+            <p class="hint">{% if a.job_url.startswith(("http://", "https://")) %}<a href="{{ a.job_url }}" target="_blank" rel="noopener noreferrer">Open the job posting</a> {% endif %}<a href="/answers?app={{ a.id }}">Form answers</a> <a href="/answers?app={{ a.id }}&email={% if a.status == 'interview' %}thank_you{% elif a.status == 'draft' %}cold{% else %}follow_up{% endif %}#email">Draft an email</a></p>
             {% if files_by_id.get(a.id) %}
             <div class="chips">
               {% for fname in files_by_id.get(a.id, []) %}
@@ -211,6 +234,22 @@
 {% endif %}
 </div>
 
+<datalist id="tracker-sources">{% for s in sources %}<option value="{{ s }}">{% endfor %}</datalist>
+{% if reply_tables[0][1] %}
+{% call fold("tracker-replies", "Replies by job board and CV", now="What gets answers, from your status history", pic="chart") %}
+  {% for title, rates in reply_tables %}
+  <table class="compact-table">
+    <thead><tr><th scope="col">{{ title }}</th><th scope="col">Sent</th><th scope="col">Replies</th><th scope="col">Interviews</th></tr></thead>
+    <tbody>
+      {% for r in rates %}
+      <tr><th scope="row">{{ r.name | capitalize if r.name == "not recorded" else r.name }}</th><td data-label="Sent">{{ r.sent }}</td><td data-label="Replies">{{ r.replies }} ({{ r.percent }}%)</td><td data-label="Interviews">{{ r.interviews }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endfor %}
+  <p class="hint">A rejection counts as a reply. An interview or offer counts as both.</p>
+{% endcall %}
+{% endif %}
 {% if all_rows | length > 1 %}
 {% call fold("tracker-compare", "Compare two CVs", now="See line by line what changed from job to job", pic="swap") %}
   <form method="get" action="/tracker/compare">

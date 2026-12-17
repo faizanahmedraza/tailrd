@@ -25,11 +25,19 @@ def _rx(pattern: str) -> re.Pattern[str]:
 # not about what will, may or would happen.
 _MENTION_JOB_OFFER = _rx(r"\b(?:job|employment|formal|written) offer\b")
 _MENTION_OFFER_LETTER = _rx(r"\boffer (?:letter|of employment)\b")
+_MENTION_EXTEND = _rx(r"\bextend (?:an|the|you an?) offer\b")
 _MENTION_CONTRACT = _rx(r"\barbeitsvertrag\b")
 _MENTION_ZUSAGE = _rx(r"\bzusage\b")
-_MENTIONS = {_MENTION_JOB_OFFER, _MENTION_OFFER_LETTER, _MENTION_CONTRACT, _MENTION_ZUSAGE}
+_MENTIONS = {
+    _MENTION_JOB_OFFER,
+    _MENTION_OFFER_LETTER,
+    _MENTION_EXTEND,
+    _MENTION_CONTRACT,
+    _MENTION_ZUSAGE,
+}
 _HEDGE = _rx(
-    r"\b(?:will|would|may|might|could|can|typically|usually|normally|eventually|any|"
+    # "we would like to extend an offer" is a real offer
+    r"\b(?:will|would(?! (?:like|love)\b)|may|might|could|can|typically|usually|normally|eventually|any|"
     r"wird|werden|würden?|kann|können|könnte|gegebenenfalls|ggf|in der regel)\b"
 )
 
@@ -164,7 +172,7 @@ _RULES: dict[MailKind, list[tuple[re.Pattern[str], int]]] = {
         (_rx(r"\boffer you (?:the|a|this) (?:position|role|job)\b"), 2),
         (_MENTION_JOB_OFFER, 2),
         (_MENTION_OFFER_LETTER, 2),
-        (_rx(r"\bextend (?:an|the|you an?) offer\b"), 2),
+        (_MENTION_EXTEND, 2),
         (_rx(r"\b(?:would|we'?d) (?:like|love) to offer you\b"), 2),
         (_rx(r"\bvertragsangebot\b"), 2),
         (_MENTION_CONTRACT, 1),
@@ -304,7 +312,10 @@ _CLAUSE_NEGATION = _rx(
     r"nicht|keine?[nrm]?|ohne)\b"
 )
 # Conditional sentences in receipts ("If shortlisted, we will invite you to an interview").
-_CONDITIONAL_START = _rx(r"^\s*(?:if|should|falls|sofern|sobald|bei\s+(?:eignung|positiver))\b")
+# Also after a heading on the same line ("Offer Stage - If successful, we will extend an offer").
+_CONDITIONAL_START = _rx(
+    r"(?:^|\s[-–—]\s|:\s)\s*(?:if|should|falls|sofern|sobald|bei\s+(?:eignung|positiver))\b"
+)
 # ...and trailing ones ("will be in touch to arrange an interview if your application aligns").
 _CONDITIONAL_AFTER = _rx(
     r"^[^.!?\n]{0,60}?\b(?:if|should|falls|sofern|wenn)\s+(?:"

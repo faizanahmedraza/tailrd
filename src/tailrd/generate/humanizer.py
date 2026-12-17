@@ -16,11 +16,11 @@ from tailrd.llm.payload import Ledger
 from tailrd.models.base import TailrdModel
 from tailrd.models.documents import CvContent, Lang
 from tailrd.paths import HUMANIZER_DIR
+from tailrd.textutil import sentences
 
 MIN_WORDS = 250
 MAX_WORDS = 350
 MAX_DASHES = 2
-_SENTENCE = re.compile(r"(?<=[.!?])\s+")
 _BULLET_LINE = re.compile(r"^\s*(?:[-•*–▪·]|\d+[.)])\s+", re.MULTILINE)
 _EM_DASH = re.compile(r"\s*—\s*|\s+–\s+")
 
@@ -71,10 +71,6 @@ def _rules(lang: Lang, cv: bool = False) -> list[tuple[re.Pattern[str], str]]:
 
 def words(paragraphs: list[str]) -> int:
     return sum(len(p.split()) for p in paragraphs)
-
-
-def sentences(text: str) -> list[str]:
-    return [s.strip() for s in _SENTENCE.split(text.strip()) if s.strip()]
 
 
 def fix_dashes(paragraphs: list[str]) -> list[str]:

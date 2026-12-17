@@ -4,6 +4,17 @@
 
 - **Import applications (CSV)** now understands common status words in English and German (such as `sent`, `submitted`, `beworben`, `absage`, `zusage`) instead of saving those rows as `draft`. Unknown or empty statuses still become `draft`.
 
+## 0.36.0 (2026-12-17)
+
+- **Quick go/no-go job check (`P14-08`):** Added `jd/check.py`, `tailrd job check`, Web UI `/jobs/check` (`_job_check.html`, `jobs_check.html`), and MCP `check_job` to flag earlier applications, closed postings, missing German level, and agency postings before spending AI credits (prompting before AI use on earlier/similar company matches in `cli_job.py`).
+- **Full backup & restore (`P14-09`):** Added `backup.py`, `Settings → Backup and restore` (`routes_settings.py`, `settings.html`), and CLI `tailrd backup` / `tailrd restore` — validates the entire ZIP before changing anything, backs up existing data first, and excludes secrets (`.env`, API keys, Gmail app password, and extra docs folder).
+- **Tracker history, reply stats & sent details (`P14-07`):** Added `status_history`, `job_url`, `source` (`--found-on`), `salary`, `files_sent`, and `cv_version` to the tracker (`tracker/db.py`, `tracker/repo.py`, `tracker/replies.py`, `cli_tracker.py`, `routes_tracker.py`, `tracker.html`, `mcp_server/service.py`), with `tailrd tracker show <id>`, `tailrd tracker replies` (reply rates per job board and CV version), and `record_sent_answers` / `tailrd tracker sent-answers` (`essays/store.py`, `essays/service.py`).
+- **Interview chance from tracker results (`P14-08`):** Calibrated interview chance from your own tracker outcomes and renamed the previous keyword estimate to **Keyword match** (`scoring/interview.py`, `scoring/recommendation.py`, `scoring/report.py`, `models/analysis.py`).
+- **Cover-letter rewrite & `needs_edit` guard (`P14-07`):** Added letter-only regeneration (`pipeline.py` `rewrite_letters()`, `tailrd job letter <id>`, MCP `rewrite_cover_letter`, Web UI button on `jobs_report.html`) and flagged plain-template letters with `needs_edit` so they are never sent as-is.
+- **Email drafts (`P14-08`):** Added follow-up, thank-you, and cold email drafting (`generate/email_writer.py`, `llm/prompts/email_write.md`, `tailrd tracker email <id> --kind ...`, MCP `draft_email`, Web UI on `answers.html` & `tracker.html`); Tailrd only drafts emails for you to send.
+- **Profile check, portal fields & policy limits (`P14-07`):** Added `profile/check.py` (`tailrd profile check` and `/profile` warnings for missing numbers, unproven skills, and outdated facts), extra portal-only profile fields (`models/profile.py`, `profile_forms.py`, `profile_view.py`, `profile/documents.py`), and standing job-limit rules (`salary_floor_eur`, `max_german_level`, `max_years_required`, `phd_positions`) in `.agents/policy.json`, `scripts/hooks/policy.py`, `AGENTS.md`, and `SKILL.md`.
+- **Docs & tests:** Simplified `README.md` in plain words (including updated Gmail defaults `10` days / `primary,updates,spam,trash`), updated `docs/Architecture.md`, `docs/Design.md`, `docs/Tasks.md`, and `docs/Memory.md`, made `tests/unit/test_api_search.py` date-independent, and added comprehensive test coverage across `tests/unit/` and `tests/integration/`.
+
 ## 0.35.2 (2026-12-16)
 
 - Added **Regenerate** (per answer) and **Regenerate all** (batched up to 15 per AI call) for saved application answers:

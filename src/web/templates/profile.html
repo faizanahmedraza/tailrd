@@ -58,6 +58,15 @@
   </p>
 </section>
 
+{% if findings %}
+{% call fold("profile-check", "Profile check", now=((findings | length) ~ (" thing" if findings | length == 1 else " things") ~ " to improve"), pic="check") %}
+  {% for kind, group in findings | groupby("kind") %}
+  <h3>{{ finding_labels[kind] }}</h3>
+  <ul>{% for f in group %}<li>{{ f.text }}</li>{% endfor %}</ul>
+  {% endfor %}
+{% endcall %}
+{% endif %}
+
 <div class="fold-tools">
   <div style="flex:0 1 22rem">
     <label for="profile-filter" class="sr-only">Find in your profile</label>

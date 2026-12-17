@@ -17,15 +17,26 @@ LEGAL_SUFFIXES = frozenset(
 )  # fmt: skip
 
 
+# The shortest name that counts as similar to a longer one starting with it: "Sonar" and
+# "SonarSource", but not "Meta" and "Metabase".
+MIN_PREFIX = 5
+
+
+def _company_tokens(company: str) -> list[str]:
+    tokens = re.sub(r"[\W_]+", " ", company.casefold()).split()
+    return [t for t in tokens if t not in LEGAL_SUFFIXES] or tokens
+
+
 def company_key(company: str) -> str:
-    """A company name for comparing: no case, punctuation or legal form."""
-    normalized = re.sub(r"[\W_]+", " ", company.casefold()).strip()
-    tokens = [t for t in normalized.split() if t not in LEGAL_SUFFIXES]
-    return " ".join(tokens) if tokens else normalized
+    """A company name for comparing: no case, spaces, punctuation or legal form, so "super.AI"
+    and "SuperAI GmbH" are the same."""
+    return "".join(_company_tokens(company))
 
 
 def is_submitted(app: Application) -> bool:
-    """Anything past a draft counts as applied (withdrawn and rejected included)."""
+    """Past a draft counts as applied, except a job withdrawn before it was ever sent."""
+    if app.status == "withdrawn":
+        return app.applied_on is not None or app.applied_at is not None
     return app.status != "draft"
 
 
@@ -46,13 +57,23 @@ class CompanyCheck:
         return any(a.status == "draft" for a in self.applications)
 
 
-def _token_overlap(a: str, b: str) -> bool:
-    ta, tb = a.split(), b.split()
-    if not ta or not tb or ta == tb:
-        return False
-    short, long_ = (ta, tb) if len(ta) <= len(tb) else (tb, ta)
-    n = len(short)
-    return any(long_[i : i + n] == short for i in range(len(long_) - n + 1))
+def _contains(tokens: list[str], part: list[str]) -> bool:
+    n = len(part)
+    return bool(part) and any(tokens[i : i + n] == part for i in range(len(tokens) - n + 1))
+
+
+def _similar(a: str, b: str) -> bool:
+    ta, tb = _company_tokens(a), _company_tokens(b)
+    if _contains(ta, tb) or _contains(tb, ta):
+        return True
+    short, long_ = sorted((company_key(a), company_key(b)), key=len)
+    return len(short) >= MIN_PREFIX and long_.startswith(short)
+
+
+def named_in(apps: list[Application], text: str) -> list[Application]:
+    """Applications whose company is named in a short text such as a job title line."""
+    words = re.sub(r"[\W_]+", " ", text.casefold()).split()
+    return [a for a in apps if _contains(words, _company_tokens(a.company))]
 
 
 def check_companies(apps: list[Application], companies: list[str]) -> list[CompanyCheck]:
@@ -67,7 +88,7 @@ def check_companies(apps: list[Application], companies: list[str]) -> list[Compa
         for app_key, app in keyed:
             if app_key == key:
                 check.applications.append(app)
-            elif _token_overlap(app_key, key):
+            elif _similar(app.company, query):
                 check.similar.append(app)
         check.applications.sort(key=lambda a: a.id or 0, reverse=True)
         check.similar.sort(key=lambda a: a.id or 0, reverse=True)

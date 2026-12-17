@@ -72,6 +72,17 @@ def test_save_writes_env_and_confirms(client: TestClient, tmp_path: Path) -> Non
     assert bad.status_code == 400 and "letters, digits" in bad.text
 
 
+def test_extra_documents_folder_can_be_a_windows_path(client: TestClient, tmp_path: Path) -> None:
+    folder = r"C:\Users\Jane Doe\Documents\Certificates"
+    data = {"provider": "ollama", "extra_docs_dir": folder}
+    assert client.post("/settings", data=data).status_code == 200
+    env = tmp_path / ".env"
+    assert f"TAILRD_EXTRA_DOCS_DIR={folder}" in env.read_text(encoding="utf-8")
+    assert Settings(_env_file=env).extra_docs_dir == folder  # type: ignore[call-arg]
+    bad = client.post("/settings", data={**data, "extra_docs_dir": "a # b"})
+    assert bad.status_code == 400 and "folder path" in bad.text
+
+
 def test_adding_api_key_auto_selects_provider(client: TestClient, tmp_path: Path) -> None:
     done = client.post(
         "/settings",

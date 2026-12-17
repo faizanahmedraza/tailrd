@@ -7,6 +7,7 @@ import re
 import secrets
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import date
 from typing import Any
 
 from fastapi import APIRouter, File, Form, Request, UploadFile
@@ -42,6 +43,7 @@ from tailrd.llm.ollama import is_ollama_reachable
 from tailrd.logging_setup import get_logger
 from tailrd.models.profile import Profile
 from tailrd.profile.assets import PHOTO_NAME, SIGNATURE_NAME
+from tailrd.profile.check import KIND_LABELS, check_profile
 from tailrd.profile.diff import Change
 from tailrd.profile.edit import (
     VALUE_KEY,
@@ -127,6 +129,8 @@ async def profile_page(request: Request) -> Response:
     ctx = {
         "profile": profile,
         "sections": build_sections(profile) if profile else [],
+        "findings": check_profile(profile, date.today()) if profile else [],
+        "finding_labels": KIND_LABELS,
         "flash": flash,
         "provider": settings.llm_provider,
         "is_local": settings.is_local_provider,

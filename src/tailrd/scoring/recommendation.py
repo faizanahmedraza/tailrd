@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
+from datetime import date
 from typing import Literal
 
+from tailrd.gaps.detector import detect_gaps, profile_text
 from tailrd.lang.names import LANG_ALIASES
 from tailrd.models.jd import JobDescription
 from tailrd.models.profile import Profile
@@ -21,10 +24,23 @@ _MEANING = {
 }
 _CEFR = {"A1": 1, "A2": 2, "B1": 3, "B2": 4, "C1": 5, "C2": 6, "native": 7}
 _NATIVE = {"native", "muttersprache", "muttersprachlich", "mother tongue"}
+# An answer that says the requirement is not met.
+_NO = re.compile(r"\s*(?:no|none|nope|nein|not|nicht|kein\w*)\b", re.IGNORECASE)
+_PERSONAL = tuple(
+    re.compile(p, re.IGNORECASE)
+    for p in (
+        r"driv\w+ licen[cs]e|führerschein|fahrerlaubnis",
+        r"security clearance|sicherheitsüberprüfung",
+        r"\bcitizen|staatsangehörig|staatsbürger",
+        r"\btravel|reisebereitschaft|dienstreisen",
+    )
+)
+_RELOCATE = re.compile(r"\brelocat|umzug", re.IGNORECASE)
 _CERT_CODE = re.compile(r"\b[A-Za-z]{1,4}-?\d{2,4}\b")
 
 
-def _rank(level: str) -> int | None:
+def level_rank(level: str) -> int | None:
+    """A language level as a number to compare: A1 is 1, native is 7."""
     low = level.strip().lower()
     if low in _NATIVE:
         return _CEFR["native"]
@@ -43,14 +59,16 @@ def find_blockers(profile: Profile, jd: JobDescription, answers: dict[str, str])
             if not has:
                 out.append(f"Work authorization: {req.text}")
         elif req.kind == "language" and req.level:
-            need = _rank(req.level)
+            need = level_rank(req.level)
             for key, aliases in LANG_ALIASES.items():
                 if not any(a in req.text.lower() for a in aliases):
                     continue
                 mine = next((x for x in profile.languages if x.language.lower() in aliases), None)
                 answered = answers.get(f"language:{key}")
                 level = mine.level if mine else ""
-                ranks = [r for r in (_rank(level), _rank(answered) if answered else None) if r]
+                ranks = [
+                    r for r in (level_rank(level), level_rank(answered) if answered else None) if r
+                ]
                 have = max(ranks) if ranks else None
                 if need and (have is None or have < need):
                     shown = level or answered or "no level"
@@ -69,8 +87,42 @@ def find_blockers(profile: Profile, jd: JobDescription, answers: dict[str, str])
     return out
 
 
+def find_unconfirmed(
+    profile: Profile, jd: JobDescription, answers: dict[str, str], today: date
+) -> list[str]:
+    """Must-have requirements about the person (permit, language, certificate, licence, clearance
+    ...) that neither the profile nor an answer confirms. Skills are covered by the score."""
+    yes = {k: v for k, v in answers.items() if v.strip() and not _NO.match(v)}
+    open_reqs = [
+        r
+        for r in jd.must_have
+        if r.kind in ("permit", "language", "cert")
+        and detect_gaps(
+            profile, jd.model_copy(update={"must_have": [r], "nice_to_have": []}), yes, set(), today
+        )
+    ]
+    x = profile.extras
+    known = "\n".join(
+        [
+            profile_text(profile), x.work_authorization or "", x.eu_work_permit or "",
+            *(f"{key} {answer}" for key, answer in yes.items()),
+        ]
+    )  # fmt: skip
+    for req in jd.must_have:
+        if req in open_reqs:
+            continue
+        for pattern in _PERSONAL:
+            if pattern.search(req.text) and not pattern.search(known):
+                open_reqs.append(req)
+                break
+        else:
+            if _RELOCATE.search(req.text) and not (x.relocation or _RELOCATE.search(known)):
+                open_reqs.append(req)
+    return list(dict.fromkeys(r.text for r in open_reqs))
+
+
 def recommend(
-    detail: AtsDetail, blockers: list[str], jd: JobDescription
+    detail: AtsDetail, blockers: list[str], jd: JobDescription, unconfirmed: Sequence[str] = ()
 ) -> tuple[Recommendation, list[str]]:
     score, coverage = detail.report.score, detail.coverage
     if blockers and (len(blockers) >= 2 or score < c.YES_SCORE):
@@ -78,14 +130,14 @@ def recommend(
     elif blockers:
         label = "Maybe"
     elif score >= c.STRONG_YES_SCORE and coverage >= c.STRONG_YES_COVERAGE:
-        label = "Strong Yes"
+        label = "Yes" if unconfirmed else "Strong Yes"
     elif score >= c.YES_SCORE and coverage >= c.YES_COVERAGE:
         label = "Yes"
     elif score >= c.MAYBE_SCORE:
         label = "Maybe"
     else:
         label = "No"
-    return label, _reasons(detail, blockers, jd)
+    return label, _reasons(detail, blockers, jd, unconfirmed)
 
 
 def _fit_reason(detail: AtsDetail, jd: JobDescription, fit: int) -> str:
@@ -105,7 +157,9 @@ def _fit_reason(detail: AtsDetail, jd: JobDescription, fit: int) -> str:
     )
 
 
-def _reasons(detail: AtsDetail, blockers: list[str], jd: JobDescription) -> list[str]:
+def _reasons(
+    detail: AtsDetail, blockers: list[str], jd: JobDescription, unconfirmed: Sequence[str]
+) -> list[str]:
     r = detail.report
     reasons: list[str] = []
     total = len(detail.terms)
@@ -121,6 +175,11 @@ def _reasons(detail: AtsDetail, blockers: list[str], jd: JobDescription) -> list
         reasons.append("Every must-have skill the job lists is covered by your CV.")
     for b in blockers[:2]:
         reasons.append(f"Possible blocker: {b}.")
+    if unconfirmed and not blockers:
+        reasons.append(
+            f"Not confirmed in your profile or answers: {'; '.join(unconfirmed[:3])}. "
+            "Check this before you apply; it keeps the result below Strong Yes."
+        )
     fit = r.breakdown["experience_fit"]
     reasons.append(_fit_reason(detail, jd, fit))
     reasons.extend([n for n in detail.notes if not n.startswith("Layout tip")][:1])

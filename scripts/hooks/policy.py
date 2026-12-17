@@ -287,7 +287,20 @@ AUTOMATION_CHOICES: dict[str, frozenset[str]] = {
     "cv_format": frozenset({"ask", "resume", "cv"}),
     "include_photo": frozenset({"ask", "yes", "no"}),
     "include_signature": frozenset({"ask", "yes", "no"}),
+    # Skip jobs that require a higher German level than this.
+    "max_german_level": frozenset({"A1", "A2", "B1", "B2", "C1", "C2"}),
+    # tell_me_first: list PhD positions for the user, never apply on their own.
+    "phd_positions": frozenset({"tell_me_first", "apply", "skip"}),
 }
+# Whole numbers with their allowed range.
+AUTOMATION_NUMBERS: dict[str, tuple[int, int]] = {
+    "follow_up_days": (1, 60),
+    # Salary to give: the bottom of the published range when it is above this, else this.
+    "salary_floor_eur": (1, 1_000_000),
+    # Skip jobs that require more years of experience than this.
+    "max_years_required": (0, 50),
+}
+OPTIONAL_LIMITS = ("salary_floor_eur", "max_german_level", "max_years_required")
 HARD_STOPS = ("login", "2fa", "captcha", "anti_bot", "missing_required_question")
 AUTOMATION_DEFAULTS: dict[str, Any] = {
     "job_search": "agent_web",
@@ -300,6 +313,10 @@ AUTOMATION_DEFAULTS: dict[str, Any] = {
     "include_photo": "ask",
     "include_signature": "ask",
     "follow_up_days": 7,
+    "salary_floor_eur": None,
+    "max_german_level": None,
+    "max_years_required": None,
+    "phd_positions": "tell_me_first",
     "stop_on": list(HARD_STOPS),
 }
 
@@ -320,9 +337,13 @@ def load_automation(repo_root: Path = REPO_ROOT) -> dict[str, Any]:
                 merged[key] = auto[key]
         if isinstance(auto.get("allow_file_uploads"), bool):
             merged["allow_file_uploads"] = auto["allow_file_uploads"]
-        days = auto.get("follow_up_days")
-        if isinstance(days, int) and not isinstance(days, bool) and 1 <= days <= 60:
-            merged["follow_up_days"] = days
+        for key, (low, high) in AUTOMATION_NUMBERS.items():
+            number = auto.get(key)
+            if isinstance(number, int) and not isinstance(number, bool) and low <= number <= high:
+                merged[key] = number
+        for key in OPTIONAL_LIMITS:  # null switches a limit off
+            if key in auto and auto[key] is None:
+                merged[key] = None
         extra = [s for s in _as_str_list(auto, "stop_on") if s not in merged["stop_on"]]
         merged["stop_on"] = [*merged["stop_on"], *extra]
     return merged

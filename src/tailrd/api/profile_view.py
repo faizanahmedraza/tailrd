@@ -166,6 +166,12 @@ def build_sections(p: Profile) -> list[Section]:
         Row("Notice period", _opt(x.notice_period)),
         Row("Earliest start", _opt(x.earliest_start)),
         Row("Salary expectation", _opt(x.salary_expectation)),
+        Row("Salary rule", _opt(x.salary_rule)),
+        Row("Permit valid until", _opt(x.permit_expires_on)),
+        Row("Visa sponsorship needed", _opt(x.future_sponsorship)),
+        Row("Talent pool consent", _opt(x.consent_talent_pool)),
+        Row("Newsletter consent", _opt(x.consent_marketing)),
+        Row("Automated screening consent", _opt(x.consent_automated_screening)),
     ], edit_path="extras")]))  # fmt: skip
 
     pe, pf = p.personal, p.preferences

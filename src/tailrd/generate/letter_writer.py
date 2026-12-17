@@ -43,7 +43,7 @@ from tailrd.skills import (
     similar_hit,
     translate_skill_to_en,
 )
-from tailrd.textutil import norm
+from tailrd.textutil import norm, sentences
 
 log = get_logger("generate.letter")
 MAX_JD_CHARS = 8000
@@ -164,26 +164,26 @@ def _issues(
 
 
 def _trim_unsupported(
-    draft: LetterDraft, paragraphs: list[str], issues: list[Issue]
+    draft: LetterDraft, paragraphs: list[str], jd: JobDescription, ledger: Ledger, lang: Lang
 ) -> tuple[list[str], LetterDraft]:
-    """The letter without the sentences that hold something the facts do not back."""
-    bad: dict[int, list[Issue]] = {}
-    for issue in issues:
-        if m := re.search(r"paragraph (\d+)", issue.where):
-            bad.setdefault(int(m[1]) - 1, []).append(issue)
+    """The letter without the sentences that hold something the facts do not back.
+
+    Each sentence is checked where it stands: an issue names a skill by its usual name, which the
+    sentence may spell differently, so searching for that name can miss the sentence."""
     kept: list[str] = []
     sources: list[LetterParagraph] = []
     for i, text in enumerate(paragraphs):
-        mine = bad.get(i, [])
         cited = draft.paragraphs[i].source_ids if i < len(draft.paragraphs) else []
-        if any(m.kind == "source" for m in mine):
-            continue  # it cites facts that do not exist: nothing of it can be trusted
-        sentences = re.split(r"(?<=[.!?])\s+", text)
-        sentences = [
-            s for s in sentences if not any(m.text.casefold() in s.casefold() for m in mine)
-        ]
-        if sentences:
-            joined = " ".join(sentences)
+        backed = [
+            s
+            for s in sentences(text)
+            if not _issues(
+                LetterDraft(paragraphs=[LetterParagraph(text=s, source_ids=cited)]),
+                [s], jd, ledger, lang,
+            )
+        ]  # fmt: skip
+        if backed:
+            joined = " ".join(backed)
             kept.append(joined)
             sources.append(LetterParagraph(text=joined, source_ids=cited))
     return kept, LetterDraft(paragraphs=sources)
@@ -337,7 +337,7 @@ def write_letter(
     if issues and on_unresolved == "trim":
         # Keep what the facts back: leave out only the sentences that hold something they do not.
         left_out = ", ".join(dict.fromkeys(i.text for i in issues[:6]))
-        paragraphs, draft = _trim_unsupported(draft, paragraphs, issues)
+        paragraphs, draft = _trim_unsupported(draft, paragraphs, jd, ledger, lang)
         if paragraphs:
             issues, constraints, flags = problems_for(draft, paragraphs)
             if not issues:

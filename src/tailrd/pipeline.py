@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Literal
 
 from tailrd.config import Settings
-from tailrd.errors import RenderError
+from tailrd.errors import ProfileValidationError, RenderError, VerificationError
 from tailrd.generate.cv_writer import (
     CvResult,
     CvRun,
@@ -24,6 +24,7 @@ from tailrd.generate.fitter import SPILL_LINES, FitResult, drop_one, fill_page, 
 from tailrd.generate.letter_writer import LetterResult, write_letter
 from tailrd.jd.drafts import DraftStore
 from tailrd.jd.dupes import jd_hash
+from tailrd.lang.detect import detect_language
 from tailrd.llm.base import LlmClient
 from tailrd.llm.payload import GuardedLlmClient, build_ledger
 from tailrd.models.analysis import Analysis
@@ -40,7 +41,13 @@ from tailrd.models.jd import JobDescription
 from tailrd.models.profile import Profile
 from tailrd.models.review import ReviewNote
 from tailrd.output.mirror import resolve_run_dir, sync_and_clean_output
-from tailrd.output.writer import DocFile, WrittenFiles, write_outputs
+from tailrd.output.writer import (
+    DocFile,
+    WrittenFiles,
+    letter_needs_edit,
+    write_letters,
+    write_outputs,
+)
 from tailrd.profile.store import ProfileStore
 from tailrd.rag.evidence import EvidenceSelector, make_selector
 from tailrd.render.chromium import ChromiumRenderer
@@ -52,6 +59,7 @@ from tailrd.render.pdf import PdfRenderer, PdfReport, analyse_pdf, check_pdf
 from tailrd.review.panel import PanelResult, ReviewInput, run_panel
 from tailrd.review.panel import render_markdown as review_markdown
 from tailrd.scoring.report import ReportInput, build_analysis, render_markdown
+from tailrd.tracker.replies import PastResults, past_results
 from tailrd.tracker.repo import TrackerRepo
 
 DEFAULT_CV_LAYOUT = {"de": "lebenslauf_de", "en": "international_en"}
@@ -150,6 +158,10 @@ class LanguageRun:
     cv_pdf: PdfReport
     manifest: Manifest
 
+    @property
+    def letter_needs_edit(self) -> bool:
+        return self.letter is not None and self.letter.source == "template"
+
 
 @dataclass
 class RunResult:
@@ -240,12 +252,72 @@ def start_cv(setup: RunSetup, lang: Lang) -> CvRun:
     )  # fmt: skip
 
 
+def write_and_fit_letter(
+    setup: RunSetup, renderer: PdfRenderer, lang: Lang
+) -> tuple[LetterResult, FitResult[LetterContent], Layout]:
+    """Write, render and fit the cover letter of one language."""
+    options, assets, profile, jd = setup.options, setup.assets, setup.profile, setup.jd
+    warnings = setup.warnings
+    tag = setup.tag(lang)
+    letter_layout = letter_layout_for(setup.registry, lang, options.letter_layout)
+    lang_options = options.model_copy(update={"language": lang})
+    setup.progress(f"Writing cover letter{tag}")
+    letter = write_letter(
+        profile, jd, setup.guarded, lang, answers=setup.answers,
+        start_date=options.start_date, include_ref=options.include_generated_ref,
+        on_unresolved="trim", evidence=setup.evidence,
+    )  # fmt: skip
+    lm = letter_layout.manifest
+    lt_start, lt_min = font_range(lm, options.font_size_pt)
+
+    def render_letter(
+        content: LetterContent,
+        font_pt: float,
+        spacing: float | None = None,
+        *,
+        _l: Layout = letter_layout,
+        _o: ApplicationOptions = lang_options,
+    ) -> bytes:
+        ctx = letter_context(
+            _l, content, profile, jd, _o, assets, font_pt=font_pt, line_spacing=spacing
+        )
+        return renderer.render(render_html(_l, ctx))
+
+    setup.progress(f"Rendering cover letter{tag}")
+    letter_fit = fit_pages(
+        render_letter, letter.letter, target_pages=1, font_pt=lt_start,
+        min_pt=lt_min, allow_overflow=True,
+        render_spaced=render_letter, spacing=lang_options.line_spacing,
+    )  # fmt: skip
+    if letter_fit.pages > 1:
+        warnings.append(
+            f"{lang.upper()}: the cover letter needs {letter_fit.pages} pages."
+            if options.language == "both"
+            else f"The cover letter needs {letter_fit.pages} pages."
+        )
+    use_sig = (
+        lang_options.include_signature
+        if lang_options.letter_signature is None
+        else lang_options.letter_signature
+    )
+    sig_expected = int(
+        bool(
+            use_sig
+            and lm.signature.supported
+            and "signature" in lm.images_allowed
+            and assets.signature
+        )
+    )
+    check_pdf(analyse_pdf(letter_fit.pdf), lm, expected_images=sig_expected)
+    return letter, letter_fit, letter_layout
+
+
 def finish_language(
     setup: RunSetup, renderer: PdfRenderer, lang: Lang, cv: CvResult
 ) -> LanguageRun:
     """Render and fit the CV, write and render the letter, collect the warnings."""
-    options, registry, assets, profile, jd = (
-        setup.options, setup.registry, setup.assets, setup.profile, setup.jd,
+    options, registry, assets, profile = (
+        setup.options, setup.registry, setup.assets, setup.profile,
     )  # fmt: skip
     warnings = setup.warnings
     tag = setup.tag(lang)
@@ -321,54 +393,7 @@ def finish_language(
     letter: LetterResult | None = None
     letter_fit: FitResult[LetterContent] | None = None
     if options.include_letter:
-        setup.progress(f"Writing cover letter{tag}")
-        letter = write_letter(
-            profile, jd, setup.guarded, lang, answers=setup.answers,
-            start_date=options.start_date, include_ref=options.include_generated_ref,
-            on_unresolved="trim", evidence=setup.evidence,
-        )  # fmt: skip
-        lm = letter_layout.manifest
-        lt_start, lt_min = font_range(lm, options.font_size_pt)
-
-        def render_letter(
-            content: LetterContent,
-            font_pt: float,
-            spacing: float | None = None,
-            *,
-            _l: Layout = letter_layout,
-            _o: ApplicationOptions = lang_options,
-        ) -> bytes:
-            ctx = letter_context(
-                _l, content, profile, jd, _o, assets, font_pt=font_pt, line_spacing=spacing
-            )
-            return renderer.render(render_html(_l, ctx))
-
-        setup.progress(f"Rendering cover letter{tag}")
-        letter_fit = fit_pages(
-            render_letter, letter.letter, target_pages=1, font_pt=lt_start,
-            min_pt=lt_min, allow_overflow=True,
-            render_spaced=render_letter, spacing=lang_options.line_spacing,
-        )  # fmt: skip
-        if letter_fit.pages > 1:
-            warnings.append(
-                f"{lang.upper()}: the cover letter needs {letter_fit.pages} pages."
-                if options.language == "both"
-                else f"The cover letter needs {letter_fit.pages} pages."
-            )
-        use_sig = (
-            lang_options.include_signature
-            if lang_options.letter_signature is None
-            else lang_options.letter_signature
-        )
-        sig_expected = int(
-            bool(
-                use_sig
-                and lm.signature.supported
-                and "signature" in lm.images_allowed
-                and assets.signature
-            )
-        )
-        check_pdf(analyse_pdf(letter_fit.pdf), lm, expected_images=sig_expected)
+        letter, letter_fit, _ = write_and_fit_letter(setup, renderer, lang)
 
     run = LanguageRun(
         lang, cv, cv_fit, letter, letter_fit, m.id, letter_layout.manifest.id, cv_report, m
@@ -401,6 +426,24 @@ def review_runs(setup: RunSetup, runs: list[LanguageRun]) -> PanelResult | None:
     return result
 
 
+def _letter_file(run: LanguageRun, content: bytes, ext: str = "pdf") -> DocFile:
+    return DocFile("letter", run.lang, content, ext, needs_edit=run.letter_needs_edit)
+
+
+def _cv_version(runs: list[LanguageRun], options: ApplicationOptions) -> str:
+    """How this CV was made, to compare which kind gets replies."""
+    parts = [f"{r.cv_layout} {r.lang.upper()}" for r in runs]
+    parts.append("one page" if options.cv_one_page else "full length")
+    if all(r.cv.source == "rules" for r in runs):
+        parts.append("own wording")
+    return ", ".join(parts)
+
+
+def _past_results(settings: Settings, jd: JobDescription, today: date) -> PastResults:
+    repo = TrackerRepo(settings.data_dir / "tailrd.db")
+    return past_results(repo.list_all(), repo.histories(), jd.role_title, today)
+
+
 def finalize_run(
     setup: RunSetup, runs: list[LanguageRun], review: PanelResult | None = None
 ) -> RunResult:
@@ -414,6 +457,7 @@ def finalize_run(
     setup.progress("Analysing the fit")
     analyses: dict[Lang, Analysis] = {}
     reports: dict[Lang, str] = {}
+    past = _past_results(settings, jd, moment.date())
     for r in runs:
         inp = ReportInput(
             profile=profile, jd=jd, lang=r.lang, cv=r.cv_fit.content, pdf=r.cv_pdf, manifest=r.manifest,
@@ -422,6 +466,7 @@ def finalize_run(
             writer=r.cv.source, replaced=r.cv.replaced,
             warnings=[*r.cv.warnings, *(r.letter.warnings if r.letter else [])],
             changes=r.letter.changes if r.letter else [],
+            past=past,
         )  # fmt: skip
         analysis, detail = build_analysis(inp)
         analyses[r.lang] = analysis
@@ -433,7 +478,7 @@ def finalize_run(
     for r in runs:
         docs.append(DocFile("cv", r.lang, r.cv_fit.pdf))
         if r.letter_fit is not None:
-            docs.append(DocFile("letter", r.lang, r.letter_fit.pdf))
+            docs.append(_letter_file(r, r.letter_fit.pdf))
         if options.export_docx:
             lang_options = options.model_copy(update={"language": r.lang})
             docs.append(
@@ -448,8 +493,8 @@ def finalize_run(
             )  # fmt: skip
             if r.letter_fit is not None:
                 docs.append(
-                    DocFile(
-                        "letter", r.lang,
+                    _letter_file(
+                        r,
                         letter_to_docx(
                             r.letter_fit.content, profile, jd, lang_options,
                             registry.get("letter", r.letter_layout).manifest, r.letter_fit.font_pt,
@@ -476,8 +521,15 @@ def finalize_run(
     existing = repo.find_existing(
         jd.company, jd.role_title, jd.job_id, text_hash, job_id_is_real=not jd.job_id_generated
     )
+    version = _cv_version(runs, options)
     if existing is not None and existing.id is not None:
-        repo.update(existing.id, run_dir=str(files.archive_dir))
+        repo.update(
+            existing.id,
+            run_dir=str(files.archive_dir),
+            job_url=jd.source_url if jd.source_url and not existing.job_url else None,
+            # After sending, the CV that went out stays the recorded one.
+            cv_version=version if existing.status == "draft" else None,
+        )
         application = repo.get(existing.id) or existing
     else:
         application = repo.add(
@@ -488,6 +540,8 @@ def finalize_run(
                 jd_hash=text_hash,
                 run_dir=str(files.archive_dir),
                 created_at=moment,
+                job_url=jd.source_url or "",
+                cv_version=version,
             )
         )
     DraftStore(settings.data_dir / "drafts").close_matching(jd, text_hash=text_hash)
@@ -562,6 +616,7 @@ def restore_run_from_folder(
                 provider="none",
                 is_local=True,
                 writer="rules",
+                past=_past_results(settings, jd, day),
             )
         )
         analyses[lang] = analysis
@@ -579,9 +634,17 @@ def restore_run_from_folder(
         if folder.parent.is_dir()
         else []
     )
+    needs_edit = [
+        p
+        for p in upload_ready
+        if p.name.startswith("CoverLetter_") and letter_needs_edit(folder, p.stem)
+    ]
     return RunResult(
         files=WrittenFiles(
-            archive_dir=folder, archive=[*pdfs, *other_files], upload_ready=upload_ready
+            archive_dir=folder,
+            archive=[*pdfs, *other_files],
+            upload_ready=[p for p in upload_ready if p not in needs_edit],
+            needs_edit=needs_edit,
         ),
         runs=[],
         application=application,
@@ -592,10 +655,96 @@ def restore_run_from_folder(
     )
 
 
+@dataclass
+class LetterRewrite:
+    files: WrittenFiles
+    letters: dict[Lang, LetterResult]
+    warnings: list[str]
+
+
+def rewrite_letters(
+    settings: Settings,
+    profile: Profile,
+    jd: JobDescription,
+    options: ApplicationOptions,
+    llm: LlmClient | None,
+    application: Application,
+    *,
+    language: Literal["auto", "de", "en", "both"] = "auto",
+    answers: list[tuple[str, str]] | None = None,
+    registry: TemplateRegistry | None = None,
+    renderer_factory: RendererFactory = _default_renderer,
+    on_progress: Callable[[str], None] | None = None,
+) -> LetterRewrite:
+    """Write only the cover letter of an application again. Its CV, fit report and tracker entry
+    stay as they are. If the AI letter fails, the old letter stays too."""
+    folder = resolve_run_dir(settings.output_dir, settings.link_dir, application.run_dir)
+    cvs = sorted(p for p in folder.glob("*.pdf") if _is_cv_pdf(p.name)) if folder else []
+    if folder is None or not cvs:
+        raise ProfileValidationError(
+            "The documents of this application were not found, so there is no letter to replace."
+        )
+    by_lang: dict[Lang, Path] = {
+        lang: p for p in cvs for lang in ("de", "en") if p.stem.lower().endswith(f"_{lang}")
+    }
+    tagged = bool(by_lang)
+    if not tagged:  # one language: the one the CV is written in
+        found = detect_language(analyse_pdf(cvs[0].read_bytes()).text).lang
+        by_lang = {found: cvs[0]}
+    langs: list[Lang] = list(by_lang) if language == "auto" or language == "both" else [language]
+    if any(lang not in by_lang for lang in langs):
+        raise ProfileValidationError("This application has no CV in that language.")
+    setup = run_setup(
+        settings, profile, jd,
+        options.model_copy(update={"language": "both" if len(langs) > 1 else langs[0]}),
+        llm, answers=answers, registry=registry, on_progress=on_progress,
+    )  # fmt: skip
+    letters: dict[Lang, LetterResult] = {}
+    docs: list[DocFile] = []
+    with renderer_factory() as renderer:
+        for lang in langs:
+            letter, fit, layout = write_and_fit_letter(setup, renderer, lang)
+            fallback = letter.source == "template"
+            if fallback and llm is not None:
+                raise VerificationError(
+                    "The AI letter failed again, so your files were not changed. "
+                    + " ".join(letter.warnings[-1:])
+                )
+            letters[lang] = letter
+            setup.warnings.extend(
+                f"{lang.upper()}: {w}" if len(langs) > 1 else w for w in letter.warnings
+            )
+            docs.append(DocFile("letter", lang, fit.pdf, needs_edit=fallback))
+            if options.export_docx:
+                word = letter_to_docx(
+                    fit.content, profile, jd, setup.options.model_copy(update={"language": lang}),
+                    layout.manifest, fit.font_pt, setup.assets, fit.spacing,
+                )  # fmt: skip
+                docs.append(DocFile("letter", lang, word, "docx", needs_edit=fallback))
+    files = write_letters(
+        folder.parent.parent, folder, profile.contact.full_name, application.role, docs,
+        tagged=tagged, copies=_is_latest_in_company(folder, list(by_lang.values())),
+    )  # fmt: skip
+    setup.progress("Saved the cover letter")
+    return LetterRewrite(files, letters, setup.warnings)
+
+
+def _is_latest_in_company(folder: Path, cvs: list[Path]) -> bool:
+    """Whether the CV copies in the company folder are this application's: the last run there may
+    have been for another role."""
+    copies = {p.read_bytes() for p in folder.parent.glob("CV_*.pdf")}
+    return all(p.read_bytes() in copies for p in cvs)
+
+
 def summarize_run(result: RunResult, settings: Settings, options: ApplicationOptions) -> RunSummary:
     formats = ["pdf", "docx"] if options.export_docx else ["pdf"]
     docs = [
-        DocumentRef(kind=kind, language=r.lang, format=fmt)
+        DocumentRef(
+            kind=kind,
+            language=r.lang,
+            format=fmt,
+            needs_edit=kind == "letter" and r.letter_needs_edit,
+        )
         for r in result.runs
         for kind in (("cv", "letter") if r.letter_fit is not None else ("cv",))
         for fmt in formats
@@ -613,9 +762,12 @@ def summarize_run(result: RunResult, settings: Settings, options: ApplicationOpt
         documents=docs,
         ats_score={k: a.ats.score for k, a in result.analyses.items()},
         recommendation={k: a.recommendation for k, a in result.analyses.items()},
-        interview_chance={
-            k: f"{a.interview_chance} ({a.chance_range[0]}-{a.chance_range[1]}%, estimate)"
+        keyword_match={
+            k: f"{a.keyword_match} ({a.keyword_match_range[0]}-{a.keyword_match_range[1]}%, estimate)"
             for k, a in result.analyses.items()
+        },
+        interview_chance={
+            k: f"{a.interview_chance}. {a.interview_note}" for k, a in result.analyses.items()
         },
         warnings=result.warnings,
         updated_existing=result.application_updated,

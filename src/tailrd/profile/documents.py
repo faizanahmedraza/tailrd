@@ -15,6 +15,7 @@ from tailrd.errors import OutputPathError, ProfileValidationError
 from tailrd.fsutil import ensure_inside, write_atomic
 from tailrd.models.profile import AnswerRecord, Profile
 from tailrd.output.naming import sanitize_component
+from tailrd.output.writer import letter_needs_edit
 
 ALLOWED_DOC_SUFFIXES = frozenset(
     {".pdf", ".docx", ".doc", ".png", ".jpg", ".jpeg", ".webp", ".txt"}
@@ -158,6 +159,12 @@ def build_portal_fields(
             "notice_period": ext.notice_period or "",
             "earliest_start": ext.earliest_start or "",
             "salary_expectation": ext.salary_expectation or "",
+            "salary_rule": ext.salary_rule or "",
+            "permit_expires_on": ext.permit_expires_on.isoformat() if ext.permit_expires_on else "",
+            "future_sponsorship": ext.future_sponsorship or "",
+            "consent_talent_pool": ext.consent_talent_pool or "",
+            "consent_marketing": ext.consent_marketing or "",
+            "consent_automated_screening": ext.consent_automated_screening or "",
         },
         "languages": [{"language": lg.language, "level": lg.level} for lg in profile.languages],
         "education": [
@@ -307,10 +314,16 @@ def stage_upload_files(
     shutil.copy2(cv_src, cv_dst)
     cv_staged = str(cv_dst.resolve())
     letter_staged: str | None = None
+    letter_warning: str | None = None
     if letter_src is not None:
         letter_dst = target_dir / letter_src.name
         shutil.copy2(letter_src, letter_dst)
         letter_staged = str(letter_dst.resolve())
+        if letter_needs_edit(run_dir, letter_src.stem):
+            letter_warning = (
+                "This cover letter is only a plain template, not ready to send. "
+                "Write it again (tailrd job letter <id>) or edit it first."
+            )
 
     staged_docs: list[dict[str, str]] = []
     for doc in _select_docs(docs or [], doc_queries, include_all_docs):
@@ -322,6 +335,7 @@ def stage_upload_files(
         "staging_dir": str(target_dir.resolve()),
         "cv_pdf": cv_staged,
         "letter_pdf": letter_staged,
+        "letter_warning": letter_warning,
         "additional_documents": staged_docs,
     }
 

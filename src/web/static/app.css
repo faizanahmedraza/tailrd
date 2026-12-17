@@ -263,6 +263,7 @@ footer.site-footer nav { display: flex; flex-wrap: wrap; gap: var(--s4); }
 .icon { flex: none; color: var(--primary); }
 .fold { border-top: var(--rule); }
 .fold:last-of-type { border-bottom: var(--rule); }
+.sheet-home > .fold:last-of-type { border-bottom: 0; } /* the status list below has its own top line */
 .fold > summary {
   display: grid;
   grid-template-columns: var(--label-col) minmax(0, 1fr) auto;
@@ -580,6 +581,8 @@ tbody tr:first-child > td, tbody tr:first-child > th { border-top: 0; }
 .home-grid > :only-child { grid-column: 1 / -1; }
 .home-grid .fold, .fold.home-list { border: 0; }
 .home-grid .fold > summary, .home-list > summary { grid-template-columns: minmax(0, 1fr) auto; min-height: 52px; border-bottom: var(--rule-strong); }
+.home-list:not([open]) > summary { border-bottom: 0; }
+.home-list:not([open]) + .status-list { margin-top: 0; }
 .home-grid .fold > summary h2, .home-list > summary h2 { font-size: var(--fs-lg); }
 .home-grid .fold-body, .home-list > .fold-body { padding: 0 0 var(--s5); }
 .to-do { margin: 0; padding: 0; list-style: none; }

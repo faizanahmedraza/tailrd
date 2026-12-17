@@ -135,3 +135,24 @@ def test_english_exonyms_of_german_names_are_accepted() -> None:
     )
     assert not ok
     assert kinds(verify_claim("I have worked in Paris.", ["exp-1"], DE, "en", "p1")) == {"name"}
+
+
+@pytest.mark.parametrize(
+    ("fact", "claim"),
+    [
+        ("Handled 50k+ daily events.", "Handled 50,000 daily events."),
+        ("Handled 50,000 daily events.", "Handled 50k daily events."),
+        ("Verarbeitet 50.000 Ereignisse.", "Verarbeitet 50000 Ereignisse."),
+        ("Handled 1,500 daily events.", "Handled 1.5k daily events."),
+    ],
+)
+def test_the_same_number_in_another_spelling_is_backed(fact: str, claim: str) -> None:
+    assert check_text(claim, fact, "de", "t") == []
+
+
+def test_a_different_number_is_reported_as_it_was_written() -> None:
+    assert [i.text for i in check_text("Ran 60,000 jobs.", "Ran 50k jobs.", "en", "t")] == [
+        "60,000"
+    ]
+    assert [i.text for i in check_text("Ran 60k jobs.", "Ran 50,000 jobs.", "en", "t")] == ["60k"]
+    assert check_text("Ran 50,000 jobs.", "Ran 50 jobs.", "en", "t")

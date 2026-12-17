@@ -1,0 +1,12 @@
+{# Go or no-go for a job, from tailrd.jd.check #}
+{% macro job_check(check) %}
+<section class="card" aria-labelledby="check-title" data-job-check>
+  <h2 id="check-title" style="margin-top:0">Quick check: {{ check.verdict }}</h2>
+  <ul>
+    {% for line in check.lines %}
+    <li><span class="badge {% if line.state == 'ok' %}badge-success{% elif line.state == 'stop' %}badge-danger{% else %}badge-muted{% endif %}">{{ {"ok": "OK", "check": "Check", "stop": "Stop"}[line.state] }}</span> <strong>{{ line.question }}</strong> {{ line.note }}</li>
+    {% endfor %}
+  </ul>
+  <p class="hint">Simple rules, no AI credits used. They can miss things, so look at the posting yourself.</p>
+</section>
+{% endmacro %}

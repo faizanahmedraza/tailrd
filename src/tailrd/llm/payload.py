@@ -98,7 +98,7 @@ def build_ledger(profile: Profile, answers: list[tuple[str, str]] | None = None)
         led.add(f"lang-{i}", f"{lang.language}: {lang.level}")
     for i, text in enumerate(profile.interests, start=1):
         led.add(f"int-{i}", text)
-    x = profile.extras  # salary expectation stays local
+    x = profile.extras  # salary, permit expiry, sponsorship and consent choices stay local
     led.add(
         "extra.work_authorization", f"Work authorization: {x.work_authorization or ''}".strip(": ")
     )

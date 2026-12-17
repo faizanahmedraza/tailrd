@@ -12,12 +12,13 @@ from pydantic import Field, ValidationError
 from tailrd.errors import ProfileValidationError
 from tailrd.fsutil import ensure_inside, write_atomic
 from tailrd.models.base import TailrdModel
-from tailrd.models.documents import Lang
+from tailrd.models.documents import EmailKind, Lang
 
 SHEET_JSON = "answers.json"
 SHEET_MD = "answers.md"
 MAX_ANSWER = 10_000
 MAX_ANSWERS = 200
+MAX_QUESTION = 2000
 
 
 class SavedAnswer(TailrdModel):
@@ -32,6 +33,10 @@ class SavedAnswer(TailrdModel):
     edited: bool = False
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime | None = None
+    sent_text: str | None = None  # exactly what was submitted; later edits do not touch it
+    sent_at: datetime | None = None
+    email: EmailKind | None = None  # an email draft (question is its name), not a form answer
+    recipient: str = ""  # name in the greeting of an email
 
     @property
     def length(self) -> int:
@@ -58,6 +63,11 @@ def render_markdown(sheet: AnswerSheet) -> str:
     for n, a in enumerate(sheet.answers, start=1):
         limit = f"{a.length} / {a.limit} characters" if a.limit else f"{a.length} characters"
         lines += [f"## {n}. {a.question}", "", f"_{limit}, {a.lang.upper()}_", "", a.text, ""]
+        if a.sent_text is not None:
+            day = f" on {a.sent_at.astimezone():%Y-%m-%d}" if a.sent_at else ""
+            same = a.sent_text == a.text
+            lines += [f"_Sent{day}{' as above' if same else ':'}_", ""]
+            lines += [] if same else [a.sent_text, ""]
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -186,12 +196,52 @@ class AnswerSheetStore:
                         "edited": False,
                         "created_at": a.created_at,
                         "updated_at": stamp,
+                        "sent_text": a.sent_text,
+                        "sent_at": a.sent_at,
                     }
                 )
                 updated_list.append(a)
             answers.append(a)
         self.save(sheet.model_copy(update={"answers": answers}))
         return updated_list
+
+    def record_sent(
+        self,
+        sent: list[tuple[str, str]],
+        *,
+        company: str,
+        role: str,
+        application_id: int | None = None,
+        now: datetime | None = None,
+    ) -> list[SavedAnswer]:
+        """Keep (question, answer) pairs exactly as they were submitted. A question already on the
+        sheet keeps its own text next to the sent one; others are added."""
+        stamp = now or datetime.now(UTC)
+        pairs = [(" ".join(q.split()), t.replace("\r\n", "\n").strip()) for q, t in sent]
+        if not pairs or any(not q or not t for q, t in pairs):
+            raise ProfileValidationError("Every sent answer needs its question and its text.")
+        if any(len(q) > MAX_QUESTION or len(t) > MAX_ANSWER for q, t in pairs):
+            raise ProfileValidationError(
+                f"A question can have at most {MAX_QUESTION} characters and an answer {MAX_ANSWER}."
+            )
+        known = {a.question.casefold() for a in self.load().answers}
+        fresh = {q.casefold(): (q, t) for q, t in pairs if q.casefold() not in known}
+        if fresh:
+            self.add_many(
+                [SavedAnswer(id="", question=q, text=t) for q, t in fresh.values()],
+                company=company, role=role, application_id=application_id,
+            )  # fmt: skip
+        sheet = self.load()
+        ids = {a.question.casefold(): a.id for a in sheet.answers}  # asked twice: the newest one
+        texts = {ids[q.casefold()]: t for q, t in pairs}
+        answers = [
+            a.model_copy(update={"sent_text": texts[a.id], "sent_at": stamp})
+            if a.id in texts
+            else a
+            for a in sheet.answers
+        ]
+        self.save(sheet.model_copy(update={"answers": answers}))
+        return [a for a in answers if a.id in texts]
 
     def delete(self, answer_id: str) -> bool:
         sheet = self.load()

@@ -14,7 +14,7 @@ from tailrd.errors import (
     ProfileValidationError,
     VerificationError,
 )
-from tailrd.generate.humanizer import fix_dashes, scan_phrases, sentences
+from tailrd.generate.humanizer import fix_dashes, scan_phrases
 from tailrd.generate.letter_writer import (
     LetterDraft,
     LetterParagraph,
@@ -30,6 +30,7 @@ from tailrd.models.base import TailrdModel
 from tailrd.models.documents import Lang
 from tailrd.models.jd import JobDescription
 from tailrd.models.profile import Profile
+from tailrd.textutil import sentences
 
 MIN_LIMIT = 50
 MAX_LIMIT = 10_000
@@ -110,6 +111,7 @@ def answer_request(
     limit: int | None,
     problems: list[str] | None = None,
     previous: str | None = None,
+    prompt: str = "answer_write",
 ) -> LlmRequest:
     posting = (
         f"<job_posting>\n{jd.raw_text[:MAX_JD_CHARS]}\n</job_posting>"
@@ -128,7 +130,8 @@ def answer_request(
         f"Company: {jd.company}\nRole: {jd.role_title}",
         posting,
         f"Candidate facts:\n{ledger.render()}",
-        f"Question of the application form:\n{question}",
+        f"{'Question of the application form' if prompt == 'answer_write' else 'Write this'}:\n"
+        f"{question}",
         size,
     ]
     if previous:
@@ -139,7 +142,7 @@ def answer_request(
             + "\n".join(f"- {p}" for p in problems)
         )
     return LlmRequest(
-        system=load_prompt("answer_write").text,
+        system=load_prompt(prompt).text,
         user="\n\n".join(parts),
         task="write",
         temperature=0.3 if problems else 0.5,
@@ -184,9 +187,12 @@ def write_answer(
     answers: list[tuple[str, str]] | None = None,
     notes: str = "",
     max_repairs: int = 2,
+    prompt: str = "answer_write",
+    lang: Lang | None = None,
 ) -> AnswerResult:
     """Write one answer. `limit` None means the form gives none (open-ended questions); `notes`
-    are points the user typed for this answer and count as facts they confirmed."""
+    are points the user typed for this answer and count as facts they confirmed. `lang` None
+    means the language of the question."""
     question = question.strip()
     notes = notes.strip()
     if not question or len(question) > MAX_QUESTION:
@@ -198,8 +204,7 @@ def write_answer(
         raise ConfigError(
             "Writing an answer needs an AI model. Turn one on under Settings, then try again."
         )
-    guess = detect_language(question).lang
-    lang: Lang = guess if guess in ("de", "en") else jd.language
+    lang = lang or _lang_for(question, jd)
     facts = [*(answers or []), *([(NOTES_QUESTION, notes)] if notes else [])]
     ledger = build_ledger(profile, facts)
     cap = limit or OPEN_LIMIT
@@ -207,7 +212,8 @@ def write_answer(
 
     def draft_for(problems: list[str] | None, previous: str | None) -> AnswerDraft:
         return llm.complete_json(
-            answer_request(jd, ledger, lang, question, limit, problems, previous), AnswerDraft
+            answer_request(jd, ledger, lang, question, limit, problems, previous, prompt),
+            AnswerDraft,
         )
 
     def check(text: str, sources: list[str]) -> list[Issue]:
@@ -254,7 +260,9 @@ def write_answer(
         kept, trimmed = _trim_unsupported(
             LetterDraft(paragraphs=[LetterParagraph(text=p, source_ids=sources) for p in paras]),
             paras,
-            issues,
+            jd,
+            ledger,
+            lang,
         )
         text = "\n\n".join(kept)
         sources = trimmed.paragraphs[0].source_ids if trimmed.paragraphs else []
@@ -466,7 +474,9 @@ def write_answers_batch(
                     paragraphs=[LetterParagraph(text=p, source_ids=sources) for p in paras]
                 ),
                 paras,
-                issues,
+                jd,
+                ledger,
+                lang,
             )
             text = "\n\n".join(kept)
             sources = trimmed.paragraphs[0].source_ids if trimmed.paragraphs else []

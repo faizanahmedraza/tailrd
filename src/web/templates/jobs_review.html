@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_stepper.html" import stepper %}
 {% from "_fold.html" import fold %}
+{% from "_job_check.html" import job_check %}
 {% block title %}Job - Tailrd{% endblock %}
 {% block content %}
 {% if resumed is defined and resumed %}<p class="notice" role="status" data-toast="info">You already had this job as a draft, so Tailrd continued it instead of making a second one.</p>{% endif %}
@@ -12,6 +13,7 @@
 {{ stepper(2, sid, reached | default(2)) }}
 
 {% for w in session.result.warnings %}<p class="notice" role="status" data-toast="warning">{{ w }}</p>{% endfor %}
+{% if session.check %}{{ job_check(session.check) }}{% endif %}
 {% if session.duplicate %}
 <p class="notice" role="status" data-toast="info"><strong>You have seen this job before.</strong> Earlier application #{{ session.duplicate.id }} ({{ session.duplicate.status }}). You can continue, or reuse the earlier one.</p>
 {% endif %}

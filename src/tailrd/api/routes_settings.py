@@ -2,16 +2,21 @@
 
 from __future__ import annotations
 
+import os
 import shutil
-from typing import get_args
+import tempfile
+from collections.abc import Iterator
+from datetime import datetime
+from typing import IO, get_args
 
 import httpx
-from fastapi import APIRouter, Form, Request
-from fastapi.responses import HTMLResponse, Response
+from fastapi import APIRouter, File, Form, Request, UploadFile
+from fastapi.responses import HTMLResponse, Response, StreamingResponse
 from pydantic import SecretStr
 
 from tailrd.ai_status import job_search_status
 from tailrd.api.routes_profile import error_page, profile_service, redirect, render_page, set_flash
+from tailrd.backup import backup_name, create_backup, restore_backup
 from tailrd.config import DEFAULT_EXTRACT_MODELS, DEFAULT_WRITE_MODELS, Provider, Settings
 from tailrd.errors import ConfigError, ProfileValidationError, TailrdError
 from tailrd.llm.ollama import list_models
@@ -303,4 +308,54 @@ async def settings_save(
         f"Saved to .env and applied ({chosen_provider}, font: {chosen_font}, spacing: {chosen_spacing}, layout: {chosen_layout}).{sync_note} "
         "Restart Tailrd if you also edited .env manually.",
     )
+    return redirect("/settings")
+
+
+def _read_and_close(file: IO[bytes]) -> Iterator[bytes]:
+    with file:
+        while chunk := file.read(1 << 20):
+            yield chunk
+
+
+@router.get("/settings/backup")
+def download_backup(request: Request) -> Response:
+    """Everything in one ZIP. The temporary file disappears by itself once it is closed."""
+    file = tempfile.TemporaryFile()  # noqa: SIM115 - closed after the last byte is sent
+    try:
+        create_backup(request.app.state.settings, file)
+    except TailrdError as exc:
+        file.close()
+        return error_page(request, exc, "/settings#set-backup")
+    size = file.seek(0, os.SEEK_END)
+    file.seek(0)
+    return StreamingResponse(
+        _read_and_close(file),
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f'attachment; filename="{backup_name(datetime.now())}"',
+            "Content-Length": str(size),
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+@router.post("/settings/restore")
+def restore(
+    request: Request, file: UploadFile | None = File(None), confirm: str = Form("")
+) -> Response:
+    state = request.app.state
+    try:
+        if file is None or not file.filename:
+            raise ProfileValidationError("Choose a Tailrd backup file.")
+        if not confirm:
+            raise ProfileValidationError("Tick the box to confirm that your data is replaced.")
+        result = restore_backup(state.settings, file.file, state.env_path)
+    except TailrdError as exc:
+        return error_page(request, exc, "/settings#set-backup")
+    # Jobs, imports and Gmail results still open in memory belong to the data before the restore.
+    state.jobs.clear()
+    state.pending.clear()
+    state.mail_pending, state.mail_unmatched = [], []
+    state.mail_last_folders = state.mail_last_days = None
+    set_flash(request, result.message)
     return redirect("/settings")

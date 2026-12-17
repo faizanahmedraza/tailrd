@@ -317,14 +317,20 @@ def _grouped(names_by_category: dict[str, list[str]], chosen: list[str]) -> dict
     return {i.title: [n.strip() for n in i.text.split(",")] for i in section.items}
 
 
-def test_a_short_skill_heading_is_filled_from_the_same_category() -> None:
-    groups = _grouped(
-        {"Full Stack": ["TypeScript", "React", "Node.js", "PostgreSQL", "Docker"], "Data": ["R"]},
-        ["TypeScript", "R"],
-    )
-    assert groups["Full Stack"][0] == "TypeScript" and len(groups["Full Stack"]) == 3
-    assert set(groups["Full Stack"]) <= {"TypeScript", "React", "Node.js", "PostgreSQL", "Docker"}
-    assert groups["Data"] == ["R"]  # nothing else to add under that heading
+def test_a_short_heading_is_filled_only_with_skills_that_fit() -> None:
+    # The job asks for Power BI and SQL; pandas is backed by the work, FPGA is not.
+    groups = _grouped({"Data": ["Power BI", "SQL", "FPGA", "pandas"]}, ["Power BI", "SQL"])
+    assert groups["Data"] == ["Power BI", "SQL", "pandas"]
+
+
+def test_one_match_does_not_pull_unrelated_skills_into_the_cv() -> None:
+    groups = _grouped({"Network": ["SQL", "OpenShift", "BGP", "SAP"]}, ["SQL"])
+    assert groups["Network"] == ["SQL"]
+
+
+def test_a_skill_the_job_asks_for_still_fills_a_short_heading() -> None:
+    groups = _grouped({"Data": ["SQL", "BGP", "Power BI"]}, ["SQL"])
+    assert groups["Data"] == ["SQL", "Power BI"]
 
 
 def test_a_skill_heading_shows_at_most_thirteen() -> None:

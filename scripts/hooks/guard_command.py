@@ -33,15 +33,16 @@ FILE_TOOLS = frozenset(
     }
 )  # fmt: skip
 READ_ONLY_FILE_TOOLS = frozenset({"read_file", "Read", "Grep", "Glob"})
-SHELL_TOOLS = frozenset({"run_command", "Bash"})
+SHELL_TOOLS = frozenset({"run_command", "Bash", "PowerShell"})
 PATCH_TOOLS = frozenset({"apply_patch"})
 # Codex apply_patch headers naming every file the patch touches.
 PATCH_FILE_RE = re.compile(
     r"^\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.+?)\s*$", re.MULTILINE
 )
 
-# Commands containing shell chaining, redirection, or subshells never auto-allow.
-SHELL_META_RE = re.compile(r"(&&|\|\||[;|`<>]|\$\(|\n)")
+# Commands containing shell chaining, redirection, or subshells never auto-allow. PowerShell also
+# runs whatever stands in plain parentheses or braces: git diff (Get-Content x).
+SHELL_META_RE = re.compile(r"[;&|`<>({\n]")
 
 
 @dataclass(frozen=True)

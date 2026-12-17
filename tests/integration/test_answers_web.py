@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from tailrd.api.main import create_app
 from tailrd.config import Settings
+from tailrd.errors import ProfileValidationError
 from tailrd.essays.store import SHEET_JSON, SHEET_MD, AnswerSheetStore
 from tailrd.llm.base import LlmRequest
 from tailrd.llm.fake import FakeLlmClient
@@ -292,3 +293,30 @@ def test_regenerate_single_and_all_saved_answers_via_web(
     assert all(a.text == FACT_2 for a in after_all)
     assert [a.notes for a in after_all] == ["Power BI dashboards", "Automation"]
     assert FACT_2 in (folder / SHEET_MD).read_text(encoding="utf-8")
+
+
+def test_email_is_drafted_saved_and_can_be_written_again(
+    env: tuple[TestClient, Settings, TrackerRepo],
+) -> None:
+    client, settings, repo = env
+    app = repo.list_all()[0]
+    assert app.id is not None
+    page = client.get(f"/answers?app={app.id}&email=thank_you")
+    assert 'value="thank_you" selected' in page.text
+    form = {"app": str(app.id), "kind": "follow_up"}
+    first = client.post("/answers/email", data=form)
+    assert "Subject: Follow-up: Application for Data Analyst" in first.text and FACT in first.text
+    client.post("/answers/email", data=form)
+    store = AnswerSheetStore(Path(app.run_dir))
+    assert [a.question for a in store.load().answers] == ["Follow-up email", "Follow-up email (2)"]
+    client.post("/answers/regenerate", data={"app": str(app.id), "answer_id": "q-1"})
+    again = store.get("q-1")
+    assert again.email == "follow_up" and again.text.startswith("Subject: ")
+    assert client.post("/answers/email", data={**form, "kind": "cold"}).status_code == 400
+
+    ctx = McpContext(settings, llm=lambda _s: _answer_llm())
+    draft = mcp_service.draft_email(ctx, app.id, "thank_you", notes="We spoke about retail reports")
+    assert "Alex Morgan" not in draft.text and FACT in draft.text
+    unsent = repo.add(Application(company="Neu AG", role="Analyst", job_id="", jd_hash="n"))
+    with pytest.raises(ProfileValidationError, match="not sent yet"):
+        mcp_service.draft_email(ctx, unsent.id or 0, "follow_up")

@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% from "_job_check.html" import job_check %}
+{% block title %}Quick check - Tailrd{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Stop here?</h1>
+  <p class="lede">Tailrd found a reason not to spend AI credits on this job{% if jd.company %} at {{ jd.company }}{% endif %}.</p>
+</div>
+<div class="sheet">
+{{ job_check(check) }}
+<form method="post" action="/jobs/analyze" data-lock-page data-busy="Reading the job... Please wait.">
+  <input type="hidden" name="text" value="{{ text }}">
+  <input type="hidden" name="url" value="{{ url }}">
+  <input type="hidden" name="use_ai" value="1">
+  <input type="hidden" name="checked" value="1">
+  <div class="actions">
+    <a class="button primary" href="/jobs/new">Choose another job</a>
+    <button type="submit">Continue anyway</button>
+  </div>
+</form>
+</div>
+{% endblock %}

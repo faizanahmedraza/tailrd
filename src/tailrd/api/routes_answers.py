@@ -21,6 +21,7 @@ from tailrd.essays.service import (
     target_for_folder,
     target_for_job,
     write_batch_and_save,
+    write_email_and_save,
 )
 from tailrd.generate.answer_writer import (
     MAX_BATCH_QUESTIONS,
@@ -30,6 +31,7 @@ from tailrd.generate.answer_writer import (
     QuestionSpec,
     parse_limit,
 )
+from tailrd.generate.email_writer import EMAIL_LABELS, MAX_RECIPIENT
 from tailrd.jd.intake import get_job_text
 from tailrd.llm.payload import GuardedLlmClient
 from tailrd.profile.answers import AnswersLog
@@ -108,6 +110,7 @@ def _page(
     matches: list[Any] | None = None,
     jump_query: str = "",
     jump_results: list[Any] | None = None,
+    email: str = "",
     error: str | None = None,
     status: int = 200,
 ) -> Response:
@@ -137,18 +140,21 @@ def _page(
         "max_question": MAX_QUESTION,
         "max_notes": MAX_NOTES,
         "max_batch": MAX_BATCH_QUESTIONS,
+        "email_labels": EMAIL_LABELS,
+        "email": email if email in EMAIL_LABELS else "",
+        "max_recipient": MAX_RECIPIENT,
         "open_limit": OPEN_LIMIT,
     }
     return render_page(request, "answers.html", ctx, status)
 
 
 @router.get("/answers", response_class=HTMLResponse)
-async def answers_page(request: Request, app: str = "", f: str = "") -> Response:
+async def answers_page(request: Request, app: str = "", f: str = "", email: str = "") -> Response:
     try:
         target = _target(request, app, f)
     except TailrdError as exc:
         return error_page(request, exc, "/answers")
-    return _page(request, target)
+    return _page(request, target, email=email)
 
 
 @router.get("/answers/open", response_class=HTMLResponse)
@@ -297,6 +303,39 @@ def write(
     return redirect(f"/answers?{target.query}#{saved_list[-1].id}")
 
 
+@router.post("/answers/email")
+def write_email_draft(
+    request: Request,
+    app: str = Form(...),
+    kind: str = Form(...),
+    recipient: str = Form(""),
+    notes: str = Form(""),
+) -> Response:
+    """Draft a follow-up, thank-you or cold email. Tailrd never sends it."""
+    settings = request.app.state.settings
+    store = ProfileStore(settings.profile_dir)
+    target: AnswerTarget | None = None
+    try:
+        target = _target(request, app, "")
+        chosen = next((k for k in EMAIL_LABELS if k == kind), None)
+        profile = store.load()
+        if target is None or chosen is None or profile is None:
+            raise ProfileValidationError(
+                "Create your profile first, then choose an application and the kind of email."
+            )
+        llm = llm_for(request)
+        saved = write_email_and_save(
+            target, profile, GuardedLlmClient(llm, profile) if llm is not None else None, chosen,
+            recipient=recipient, notes=notes,
+            answers=collect_answers(AnswersLog(store.answers_path)).answers,
+            profile_name=ProfileRegistry(settings.data_dir).active().name,
+        )  # fmt: skip
+    except TailrdError as exc:
+        return _page(request, target, email=kind, error=exc.user_message, status=400)
+    set_flash(request, "Email drafted. Read it, change what you like, then send it yourself.")
+    return redirect(f"/answers?{target.query}#{saved.id}")
+
+
 @router.get("/answers/export.md")
 async def export_markdown(request: Request, app: str = "", f: str = "") -> Response:
     try:
@@ -373,6 +412,25 @@ def regenerate(
     set_flash(request, msg)
     anchor = cleaned_id or "saved-answers"
     return redirect(f"/answers?{target.query}#{anchor}")
+
+
+@router.post("/answers/sent")
+def mark_sent(
+    request: Request, answer_id: str = Form(...), app: str = Form(""), f: str = Form("")
+) -> Response:
+    """Keep this answer's saved text as the one that was submitted."""
+    try:
+        target = _target(request, app, f)
+        if target is None:
+            raise ProfileValidationError("Choose the job first.")
+        answer = target.store.get(answer_id)
+        target.store.record_sent(
+            [(answer.question, answer.text)], company=target.company, role=target.role
+        )
+    except TailrdError as exc:
+        return error_page(request, exc, "/answers")
+    set_flash(request, "Saved as sent.")
+    return redirect(f"/answers?{target.query}")
 
 
 @router.post("/answers/delete")

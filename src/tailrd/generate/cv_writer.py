@@ -199,6 +199,13 @@ def _evidence_text(profile: Profile) -> str:
     return "\n".join(parts)
 
 
+def _is_backed(name: str, evidence: str) -> bool:
+    """Whether a job, project or degree mentions the skill, or a part of a combined name such as
+    "AWS (EC2, S3, Lambda)"."""
+    parts = [name, *(p.strip() for p in re.split(r"[(),/&]", name))]
+    return any(mentions(evidence, p) for p in parts if len(p) > 1)
+
+
 def evidenced_skills(
     profile: Profile, jd: JobDescription, have: list[str], lang: Lang = "en"
 ) -> list[str]:
@@ -463,8 +470,9 @@ def _balanced_groups(
     added: set[str],
     label_for: dict[str, str] | None = None,
 ) -> dict[str, list[str]]:
-    """Each heading shows MIN_GROUP to MAX_GROUP skills: a short one is filled with the candidate's
-    other skills of the same category (so a Full Stack line is not just the few terms the job names)."""
+    """Each heading shows up to MAX_GROUP skills. One below MIN_GROUP gets more of the same category
+    only when they fit: the job asks for them, or it asks for at least two skills of that category
+    and the candidate's work backs them up. One stray match never pulls in unrelated skills."""
     terms = _jd_terms(jd)
     evidence = _evidence_text(profile)
     shown = {n.casefold() for names in groups.values() for n in names}
@@ -474,10 +482,13 @@ def _balanced_groups(
         tail = [n for n in names if n.casefold() in added]  # evidenced extras stay
         names = [*[n for n in names if n.casefold() not in added][: MAX_GROUP - len(tail)], *tail]
         if len(names) < MIN_GROUP and not (more and cat == more):
+            core = sum(1 for n in names if _score(n, terms) > 0) >= 2
             pool = [
                 (i, s)
                 for i, s in enumerate(profile.skills)
-                if (s.category or "") == cat and s.name.casefold() not in shown
+                if (s.category or "") == cat
+                and s.name.casefold() not in shown
+                and (_score(s.name, terms) > 0 or (core and _is_backed(s.name, evidence)))
             ]
             pool.sort(
                 key=lambda t: (

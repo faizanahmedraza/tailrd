@@ -6,11 +6,15 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Literal
 
-from tailrd.errors import RenderError
+from tailrd.config import Settings
+from tailrd.errors import ProfileValidationError, RenderError
+from tailrd.essays.service import target_for_application
 from tailrd.generate.cv_writer import cv_request
 from tailrd.generate.letter_writer import letter_request
+from tailrd.jd.drafts import DraftStore
 from tailrd.llm.base import LlmRequest
 from tailrd.llm.payload import build_ledger, preview
+from tailrd.models.application import Application
 from tailrd.models.documents import ApplicationOptions, Lang, PersonalField
 from tailrd.models.jd import JobDescription
 from tailrd.models.profile import AnswerRecord, Profile
@@ -51,6 +55,17 @@ def collect_answers(log: AnswersLog, this_job: list[AnswerRecord] | None = None)
         answer_keys={k: r.answer or "" for k, r in merged.items()},
         known_gaps={k for k in log.known_gaps() if k not in answered_now},
     )
+
+
+def saved_job(settings: Settings, app: Application) -> tuple[JobDescription, list[AnswerRecord]]:
+    """The posting of a tracked application as it was read, and the answers given for it."""
+    record = DraftStore(settings.data_dir / "drafts").find_by_hash(app.jd_hash)
+    if record is not None and record.jd is not None:
+        return record.jd, record.answers
+    jd = target_for_application(settings, app).jd  # from the job text in its folder
+    if not jd.raw_text.strip():
+        raise ProfileValidationError("The saved job text of this application is gone.")
+    return jd, []
 
 
 def personal_available(

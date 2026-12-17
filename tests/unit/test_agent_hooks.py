@@ -50,6 +50,12 @@ post_edit = _load_module("tailrd_hook_post_edit_check", POST_EDIT_SCRIPT)
         r".venv\Scripts\pytest.exe tests/unit",
         ".venv/bin/tailrd doctor",
         r".venv\Scripts\tailrd.exe doctor",
+        "./.venv/Scripts/tailrd.exe tracker list",
+        ".venv/Scripts/tailrd tracker show 12",
+        r".\.venv\Scripts\tailrd.exe tracker replies",
+        "./.venv/bin/tailrd profile check",
+        "./.venv/Scripts/pytest.exe tests/unit",
+        "./.venv/Scripts/python.exe -m mypy src",
         ".venv/bin/tailrd profile summary --json",
         ".venv/bin/tailrd profile portal-fields --json",
         ".venv/bin/tailrd tracker list",
@@ -101,6 +107,35 @@ def test_guard_denies_destructive_and_secret_commands(command: str) -> None:
 def test_guard_denies_chained_destructive_commands(command: str) -> None:
     decision = guard.evaluate_shell_command(command)
     assert decision.decision == "deny"
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "Get-Content -Path .env",
+        "$x = Get-Content .env",
+        "git diff (Get-Content .env)",
+        "git status\nGet-Content .env",
+        "Select-String KEY .env",
+        "[IO.File]::ReadAllText('.env')",
+        "Remove-Item -Force -Recurse src",
+        "ri src -r -fo",
+        r"Get-Content data\profile\profile.json",
+        r"Copy-Item data\profile\profile.json x.json",
+        r"Remove-Item data\tailrd.db",
+    ],
+)
+def test_guard_covers_the_powershell_tool(command: str) -> None:
+    payload = {"tool_name": "PowerShell", "tool_input": {"command": command}}
+    caller, decision = guard.evaluate_payload(payload)
+    assert caller == "claude" and decision.decision == "deny"
+    groups = _json(".claude/settings.json")["hooks"]["PreToolUse"]
+    assert any(re.fullmatch(g["matcher"], "PowerShell") for g in groups)
+
+
+def test_guard_never_auto_allows_a_nested_powershell_command() -> None:
+    for command in ("git diff (Stop-Computer)", "git status & Stop-Computer"):
+        assert guard.evaluate_shell_command(command).decision == "ask", command
 
 
 def test_guard_does_not_mistake_the_output_code_package_for_user_output() -> None:
@@ -450,6 +485,31 @@ def test_automation_preferences_merge_safely(tmp_path: Path) -> None:
     for stop in policy_mod.HARD_STOPS:
         assert stop in auto["stop_on"]  # hard stops cannot be removed
     assert "salary_question" in auto["stop_on"]
+
+
+def test_standing_rules_are_checked_and_can_be_switched_off(tmp_path: Path) -> None:
+    def load(base: dict[str, object], local: dict[str, object]) -> dict[str, object]:
+        (tmp_path / ".agents").mkdir(exist_ok=True)
+        for name, auto in (("policy", base), ("policy.local", local)):
+            (tmp_path / ".agents" / f"{name}.json").write_text(
+                json.dumps({"automation": auto}), encoding="utf-8"
+            )
+        keys = ("salary_floor_eur", "max_german_level", "max_years_required", "phd_positions")
+        auto = policy_mod.load_automation(tmp_path)
+        return {k: auto[k] for k in keys}
+
+    rules = {
+        "salary_floor_eur": 50000, "max_german_level": "B2", "max_years_required": 5,
+        "phd_positions": "skip",
+    }  # fmt: skip
+    assert load(rules, {}) == rules
+    wrong = {
+        "salary_floor_eur": "a lot", "max_german_level": "fluent", "max_years_required": -1,
+        "phd_positions": None,
+    }  # fmt: skip
+    assert load(rules, wrong) == rules
+    off = dict.fromkeys(("salary_floor_eur", "max_german_level", "max_years_required"))
+    assert load(rules, off) == {**rules, **off}
 
 
 def test_repo_automation_defaults_match_the_playbook() -> None:

@@ -18,7 +18,7 @@ from tailrd.fsutil import ensure_inside
 from tailrd.logging_setup import get_logger
 
 log = get_logger("output.mirror")
-_SYNC_LOCK = threading.Lock()
+SYNC_LOCK = threading.Lock()  # held while job folders are moved, backed up or restored
 
 
 @dataclass
@@ -148,7 +148,7 @@ def sync_and_clean_output(
     if not link_dir.strip():
         return SyncResult(active_dir=output_dir)
     target = Path(link_dir.strip()).expanduser()
-    with _SYNC_LOCK:
+    with SYNC_LOCK:
         try:
             source = output_dir.resolve()
             resolved_target = target.resolve()

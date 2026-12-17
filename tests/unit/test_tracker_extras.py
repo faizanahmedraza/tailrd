@@ -152,6 +152,11 @@ def test_csv_round_trips_and_blocks_formulas() -> None:
         "notes",
         "created_at",
         "updated_at",
+        "job_url",
+        "source",
+        "salary",
+        "files_sent",
+        "cv_version",
     ]
 
 

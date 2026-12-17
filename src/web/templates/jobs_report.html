@@ -57,6 +57,12 @@
       <li><a href="/jobs/{{ sid }}/files/{{ index }}" target="_blank" rel="noopener"><span class="file-kind" aria-hidden="true">{{ name.rsplit(".", 1)[-1] | upper }}</span>{{ name }}</a></li>
       {% endfor %}
     </ul>
+    {% if needs_edit %}<p class="notice"><strong>The cover letter is not ready to send.</strong> It is only a plain template ({{ needs_edit | join(", ") }}). Write it again or edit the Word file first.</p>{% endif %}
+    {% if has_letter %}
+    <form method="post" action="/jobs/{{ sid }}/report/letter" data-lock-page data-busy="Writing the cover letter... Please wait." data-notify-title="Cover letter ready" data-notify-body="Your cover letter was written again." data-confirm="Write the cover letter again? It replaces the current one; your CV stays as it is.">
+      <button type="submit" class="sm"{% if not ai_ready %} disabled{% endif %}>Write only the letter again</button>
+    </form>
+    {% endif %}
     <details>
       <summary>Where they are saved</summary>
       <p class="hint">Files to apply with (PDF and Word), in the folder of this company and replaced on every run for it: {{ upload_ready | join(", ") }}.</p>
@@ -137,7 +143,7 @@
   {% if a.ats.covered %}<p class="hint">Not on this CV, but your profile or answers show them (or something close), so they count as matched and not as missing: {{ a.ats.covered | join(", ") }}. "SQL (as postgresql)" means the job says SQL and your profile says PostgreSQL.</p>{% endif %}
 {% endcall %}
 {% call fold("report-score-" ~ n, "Score in detail" ~ tag, now=("Matched: " ~ (a.ats.matched | join(", "))) if a.ats.matched else "No keyword matched", pic="chart") %}
-  {% for label, key, top in [("Keyword match", "keywords", 45), ("Section structure", "structure", 20), ("Formatting", "formatting", 15), ("Seniority and experience fit", "experience_fit", 20)] %}
+  {% for label, key, top in [("Keywords", "keywords", 45), ("Section structure", "structure", 20), ("Formatting", "formatting", 15), ("Seniority and experience fit", "experience_fit", 20)] %}
   <div class="bar-row">
     <div class="bar-label"><span>{{ label }}</span><strong>{{ a.ats.breakdown[key] }} / {{ top }}</strong></div>
     <div class="bar-track" aria-hidden="true"><div class="bar-fill" style="width:{{ (a.ats.breakdown[key] / top * 100) | round | int }}%"></div></div>
@@ -150,9 +156,11 @@
     <dd>{{ a.ats.missing | join(", ") or "None" }}</dd>
   </dl>
 {% endcall %}
-{% call fold("report-chance-" ~ n, "Interview chance" ~ tag, now=a.interview_chance ~ ", " ~ a.chance_range[0] ~ " to " ~ a.chance_range[1] ~ "% estimate", pic="talk") %}
+{% call fold("report-chance-" ~ n, "Interview chance" ~ tag, now=a.interview_chance | capitalize ~ ", from your own results", pic="talk") %}
   <h3>Interview chance: {{ a.interview_chance }}</h3>
-  <p>{{ a.chance_note }}</p>
+  <p>{{ a.interview_note }}</p>
+  <h3>Keyword match: {{ a.keyword_match }}</h3>
+  <p>{{ a.keyword_match_range[0] }} to {{ a.keyword_match_range[1] }} percent. {{ match_note }}</p>
 {% endcall %}
 {% endfor %}
 {% if run.reviews %}

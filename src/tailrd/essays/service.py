@@ -24,15 +24,17 @@ from tailrd.generate.answer_writer import (
     write_answer,
     write_answers_batch,
 )
+from tailrd.generate.email_writer import EMAIL_LABELS, sent_letter, write_email
 from tailrd.jd.extractor import extract_jd
 from tailrd.jd.slug import make_job_id, role_key
 from tailrd.llm.base import LlmClient
 from tailrd.models.application import Application
+from tailrd.models.documents import EmailKind
 from tailrd.models.jd import JobDescription
 from tailrd.models.profile import Profile
 from tailrd.output.mirror import resolve_run_dir
 from tailrd.output.writer import archive_dir
-from tailrd.tracker.lookup import check_companies
+from tailrd.tracker.lookup import check_companies, is_submitted
 from tailrd.tracker.repo import TrackerRepo
 
 MAX_COMPANY = 120
@@ -367,6 +369,57 @@ def write_batch_and_save(
     )
 
 
+def _write_email(
+    target: AnswerTarget,
+    profile: Profile,
+    llm: LlmClient | None,
+    kind: EmailKind,
+    recipient: str,
+    notes: str,
+    answers: list[tuple[str, str]] | None,
+    profile_name: str,
+) -> SavedAnswer:
+    app = target.application
+    if app is None:
+        raise ProfileValidationError("Emails are written for an application in your tracker.")
+    if kind == "follow_up" and not is_submitted(app):
+        raise ProfileValidationError("This application was not sent yet, so do not follow up.")
+    sent = app.applied_moment
+    res = write_email(
+        profile, target.jd, llm, kind,
+        letter=sent_letter(target.folder, target.jd.language, profile),
+        sent_on=sent.astimezone().date() if sent else None,
+        recipient=recipient, notes=notes, answers=answers,
+    )  # fmt: skip
+    return SavedAnswer(
+        id="", question=res.question, text=res.text, lang=res.lang, profile=profile_name,
+        notes=notes.strip(), warnings=res.warnings, email=kind, recipient=recipient.strip(),
+    )  # fmt: skip
+
+
+def write_email_and_save(
+    target: AnswerTarget,
+    profile: Profile,
+    llm: LlmClient | None,
+    kind: EmailKind,
+    *,
+    recipient: str = "",
+    notes: str = "",
+    answers: list[tuple[str, str]] | None = None,
+    profile_name: str = "",
+) -> SavedAnswer:
+    """Draft an email about a tracked application and keep it next to its form answers. Nothing
+    is sent: the user reads it and sends it."""
+    draft = _write_email(target, profile, llm, kind, recipient, notes, answers, profile_name)
+    taken = {a.question for a in target.store.load().answers}
+    label, n = EMAIL_LABELS[kind], 1
+    while draft.question in taken:  # sent texts are kept by name, so each draft has its own
+        n += 1
+        draft = draft.model_copy(update={"question": f"{label} ({n})"})
+    app_id = target.application.id if target.application is not None else None
+    return target.store.add(draft, company=target.company, role=target.role, application_id=app_id)
+
+
 def regenerate_answers(
     target: AnswerTarget,
     profile: Profile,
@@ -376,7 +429,7 @@ def regenerate_answers(
     answers: list[tuple[str, str]] | None = None,
     profile_name: str = "",
 ) -> list[SavedAnswer]:
-    """Regenerate one saved answer (by `answer_id`) or all saved answers in place.
+    """Regenerate one saved answer or email (by `answer_id`), or all form answers, in place.
 
     Regenerating multiple answers batches up to `MAX_BATCH_QUESTIONS` per AI call so a full
     refresh uses the minimum number of API requests while keeping ids and order intact.
@@ -385,11 +438,17 @@ def regenerate_answers(
     if answer_id is not None:
         chosen = [target.store.get(answer_id)]
     else:
-        chosen = list(sheet.answers)
+        chosen = [a for a in sheet.answers if a.email is None]
         if not chosen:
             raise ProfileValidationError("There are no saved answers to regenerate.")
     replacements: dict[str, SavedAnswer] = {}
-    if len(chosen) == 1:
+    if chosen[0].email is not None:
+        item = chosen[0]
+        fresh = _write_email(
+            target, profile, llm, chosen[0].email, item.recipient, item.notes, answers, profile_name
+        )
+        replacements[item.id] = fresh.model_copy(update={"question": item.question})
+    elif len(chosen) == 1:
         item = chosen[0]
         res = write_answer(
             profile,

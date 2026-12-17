@@ -6,12 +6,22 @@ import sqlite3
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
+from tailrd.errors import ProfileValidationError
 from tailrd.jd.slug import role_key
-from tailrd.models.application import Application, Status
+from tailrd.models.application import Application, Status, StatusStep
 from tailrd.tracker.db import connect
 
 FOLLOW_UP_DAYS = 7
 OPEN_STATUSES = ("applied", "interview")
+MAX_DETAIL = 1000
+
+
+def clean_link(text: str) -> str:
+    """A job link, or empty. Only web links, because the tracker page shows it as one."""
+    link = text.strip()
+    if link and (not link.lower().startswith(("http://", "https://")) or len(link) > MAX_DETAIL):
+        raise ProfileValidationError("The job link must start with http:// or https://.")
+    return link
 
 
 def _row(r: sqlite3.Row) -> Application:
@@ -34,6 +44,11 @@ def _row(r: sqlite3.Row) -> Application:
         follow_up_at=follow_up_at,
         notes=r["notes"],
         run_dir=r["run_dir"],
+        job_url=r["job_url"],
+        source=r["source"],
+        salary=r["salary"],
+        files_sent=r["files_sent"],
+        cv_version=r["cv_version"],
         created_at=datetime.fromisoformat(r["created_at"]),
         updated_at=datetime.fromisoformat(r["updated_at"] or r["created_at"]),
     )
@@ -41,6 +56,24 @@ def _row(r: sqlite3.Row) -> Application:
 
 def _as_utc(moment: datetime) -> datetime:
     return moment.astimezone(UTC) if moment.tzinfo else moment.astimezone().astimezone(UTC)
+
+
+def _first_steps(app: Application) -> list[StatusStep]:
+    """The history a new row starts with: only what it says about itself (an imported list
+    knows when a job was applied for, not when a reply came)."""
+    steps = []
+    if app.applied_moment is not None:
+        steps.append(StatusStep(status="applied", at=app.applied_moment))
+    if app.status != "draft" and not (steps and app.status == "applied"):
+        steps.append(StatusStep(status=app.status))
+    return steps
+
+
+def _add_steps(conn: sqlite3.Connection, app_id: int, steps: list[StatusStep]) -> None:
+    conn.executemany(
+        "INSERT INTO status_history (application_id, status, at) VALUES (?, ?, ?)",
+        [(app_id, s.status, s.at.isoformat() if s.at else None) for s in steps],
+    )
 
 
 def _default_follow_up_at(today: date) -> datetime | None:
@@ -60,8 +93,9 @@ class TrackerRepo:
         with connect(self.db_path) as conn:
             cur = conn.execute(
                 "INSERT INTO applications (company, role, job_id, jd_hash, status, applied_on,"
-                " applied_at, notes, run_dir, created_at, follow_up_on, follow_up_at, updated_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " applied_at, notes, run_dir, created_at, follow_up_on, follow_up_at, updated_at,"
+                " job_url, source, salary, files_sent, cv_version)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     app.company,
                     app.role,
@@ -76,8 +110,15 @@ class TrackerRepo:
                     follow_up_on.isoformat() if follow_up_on else None,
                     app.follow_up_at.isoformat() if app.follow_up_at else None,
                     app.last_changed.isoformat(),
+                    app.job_url,
+                    app.source,
+                    app.salary,
+                    app.files_sent,
+                    app.cv_version,
                 ),
             )
+            if cur.lastrowid is not None:
+                _add_steps(conn, cur.lastrowid, _first_steps(app))
             return app.model_copy(
                 update={
                     "id": cur.lastrowid,
@@ -101,6 +142,7 @@ class TrackerRepo:
 
     def delete(self, app_id: int) -> bool:
         with connect(self.db_path) as conn:
+            conn.execute("DELETE FROM status_history WHERE application_id = ?", (app_id,))
             return conn.execute("DELETE FROM applications WHERE id = ?", (app_id,)).rowcount > 0
 
     def update(
@@ -115,9 +157,16 @@ class TrackerRepo:
         follow_up_at: datetime | None = None,
         run_dir: str | None = None,
         clear_follow_up: bool = False,
+        status_at: datetime | None = None,
+        job_url: str | None = None,
+        source: str | None = None,
+        salary: str | None = None,
+        files_sent: str | None = None,
+        cv_version: str | None = None,
     ) -> None:
         """Change the given fields; None keeps a field as it is. clear_follow_up removes the
-        reminder (follow_up_on / follow_up_at would set a new one)."""
+        reminder (follow_up_on / follow_up_at would set a new one). A new status is added to the
+        history, dated status_at (default: now)."""
         if follow_up_at is not None and follow_up_on is None:
             follow_up_on = follow_up_at.date()
         sets: list[str] = []
@@ -136,6 +185,11 @@ class TrackerRepo:
             ("follow_up_on", follow_up_on.isoformat() if follow_up_on else None),
             ("follow_up_at", follow_up_at.isoformat() if follow_up_at else None),
             ("run_dir", run_dir),
+            ("job_url", job_url),
+            ("source", source),
+            ("salary", salary),
+            ("files_sent", files_sent),
+            ("cv_version", cv_version),
         ):
             if value is not None:
                 sets.append(f"{column} = ?")
@@ -143,8 +197,12 @@ class TrackerRepo:
         if not sets:
             return
         sets.append("updated_at = ?")
-        values.append(datetime.now(UTC).isoformat())
+        now = datetime.now(UTC)
+        values.append(now.isoformat())
         with connect(self.db_path) as conn:
+            old = conn.execute("SELECT status FROM applications WHERE id = ?", (app_id,)).fetchone()
+            if old is not None and status is not None and status != old["status"]:
+                _add_steps(conn, app_id, [StatusStep(status=status, at=status_at or now)])
             conn.execute(
                 f"UPDATE applications SET {', '.join(sets)} WHERE id = ?",  # noqa: S608 - columns are fixed
                 (*values, app_id),
@@ -164,7 +222,7 @@ class TrackerRepo:
     ) -> Application | None:
         """Change the status. Moving to "applied" records the date/time once; changing status to
         "applied" or "interview" plans a default 7-day follow-up unless one was explicitly given
-        or cleared."""
+        or cleared. applied_at is when it happened (an email's date); the history keeps it."""
         current = self.get(app_id)
         if current is None:
             return None
@@ -182,9 +240,13 @@ class TrackerRepo:
         if chosen_follow_up_on is None and entering_open and not clear_follow_up:
             chosen_follow_up_on = today + timedelta(days=FOLLOW_UP_DAYS)
             chosen_follow_up_at = _default_follow_up_at(today)
+        status_at = applied_at
+        if status_at is None and today != date.today():
+            status_at = datetime(today.year, today.month, today.day)
         self.update(
             app_id,
             status=status,
+            status_at=status_at,
             notes=notes,
             applied_on=applied_on,
             applied_at=chosen_applied_at,
@@ -193,6 +255,38 @@ class TrackerRepo:
             clear_follow_up=clear_follow_up,
         )
         return self.get(app_id)
+
+    def set_details(
+        self,
+        app_id: int,
+        *,
+        job_url: str | None = None,
+        source: str | None = None,
+        salary: str | None = None,
+        files_sent: str | None = None,
+    ) -> None:
+        """Change how the application was sent; None keeps a field, an empty text clears it."""
+
+        def short(text: str | None) -> str | None:
+            return None if text is None else " ".join(text.split())[:MAX_DETAIL]
+
+        self.update(
+            app_id,
+            job_url=None if job_url is None else clean_link(job_url),
+            source=short(source),
+            salary=short(salary),
+            files_sent=short(files_sent),
+        )
+
+    def histories(self) -> dict[int, list[StatusStep]]:
+        """Every application's status changes, oldest first."""
+        found: dict[int, list[StatusStep]] = {}
+        with connect(self.db_path) as conn:
+            for r in conn.execute("SELECT * FROM status_history ORDER BY id"):
+                at = datetime.fromisoformat(r["at"]) if r["at"] else None
+                step = StatusStep(status=r["status"], at=at)
+                found.setdefault(r["application_id"], []).append(step)
+        return found
 
     def set_follow_up(
         self,

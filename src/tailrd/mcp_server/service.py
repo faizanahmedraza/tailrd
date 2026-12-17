@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Literal, TypeVar
 from pydantic import BaseModel, Field
 
 from tailrd.ai_status import ai_status
-from tailrd.apply import build_preview, collect_answers, make_options
+from tailrd.apply import build_preview, collect_answers, make_options, saved_job
 from tailrd.config import Settings
 from tailrd.errors import PrivacyViolationError, ProfileValidationError, TailrdError
 from tailrd.essays.service import (
@@ -30,11 +30,13 @@ from tailrd.essays.service import (
     target_for_folder,
     target_for_job,
     write_batch_and_save,
+    write_email_and_save,
 )
 from tailrd.essays.store import SavedAnswer
 from tailrd.gaps.detector import detect_gaps
 from tailrd.gaps.service import AnswerChoice, record_for_draft
 from tailrd.generate.answer_writer import QuestionSpec, check_limit
+from tailrd.jd.check import check_job as run_job_check
 from tailrd.jd.drafts import DraftRecord, DraftStore
 from tailrd.jd.dupes import find_duplicate
 from tailrd.jd.extractor import ExtractResult, complete_jd, extract_jd
@@ -48,7 +50,7 @@ from tailrd.llm.payload import (
     redact_personal,
 )
 from tailrd.models.application import Application, Status
-from tailrd.models.documents import DocumentRef, RunSummary
+from tailrd.models.documents import DocumentRef, EmailKind, RunSummary
 from tailrd.models.gaps import Gap
 from tailrd.models.profile import Profile
 from tailrd.pipeline import (
@@ -56,6 +58,7 @@ from tailrd.pipeline import (
     _default_renderer,
     assets_for,
     engine_for,
+    rewrite_letters,
     run_application,
     summarize_run,
 )
@@ -167,6 +170,11 @@ class ApplicationOut(BaseModel):
     applied_on: date | None
     follow_up_on: date | None
     notes: str
+    job_url: str = ""
+    found_on: str = ""
+    salary_given: str = ""
+    files_sent: int = Field(0, description="Number of files recorded as sent (names stay local)")
+    cv_version: str = ""
 
 
 class CompanyCheckOut(BaseModel):
@@ -324,10 +332,21 @@ def _analysis_out(
 
 
 def _app_out(app: Application) -> ApplicationOut:
+    files = [f for f in app.files_sent.split(",") if f.strip()]
     return ApplicationOut(
-        id=app.id, company=app.company, role=app.role, status=app.status,
-        applied_on=app.applied_on, follow_up_on=app.follow_up_on, notes=app.notes,
-    )  # fmt: skip
+        id=app.id,
+        company=app.company,
+        role=app.role,
+        status=app.status,
+        applied_on=app.applied_on,
+        follow_up_on=app.follow_up_on,
+        notes=app.notes,
+        job_url=app.job_url,
+        found_on=app.source,
+        salary_given=app.salary,
+        files_sent=len(files),
+        cv_version=app.cv_version,
+    )
 
 
 # ---- tools -----------------------------------------------------------------------------------
@@ -360,6 +379,31 @@ def list_profiles(ctx: McpContext) -> list[ProfileItem]:
 def use_profile(ctx: McpContext, profile_id: str) -> ProfileItem:
     info = ProfileRegistry(ctx.settings.data_dir).switch(profile_id)
     return ProfileItem(id=info.id, name=info.name, active=True)
+
+
+class CheckLineOut(BaseModel):
+    question: str
+    state: Literal["ok", "check", "stop"] = Field(description="check: Tailrd cannot tell; look")
+    note: str
+
+
+class JobCheckOut(BaseModel):
+    go: bool
+    verdict: str
+    lines: list[CheckLineOut]
+
+
+def check_job(
+    ctx: McpContext, text: str = "", url: str = "", company: str = "", role_title: str = ""
+) -> JobCheckOut:
+    job_text, source_url = get_job_text(text or None, url or None, proxy=ctx.settings.http_proxy)
+    jd = extract_jd(job_text, None, source_url=source_url).jd
+    known = {"company": company.strip(), "role_title": role_title.strip()}
+    jd = jd.model_copy(update={k: v for k, v in known.items() if v})
+    profile = ctx.profile_or_none()
+    done = run_job_check(jd, profile, ctx.tracker, ctx.today(), proxy=ctx.settings.http_proxy)
+    lines = [CheckLineOut(question=x.question, state=x.state, note=x.note) for x in done.lines]
+    return guard_output(JobCheckOut(go=done.go, verdict=done.verdict, lines=lines), profile)
 
 
 def analyse_job(ctx: McpContext, text: str = "", url: str = "", use_ai: bool = True) -> JobAnalysis:
@@ -520,6 +564,53 @@ def generate_application(
     return guard_output(out, profile)
 
 
+class LetterOut(BaseModel):
+    documents: list[DocumentRef]
+    text: dict[str, str] = Field(description="The new letter per language, to read before sending")
+    warnings: list[str]
+
+
+def rewrite_cover_letter(
+    ctx: McpContext,
+    application_id: int,
+    language: LanguageChoice = "auto",
+    letter_layout: str = "",
+    signature: bool | None = None,
+    docx: bool = True,
+) -> LetterOut:
+    """Write only the letter of an application again; its CV and fit report stay."""
+    app = ctx.tracker.get(application_id)
+    if app is None:
+        raise ProfileValidationError("That application does not exist.")
+    settings, profile = ctx.settings, ctx.profile()
+    llm = ctx.llm(settings)
+    if llm is None:
+        raise ProfileValidationError("Writing the letter again needs an AI model.")
+    jd, records = saved_job(settings, app)
+    options = make_options(
+        profile, jd, ctx.registry, assets_for(profile, ctx.store), ctx.today(),
+        letter_layout=letter_layout or _setting_or_none(settings.default_letter_layout),
+        signature=signature, docx=docx,
+        font_family=settings.doc_font, line_spacing=settings.doc_line_spacing,
+        font_size=settings.doc_font_size or None,
+    )  # fmt: skip
+    done = rewrite_letters(
+        settings, profile, jd, options, llm, app, language=language,
+        answers=collect_answers(AnswersLog(ctx.store.answers_path), records).answers,
+        registry=ctx.registry, renderer_factory=ctx.renderer_factory,
+    )  # fmt: skip
+    out = LetterOut(
+        documents=[
+            DocumentRef(kind="letter", language=lang, format=fmt)
+            for lang in done.letters
+            for fmt in (["pdf", "docx"] if docx else ["pdf"])
+        ],
+        text={lang: "\n\n".join(r.letter.paragraphs) for lang, r in done.letters.items()},
+        warnings=done.warnings,
+    )
+    return guard_output(out, profile)
+
+
 def fit_report(ctx: McpContext, application_id: int, language: str = "") -> TextOut:
     app = ctx.tracker.get(application_id)
     if app is None or not app.run_dir:
@@ -576,7 +667,16 @@ def tracker_set_status(
     status: Status,
     note: str | None = None,
     follow_up_on: date | None = None,
+    *,
+    job_url: str | None = None,
+    found_on: str | None = None,
+    salary_given: str | None = None,
+    files_sent: list[str] | None = None,
 ) -> ApplicationOut:
+    ctx.tracker.set_details(
+        application_id, job_url=job_url, source=found_on, salary=salary_given,
+        files_sent=None if files_sent is None else ", ".join(Path(f).name for f in files_sent),
+    )  # fmt: skip
     app = ctx.tracker.set_status(application_id, status, ctx.today(), note, follow_up_on)
     if app is None:
         raise ProfileValidationError("That application does not exist.")
@@ -673,6 +773,12 @@ class SavedAnswerOut(BaseModel):
     profile: str = ""
     edited: bool = False
     warnings: list[str] = Field(default_factory=list)
+    sent_text: str | None = Field(None, description="The text exactly as submitted, if recorded")
+
+
+class SentAnswerIn(BaseModel):
+    question: str
+    answer: str
 
 
 class QuestionIn(BaseModel):
@@ -730,6 +836,7 @@ def _saved_out(a: SavedAnswer) -> SavedAnswerOut:
         profile=a.profile,
         edited=a.edited,
         warnings=list(a.warnings),
+        sent_text=a.sent_text,
     )
 
 
@@ -875,3 +982,33 @@ def update_application_answer(
     target = _resolve_answer_target(ctx, application_id, folder_ref)
     updated = target.store.update_text(answer_id, text)
     return guard_output(_saved_out(updated), ctx.profile_or_none())
+
+
+def record_sent_answers(
+    ctx: McpContext, application_id: int, answers: list[SentAnswerIn]
+) -> ApplicationAnswersOut:
+    """Keep the form answers of an application exactly as they were submitted."""
+    target = _resolve_answer_target(ctx, application_id, "")
+    target.store.record_sent(
+        [(a.question, a.answer) for a in answers],
+        company=target.company, role=target.role, application_id=application_id,
+    )  # fmt: skip
+    return list_application_answers(ctx, application_id)
+
+
+def draft_email(
+    ctx: McpContext, application_id: int, kind: EmailKind, recipient: str = "", notes: str = ""
+) -> SavedAnswerOut:
+    """Draft an email about an application and save it in the job's folder. Never sends it."""
+    app = ctx.tracker.get(application_id)
+    if app is None:
+        raise ProfileValidationError("That application does not exist.")
+    profile, llm = ctx.profile(), ctx.llm(ctx.settings)
+    saved = write_email_and_save(
+        target_for_application(ctx.settings, app), profile,
+        GuardedLlmClient(llm, profile) if llm is not None else None, kind,
+        recipient=recipient, notes=notes,
+        answers=collect_answers(AnswersLog(ctx.store.answers_path)).answers,
+        profile_name=ProfileRegistry(ctx.settings.data_dir).active().name,
+    )  # fmt: skip
+    return guard_output(_saved_out(saved), profile)

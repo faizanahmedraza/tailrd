@@ -48,8 +48,9 @@ class Analysis(TailrdModel):
     ats: AtsReport
     recommendation: Literal["Strong Yes", "Yes", "Maybe", "No"]
     reasons: list[str]
-    interview_chance: Literal["Low", "Medium", "High"]
-    chance_range: tuple[int, int]
-    chance_note: str
+    keyword_match: Literal["Low", "Medium", "High"]  # CV against the posting text
+    keyword_match_range: tuple[int, int]
+    interview_chance: str  # from the user's own results, for example "about 1 in 90"
+    interview_note: str
     next_steps: list[NextStep] = Field(default_factory=list)
     prep: InterviewPrep = Field(default_factory=InterviewPrep)

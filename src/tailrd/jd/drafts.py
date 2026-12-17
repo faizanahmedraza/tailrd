@@ -132,6 +132,10 @@ class DraftStore:
             (r for r in records if r is not None), key=lambda r: r.updated_at, reverse=True
         )
 
+    def find_by_hash(self, text_hash: str) -> DraftRecord | None:
+        """The newest draft of the posting with this text hash."""
+        return next((r for r in self.list_all() if jd_hash(r.shown.raw_text) == text_hash), None)
+
     def find_same(self, jd: JobDescription) -> DraftRecord | None:
         """The draft for this very job: same text, same link, or same company and real job reference."""
         text = jd_hash(jd.raw_text)
