@@ -49,8 +49,11 @@ MAX_GROUP = 13
 MAX_SKILL_GROUPS = 6
 MAX_PROJECTS = 3
 MAX_EXTRA_SKILLS = 6
+MAX_PROJECT_TECH = 8
+MIN_PROVEN_SKILLS = 8  # with fewer left, unproven skills stay: the profile is too thin to judge
 OPTIONAL_RELEVANCE = 0.5
 Order = Literal["chronological", "relevance"]
+_POINT_CLOUD = re.compile(r"\bpoint[ -]clouds?\b", re.IGNORECASE)
 _TITLE_TOKEN = re.compile(r"[a-z0-9äöüß+#]{3,}", re.IGNORECASE)
 _GENERIC_TITLE_WORDS = frozenset(
     {
@@ -159,6 +162,8 @@ def _jd_terms(jd: JobDescription) -> list[str]:
 
 
 def _score(text: str, terms: list[str]) -> int:
+    # A point cloud is 3D data, not a match for "cloud".
+    text, *terms = (_POINT_CLOUD.sub("pointcloud", x) for x in (text, *terms))
     return sum(1 for t in terms if mentions(text, t) or similar_hit(t, text))
 
 
@@ -204,6 +209,28 @@ def _is_backed(name: str, evidence: str) -> bool:
     "AWS (EC2, S3, Lambda)"."""
     parts = [name, *(p.strip() for p in re.split(r"[(),/&]", name))]
     return any(mentions(evidence, p) for p in parts if len(p) > 1)
+
+
+def _is_asked(name: str, jd: JobDescription) -> bool:
+    """Whether the posting names the skill, or something that means about the same."""
+    text = f"{jd.role_title}\n{' '.join(jd.keywords)}\n{jd.raw_text}"
+    return mentions(text, name) or bool(_score(name, _jd_terms(jd)) or similar_hit(name, text))
+
+
+def _unproven_and_unasked(names: list[str], profile: Profile, jd: JobDescription) -> list[str]:
+    """Skills that no job, project or degree shows and that this job does not ask for."""
+    evidence = _evidence_text(profile)
+    return [n for n in names if not _is_backed(n, evidence) and not _is_asked(n, jd)]
+
+
+def _project_tech(names: list[str], jd: JobDescription) -> list[str]:
+    """A long technology list cut to what the job asks for, then the first others, in order."""
+    if len(names) <= MAX_PROJECT_TECH:
+        return names
+    terms = _jd_terms(jd)
+    asked = [n for n in names if _score(n, terms)]
+    others = [n for n in names if n not in asked][: max(0, MAX_PROJECT_TECH - len(asked))]
+    return [n for n in names if n in asked or n in others]
 
 
 def evidenced_skills(
@@ -502,8 +529,20 @@ def _balanced_groups(
             shown.update(n.casefold() for n in fill)
             names = [*names, *fill]
         out[cat] = names
+    tech_role = _is_tech_role(jd)
+    # A heading with nothing this job asks for goes, once enough fitting ones are there.
+    fitting = {
+        cat: names
+        for cat, names in out.items()
+        if (more and cat == more)
+        or (tech_role and _is_ai_category(cat))
+        or _score(
+            " ".join([cat, *names, *(labels_map.get(n.casefold(), "") for n in names)]), terms
+        )
+    }
+    if len(fitting) >= MIN_GROUP:
+        out = fitting
     if len(out) > MAX_SKILL_GROUPS:
-        tech_role = _is_tech_role(jd)
 
         def _skill_score(name: str) -> int:
             lbl = labels_map.get(name.casefold(), name)
@@ -575,7 +614,8 @@ def assemble_cv(
         project = project_by_id.get(entry.id)
         if project is None:
             continue
-        tech = f" ({', '.join(project.technologies)})" if project.technologies else ""
+        used = project.technologies if strict else _project_tech(project.technologies, jd)
+        tech = f" ({', '.join(used)})" if used else ""
         proj_items.append(
             CvItem(
                 title=project.name,
@@ -612,6 +652,10 @@ def assemble_cv(
     chosen = list(dict.fromkeys(chosen_raw))
     if not chosen:
         chosen = [s.name for s in profile.skills]
+    if not strict:
+        drop = set(_unproven_and_unasked(chosen, profile, jd))
+        if len(chosen) - len(drop) >= MIN_PROVEN_SKILLS:
+            chosen = [n for n in chosen if n not in drop]
     extra: list[str] = []
     if not strict:  # the draft's order stays; what the work backs up is added after it
         extra = evidenced_skills(profile, jd, chosen, lang=lang)
@@ -934,6 +978,20 @@ def cv_finish(run: CvRun) -> CvResult:
         for e in run.profile.experience
         if e.include == "if_relevant" and e.id not in included_exp_ids
     ]
+    if run.draft is not None and run.source == "llm":
+        picked = {s.strip().casefold() for s in run.draft.skills}
+        on_cv = " ".join(i.text for s in cv.sections if s.key == "skills" for i in s.items)
+        names = [s.name for s in run.profile.skills if s.name.casefold() in picked]
+        dropped = [
+            n
+            for n in _unproven_and_unasked(names, run.profile, run.jd)
+            if n.casefold() not in on_cv.casefold()
+        ]
+        if dropped:
+            run.warnings.append(
+                "Skills left out, because the job does not ask for them and none of your jobs or "
+                f"projects shows them: {', '.join(dropped)}."
+            )
     if omitted_optional:
         run.warnings.append(
             "Skipped optional experience not relevant to this job: "

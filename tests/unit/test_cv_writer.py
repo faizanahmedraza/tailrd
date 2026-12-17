@@ -614,3 +614,53 @@ def test_optional_experience_respects_llm_omission_and_relevance() -> None:
     )
     exp_high = next(s for s in res_high.cv.sections if s.key == "experience")
     assert any(item.subtitle == "SideGig Shop" for item in exp_high.items)
+
+
+def _proven_profile():  # type: ignore[no-untyped-def]
+    from tailrd.models.profile import Skill
+
+    proven = ["Python", "SQL", "pandas", "Power BI", "Docker", "Redis", "Kafka", "Terraform"]
+    first, *rest = EN_PROFILE.experience
+    skills = [Skill(name=n, category="Tools") for n in [*proven, "FPGA", "Tableau"]]
+    jobs = [first.model_copy(update={"technologies": proven}), *rest]
+    return EN_PROFILE.model_copy(update={"skills": skills, "experience": jobs})
+
+
+def test_an_unproven_skill_is_listed_only_when_the_job_asks_for_it() -> None:
+    from tailrd.generate.cv_writer import CvDraft
+
+    profile = _proven_profile()
+    draft = CvDraft(skills=[s.name for s in profile.skills]).model_dump_json()
+    jd = EN_JD.model_copy(update={"keywords": ["Python", "SQL"], "raw_text": "Python and SQL."})
+    result = write_cv(profile, jd, FakeLlmClient(lambda _: draft), "en", today=TODAY)
+    assert "FPGA" not in _skill_names(result) and "Kafka" in _skill_names(result)
+    assert any("left out" in w and "FPGA" in w for w in result.warnings)
+
+    asks = jd.model_copy(update={"raw_text": "Python, SQL and FPGA."})
+    result = write_cv(profile, asks, FakeLlmClient(lambda _: draft), "en", today=TODAY)
+    assert "FPGA" in _skill_names(result)
+
+
+def test_headings_the_job_does_not_need_are_left_out() -> None:
+    groups = _grouped(
+        {"Data": ["SQL"], "BI": ["Power BI"], "Code": ["pandas"], "Vehicles": ["CAN bus", "UWB"]},
+        ["SQL", "Power BI", "pandas", "CAN bus", "UWB"],
+    )
+    assert "Vehicles" not in groups and {"Data", "BI", "Code"} <= set(groups)
+
+
+def test_long_project_technology_lists_keep_what_the_job_asks_for() -> None:
+    from tailrd.generate.cv_writer import _project_tech
+
+    names = [f"Tool{n}" for n in range(12)] + ["SQL"]
+    kept = _project_tech(names, EN_JD)
+    assert len(kept) == 8 and kept[-1] == "SQL" and kept[:2] == ["Tool0", "Tool1"]
+    assert _project_tech(names[:8], EN_JD) == names[:8]
+
+
+def test_point_clouds_do_not_count_as_cloud_experience() -> None:
+    from tailrd.generate.cv_writer import _score
+
+    assert _score("Point Cloud Registration", ["Cloud"]) == 0
+    assert _score("Point Cloud Registration", ["Point Cloud Registration"]) == 1
+    assert _score("AWS", ["Cloud"]) == 1

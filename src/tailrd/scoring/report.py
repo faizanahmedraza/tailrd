@@ -79,6 +79,7 @@ def render_markdown(inp: ReportInput, analysis: Analysis, detail: AtsDetail) -> 
         "experience_fit": "Seniority and experience fit",
     }
     lo, hi = a.keyword_match_range
+    on_cv = [i.text for s in inp.cv.sections if s.key == "skills" for i in s.items]
     lines = [
         f"# Analysis: {jd.role_title} at {jd.company}",
         "",
@@ -107,6 +108,8 @@ def render_markdown(inp: ReportInput, analysis: Analysis, detail: AtsDetail) -> 
         f"Missing keywords: {', '.join(a.ats.missing) or 'none'}",
         "",
         f"Covered by your profile (other wording or not on this CV): {', '.join(a.ats.covered) or 'none'}",
+        "",
+        f"Skills on this CV: {'; '.join(on_cv) or 'none'}",
         "",
         "Findings:",
         *_bullets(detail.notes),

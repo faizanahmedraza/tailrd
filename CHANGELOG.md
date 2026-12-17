@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.36.1 (2026-12-17)
 
-- **Import applications (CSV)** now understands common status words in English and German (such as `sent`, `submitted`, `beworben`, `absage`, `zusage`) instead of saving those rows as `draft`. Unknown or empty statuses still become `draft`.
+- **Only fitting skills on the CV:** a short skill heading is no longer filled with unrelated skills. Skills that the job does not ask for and that no job, project or degree shows are left out (named in the report notes), headings that do not fit the job go, long project technology lists are cut to the relevant ones, and `"point cloud"` no longer false-matches `"cloud"` (`generate/cv_writer.py`, `tests/unit/test_cv_writer.py`).
+- **Skills listed in fit report & skill review step:** `scoring/report.py` now lists `Skills on this CV` in `analysis.md`, and `.agents/skills/tailor-application/SKILL.md` checks CV skills against the posting before submitting.
 
 ## 0.36.0 (2026-12-17)
 

@@ -231,13 +231,17 @@ A finished file is not yet a good one. For every application, in every mode:
 2. Look for broken or half sentences, a wrong company or role name, repeated points, claims the
    profile does not back, mixed languages, and a letter that could go to any employer. The
    letter must say why this job and prove it with one or two concrete facts.
-3. **Letter bad, CV fine:** write only the letter again: MCP
+3. **Compare the CV's skills with the posting.** Every skill must fit this job, and the user must
+   be able to talk about it. Does one not belong (networking skills on an AI job)? Run Step 4
+   again; if it comes back, tell the user which skill it is and do not submit that CV. The
+   report's notes list the skills Tailrd left out.
+4. **Letter bad, CV fine:** write only the letter again: MCP
    `rewrite_cover_letter(application_id)` (returns the new text) or
    `tailrd job letter <app_id> --yes`, with the same `signature` and `letter_layout`. The CV and
    report stay. Then stage and read again. Still bad after two tries: show it to the user.
-4. **A letter marked `needs_edit`** ("NOT ready to send", `letter_warning` when staging) is a plain
-   template because the AI letter failed. Never upload it as it is: do item 3.
-5. A problem in the CV: run Step 4 again for this job.
+5. **A letter marked `needs_edit`** ("NOT ready to send", `letter_warning` when staging) is a plain
+   template because the AI letter failed. Never upload it as it is: do item 4.
+6. A problem in the CV: run Step 4 again for this job.
 
 ### Layouts
 | Situation | CV | Letter | Options |
