@@ -11,6 +11,7 @@ Update after every work session. Newest entries on top within each section.
 ## Completed tasks
 
 - 2026-12-16: CSV import maps common EN/DE status words to tracker statuses (`_STATUS_WORDS` in `tracker/export.py`); unknown or empty ones still become `draft`. Unreleased.
+- 2026-12-18: Release `0.36.5`. Stopped `jd/html_text.py` from mistaking `identifier.name` (e.g. company name on Ashby) or internal job-board UUIDs for the job reference number, with unit tests in `tests/unit/test_fetcher.py`.
 - 2026-12-18: Release `0.36.4`. Expanded EN/DE Gmail rejection classification rules (`mail/classify.py`, ~20+ common rejection wordings plus conditional guard so `"if you are not selected"` stays a receipt) and improved single-word company matching (`mail/match.py`, e.g. `planetlabs` ↔ `"Planet"`), with regression tests in `tests/unit/test_mail.py`.
 - 2026-12-17: Release `0.36.3`. Added interactive confirmation to `tailrd backup` (`cli.py`) and an `ask_commands` guardrail tier (`.agents/policy.json`, `scripts/hooks/policy.py`, `scripts/hooks/guard_command.py`, `.claude/settings.json`, `AGENTS.md`) evaluated before `allow_commands` so `tailrd backup` always prompts for explicit user approval across Antigravity, Claude Code, Codex, and Cursor / Grok Build (`test_backup.py`, `test_agent_hooks.py`).
 - 2026-12-17: Release `0.36.2`. Added `.github/workflows/release.yml` to automatically publish a GitHub Release with notes extracted from `CHANGELOG.md` whenever a `v*` tag is pushed (plus `workflow_dispatch` for manual tag publishing; no old tags backfilled).

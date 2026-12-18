@@ -12,6 +12,7 @@ _BLOCK = {
     "p", "div", "br", "li", "h1", "h2", "h3", "h4", "h5", "h6", "tr", "section", "article",
     "ul", "ol", "table", "header", "main",
 }  # fmt: skip
+_UUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", re.IGNORECASE)
 _LD_JSON = re.compile(
     r'<script[^>]*type=["\']application/ld\+json["\'][^>]*>(.*?)</script>',
     re.DOTALL | re.IGNORECASE,
@@ -90,6 +91,17 @@ def find_jobposting(html: str) -> dict[str, Any] | None:
     return None
 
 
+def _job_reference(identifier: Any) -> str:
+    """The employer's reference number. A PropertyValue's `name` is the company, not the number,
+    and a UUID is the job board's internal id, which means nothing in a letter."""
+    if isinstance(identifier, list):
+        identifier = identifier[0] if identifier else None
+    if isinstance(identifier, dict):
+        identifier = identifier.get("value")
+    ref = flatten_ld(identifier)
+    return "" if _UUID.fullmatch(ref) else ref
+
+
 def extract_jobposting(html: str) -> str:
     """Key fields of a schema.org JobPosting as text, or an empty string."""
     posting = find_jobposting(html)
@@ -99,7 +111,7 @@ def extract_jobposting(html: str) -> str:
         "Job title": posting.get("title"),
         "Company": posting.get("hiringOrganization"),
         "Location": posting.get("jobLocation"),
-        "Job ID": posting.get("identifier"),
+        "Job ID": _job_reference(posting.get("identifier")),
         "Employment type": posting.get("employmentType"),
     }
     lines = [f"{label}: {flatten_ld(v)}" for label, v in fields.items() if flatten_ld(v)]

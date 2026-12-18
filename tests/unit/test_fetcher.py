@@ -160,3 +160,24 @@ def test_jobposting_structured_data_is_used() -> None:
     assert "Job ID: R-4711" in out and "Location: Munich" in out and "- Python" in out
     assert extract_jobposting("<html></html>") == ""
     assert html_to_text("<p>a</p><p>b</p>") == "a\n\nb"
+
+
+@pytest.mark.parametrize(
+    ("identifier", "expected"),
+    [
+        # Ashby: the name is the company and the value is the board's internal id.
+        ('{"name":"Acme GmbH","value":"985f7efd-db1c-42ff-8e89-2cd8bec74586"}', None),
+        ('{"name":"Acme GmbH"}', None),
+        ("[]", None),
+        ('{"name":"Acme GmbH","value":"R-4711"}', "Job ID: R-4711"),
+        ('[{"name":"Acme GmbH","value":"R-4711"}]', "Job ID: R-4711"),
+        ('"R-4711"', "Job ID: R-4711"),
+    ],
+)
+def test_job_id_is_the_employers_number_not_its_name(identifier: str, expected: str | None) -> None:
+    out = extract_jobposting(
+        '<script type="application/ld+json">{"@type":"JobPosting","title":"Backend Engineer",'
+        f'"identifier":{identifier}}}</script>'
+    )
+    found = next((line for line in out.splitlines() if line.startswith("Job ID")), None)
+    assert found == expected
