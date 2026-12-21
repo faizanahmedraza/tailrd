@@ -1074,6 +1074,9 @@ def draft_email(
 
 class WriterOut(BaseModel):
     writer: Writer
+    tailrd_provider: str
+    tailrd_writing_model: str = Field(description="Tailrd's own model for CV, letter, answers")
+    tailrd_reading_model: str = Field(description="Tailrd's own model for reading postings and CVs")
     note: str
 
 
@@ -1085,14 +1088,19 @@ class WritingTaskOut(BaseModel):
     reply_schema: str = Field(description="JSON schema of the reply; empty means plain text")
 
 
-def use_writer(ctx: McpContext, writer: Writer) -> WriterOut:
-    ctx.writer = writer
+def use_writer(ctx: McpContext, writer: Writer | None = None) -> WriterOut:
+    ctx.writer = writer or ctx.writer
+    writer = ctx.writer or ctx.settings.mcp_writer
     note = (
         "You write the text now. A tool that needs some stops with a request id."
         if writer == "agent"
         else "Tailrd's own model writes, with the provider, model and key from the settings."
     )
-    return WriterOut(writer=writer, note=note)
+    return WriterOut(
+        writer=writer, tailrd_provider=ctx.settings.llm_provider,
+        tailrd_writing_model=ctx.settings.write_model,
+        tailrd_reading_model=ctx.settings.extract_model, note=note,
+    )  # fmt: skip
 
 
 def writing_task(ctx: McpContext, request_id: str) -> WritingTaskOut:

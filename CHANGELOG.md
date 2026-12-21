@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.37.1 (2026-12-21)
+
+- **Right model names when choosing the writer:** `use_writer` now returns Tailrd's writing and reading models, and without an argument it only shows them. The agent no longer guesses, for example naming the reading model as the writer.
+- **Shorter README:** only install, first use and agents; the details moved to `docs/Guide.md`.
+
 ## 0.37.0 (2026-12-21)
 
 - **Write without an API key:** an agent connected over MCP (Claude Code, Antigravity...) can write the CV, letter, form answers and emails on the user's own plan. New tools `use_writer`, `writing_task` and `submit_text`, new setting `TAILRD_MCP_WRITER` (default `tailrd`, so nothing changes until it is chosen). Fact check, style check and layout stay the same (`llm/agent.py`). For Claude Code, `.claude/agents/tailrd-writer.md` sets the writing model.

@@ -142,6 +142,23 @@ def test_the_writer_follows_the_setting_until_the_user_switches(tmp_path: Path) 
     assert call(ctx, steps) == (False, True, False)
 
 
+def test_use_writer_without_a_choice_names_the_models_and_changes_nothing(tmp_path: Path) -> None:
+    ctx, _profile = _agent_ctx(tmp_path)
+    ctx.settings = ctx.settings.model_copy(
+        update={"llm_write_model": "big-writer", "llm_extract_model": "small-reader"}
+    )
+
+    async def steps(c: Client) -> dict[str, Any]:
+        return dict(data(await c.call_tool("use_writer", {})))
+
+    out = call(ctx, steps)
+    assert (out["tailrd_writing_model"], out["tailrd_reading_model"]) == (
+        "big-writer",
+        "small-reader",
+    )
+    assert out["writer"] == ctx.writer == "agent"
+
+
 def test_a_paused_run_reads_the_link_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     ctx, profile = _agent_ctx(tmp_path)
     reads: list[str] = []

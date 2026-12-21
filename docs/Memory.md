@@ -11,6 +11,7 @@ Update after every work session. Newest entries on top within each section.
 ## Completed tasks
 
 - 2026-12-16: CSV import maps common EN/DE status words to tracker statuses (`_STATUS_WORDS` in `tracker/export.py`); unknown or empty ones still become `draft`. Unreleased.
+- 2026-12-21: Release `0.37.1`. Updated MCP `use_writer` (`mcp_server/server.py`, `mcp_server/service.py`, `SKILL.md`, `test_mcp_agent_writer.py`) to report Tailrd's writing and reading models (read-only when called with no argument) so agents never guess model names, and shortened `README.md` by moving detailed setup/reference sections into `docs/Guide.md`.
 - 2026-12-21: Release `0.37.0` (`P14-10`). Added MCP agent-written text mode without an API key (`llm/agent.py`, `TAILRD_MCP_WRITER`, MCP tools `use_writer`, `writing_task`, and `submit_text`, Claude Code `.claude/agents/tailrd-writer.md`, `tests/integration/test_mcp_agent_writer.py`, and updated `AGENTS.md`, `SKILL.md`, `README.md`, and `docs/Architecture.md`).
 - 2026-12-18: Release `0.36.5`. Stopped `jd/html_text.py` from mistaking `identifier.name` (e.g. company name on Ashby) or internal job-board UUIDs for the job reference number, with unit tests in `tests/unit/test_fetcher.py`.
 - 2026-12-18: Release `0.36.4`. Expanded EN/DE Gmail rejection classification rules (`mail/classify.py`, ~20+ common rejection wordings plus conditional guard so `"if you are not selected"` stays a receipt) and improved single-word company matching (`mail/match.py`, e.g. `planetlabs` ↔ `"Planet"`), with regression tests in `tests/unit/test_mail.py`.

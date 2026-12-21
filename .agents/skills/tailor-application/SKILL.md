@@ -80,6 +80,11 @@ or Ollama), or you write on the user's plan (`agent`: no API key). `TAILRD_MCP_W
 default. When the user wants to use their plan, has no API key, or their key has run out, call
 `use_writer("agent")`; when their plan's limit is near, offer `use_writer("tailrd")`.
 
+Before you ask the user to choose, call `use_writer()` without an argument. It changes nothing and
+returns Tailrd's real models: `tailrd_writing_model` writes the CV, letter and answers,
+`tailrd_reading_model` only reads postings and CVs. Name them exactly like that; never guess them
+or swap the two.
+
 With `agent`, `analyse_job`, `generate_application`, `rewrite_cover_letter`,
 `write_application_answer` and `draft_email` stop with a request id until the text is there:
 1. `extract` request: read it with `writing_task(id)` and answer it yourself.

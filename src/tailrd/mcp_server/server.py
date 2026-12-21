@@ -385,10 +385,12 @@ def build_server(ctx: McpContext) -> MCPServer:
 
     @server.tool(annotations=IDEMPOTENT)
     @_tool_errors
-    def use_writer(writer: Writer) -> WriterOut:
+    def use_writer(writer: Writer | None = None) -> WriterOut:
         """Choose who writes for the rest of this session, as the user wishes. agent: you, on the
-        user's own plan, no API key. tailrd: the model from Tailrd's settings (API key or
-        Ollama)."""
+        user's own plan, no API key. tailrd: the models from Tailrd's settings (API key or
+        Ollama). Without writer it changes nothing and returns the current choice and Tailrd's
+        writing and reading models: call it like that before you offer the choice, and name the
+        models exactly as returned."""
         return service.use_writer(ctx, writer)
 
     @server.tool(annotations=READ)
