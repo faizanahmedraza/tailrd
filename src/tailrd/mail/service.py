@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
@@ -221,6 +222,7 @@ def scan(
     # second receipt or a receipt after an interview invitation proposes nothing new.
     status_now: dict[int, Status] = {a.id: a.status for a in all_apps if a.id is not None}
     apps_by_id = {a.id: a for a in all_apps if a.id is not None}
+    noted: Counter[tuple[int | None, str]] = Counter()  # recorded emails found again, by note
     for message in sorted(messages, key=lambda m: _utc_key(m.received)):
         if message.key in seen:
             continue
@@ -257,6 +259,16 @@ def scan(
             )
             continue
         result.replies += 1
+        # An email recorded earlier is not used again: not for a second application at the same
+        # company, and not for one the user has set back.
+        mark = _note_mark(message.received, verdict.kind, message.subject[:300])
+        candidates = [match.app, *(apps_by_id[i] for i in also)]
+        recorded = next(
+            (a.id for a in candidates if _note_marks(a.notes).count(mark) > noted[a.id, mark]), None
+        )
+        if recorded is not None:
+            noted[recorded, mark] += 1
+            continue
         current = status_now.get(match.app.id, match.app.status)
         target = next_status(current, verdict.kind)
         if target is None and also:
@@ -338,10 +350,22 @@ def with_apps(proposals: Sequence[Proposal], repo: TrackerRepo) -> list[Proposal
     return out
 
 
+def _note_mark(received: datetime | None, kind: MailKind, subject: str) -> str:
+    """What identifies an email in a note; without the folder, since emails get moved."""
+    day = received.date().isoformat() if received else "?"
+    subject = " ".join(subject.split())
+    subject = subject if len(subject) <= 80 else subject[:77] + "..."
+    return f"{day} {KIND_LABELS[kind]}: {subject}"
+
+
+def _note_marks(notes: str) -> list[str]:
+    found = re.findall(r"\[Gmail (\S+), [^\]]+\] (.+)", notes)
+    return [f"{day} {' '.join(rest.split())}" for day, rest in found]
+
+
 def _note_line(p: Proposal) -> str:
-    day = p.received.date().isoformat() if p.received else "?"
-    subject = p.subject if len(p.subject) <= 80 else p.subject[:77] + "..."
-    return f"[Gmail {day}, {FOLDER_LABELS[p.folder]}] {KIND_LABELS[p.kind]}: {subject}"
+    day, _, rest = _note_mark(p.received, p.kind, p.subject).partition(" ")
+    return f"[Gmail {day}, {FOLDER_LABELS[p.folder]}] {rest}"
 
 
 def _append_note(notes: str, line: str) -> str:

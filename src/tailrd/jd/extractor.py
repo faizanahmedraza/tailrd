@@ -21,7 +21,7 @@ from tailrd.jd.rules import (
     find_contact,
     parse_with_rules,
 )
-from tailrd.jd.slug import find_job_id, make_job_id
+from tailrd.jd.slug import find_job_id, is_register_number, make_job_id
 from tailrd.lang.detect import detect_language
 from tailrd.llm.base import LlmClient, LlmRequest
 from tailrd.llm.prompt_loader import load_prompt
@@ -146,7 +146,7 @@ def _build(text: str, parsed: ParsedJd | None, source_url: str | None) -> JobDes
         contact = p.contact_person.strip()
 
     explicit = find_job_id(text)
-    if not explicit and p.job_id and p.job_id.strip() in text:
+    if not explicit and p.job_id and p.job_id.strip() in text and not is_register_number(p.job_id):
         explicit = p.job_id.strip()
     job_id, generated = make_job_id(explicit, company, title)
 

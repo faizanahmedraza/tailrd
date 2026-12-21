@@ -447,6 +447,14 @@ _CONDITIONAL_AFTER = _rx(
 _REJECTION_CONDITION = _rx(
     r"\b(?:if|in case|once|until|unless|when|falls|sofern|sobald|wenn|sollten?)\b"
 )
+# "If you have not heard from us after 2 weeks, ... not be able to move forward": what silence
+# would mean, wherever in the sentence it stands.
+_IF_SILENT = _rx(
+    r"\b(?:if|should|falls|sofern|wenn|sollten?)\b[^.!?\n]{0,60}"
+    r"(?:\b(?:not|no|nothing|nichts?|keine)\b|n['\u2019]t\b)[^.!?\n]{0,60}"
+    r"\b(?:hear|heard|receive|received|contacted|response|reply|hören|gehört|erhalten|"
+    r"rückmeldung|antwort|melden|gemeldet)\b"
+)
 _CLAUSE_BREAK = re.compile(r"[.!?\n;,]")
 _SENTENCE_BREAK = re.compile(r"[.!?\n]")
 
@@ -526,8 +534,12 @@ def _is_blocked_positive(text: str, start: int, end: int) -> bool:
     return bool(_CONDITIONAL_START.search(sentence))
 
 
-def _is_possible_rejection(text: str, start: int) -> bool:
-    """True when the clause of a match only says what happens in case of a rejection."""
+def _is_possible_rejection(text: str, start: int, end: int) -> bool:
+    """True when a match only says what happens in case of a rejection, or what silence means."""
+    before = _SENTENCE_BREAK.split(text[:start])[-1]
+    after = _SENTENCE_BREAK.split(text[end:], maxsplit=1)[0]
+    if _IF_SILENT.search(before + text[start:end] + after):
+        return True
     clause = _CLAUSE_BREAK.split(text[max(0, start - 90) : start])[-1]
     return bool(_REJECTION_CONDITION.search(clause))
 
@@ -543,7 +555,7 @@ def _first_valid_hit(pattern: re.Pattern[str], text: str, kind: MailKind) -> str
     for hit in pattern.finditer(text):
         if kind in ("interview", "offer") and _is_blocked_positive(text, hit.start(), hit.end()):
             continue
-        if kind == "rejection" and _is_possible_rejection(text, hit.start()):
+        if kind == "rejection" and _is_possible_rejection(text, hit.start(), hit.end()):
             continue
         if hedge_check and _is_hedged(text, hit.start()):
             continue

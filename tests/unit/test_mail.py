@@ -375,6 +375,8 @@ def test_classify_de_and_en(subject: str, body: str, expected: str | None) -> No
         "We decided to move forward with a candidate whose background is a closer fit.",
         "We have moved forward with other candidates.",
         "We have filled this position.",
+        "We are sorry that you have not heard from us sooner. We will not be moving forward.",
+        "If you have questions, please ask, but we have decided not to proceed.",
     ],
 )
 def test_common_rejection_wordings(thanks: str, text: str) -> None:
@@ -400,6 +402,14 @@ def test_common_rejection_wordings(thanks: str, text: str) -> None:
         "Bitte senden Sie Ihre Bewerbung nicht per Post, sie kann sonst nicht berücksichtigt werden.",
         "Wir informieren Sie auch, wenn Ihre Bewerbung nicht berücksichtigt werden konnte.",
         "Once we have decided to move forward with a candidate, we will tell you.",
+        "Will review your application as soon as we can. Unfortunately, if you have not heard from "
+        "us after max 2 weeks, it means at the current stage we would not be able to move forward "
+        "at the current stage. Due to the large number of applications we receive, unfortunately "
+        "we cannot provide specific feedback to candidates who do not pass the review.",
+        "If you don\u2019t hear from us within 3 weeks, your application was not successful.",
+        "Please assume that we will not be moving forward if you haven't received a reply by then.",
+        "Sollten Sie in 4 Wochen nichts von uns hören, konnten wir Ihre Bewerbung leider nicht "
+        "berücksichtigen.",
     ],
 )
 def test_receipts_that_mention_a_rejection_stay_receipts(text: str) -> None:
@@ -628,6 +638,32 @@ def test_name_joined_by_a_job_board_matches_its_short_form(
     assert (best_match([app], message)[0] is not None) is found
 
 
+def test_reply_never_goes_to_an_application_sent_later(tmp_path: Path) -> None:
+    repo = TrackerRepo(tmp_path / "tailrd.db")
+    _add(repo, "Acme", "Data Engineer")  # applied on 2026-11-20
+    text = "Unfortunately we will not be moving forward with your application at Acme."
+    assert best_match(repo.list_all(), _msg(body=text, day=date(2026, 11, 18)))[0] is None
+    assert best_match(repo.list_all(), _msg(body=text, day=date(2026, 11, 19)))[0] is not None
+
+
+def test_recruiting_system_as_employer_does_not_get_other_companies_mail() -> None:
+    app = Application(company="Ashby", role="Software Engineer", job_id="", jd_hash="x")
+    body = "Thank you for applying as Software Engineer. Sent with Ashby."
+    sender = "no-reply@ashbyhq.com"
+    other = _msg(sender_name="Alan", sender_address=sender, subject="Alan", body=body)
+    own = _msg(sender_name="Ashby Hiring Team", sender_address=sender, body=body)
+    assert best_match([app], other)[0] is None
+    assert best_match([app], own)[0] is not None
+
+
+def test_everyday_word_in_a_company_name_must_be_written_as_a_name() -> None:
+    app = Application(company="Future Electronics", role="Developer", job_id="", jd_hash="x")
+    wish = _msg(sender_address="hr@other.com", body="We wish you all the best for the future.")
+    named = _msg(sender_address="hr@other.com", body="Thank you for applying at Future.")
+    assert best_match([app], wish)[0] is None
+    assert best_match([app], named)[0] is not None
+
+
 def test_ats_sender_local_part_names_the_company(tmp_path: Path) -> None:
     repo = TrackerRepo(tmp_path / "tailrd.db")
     siemens = _add(repo, "Siemens AG", "Software Engineer")
@@ -689,6 +725,76 @@ def test_tied_reply_goes_to_the_application_it_can_move(
     assert [(p.app_id, p.proposed_status) for p in res.proposals] == [(draft.id, "applied")]
     assert len(res.proposals[0].also_ids) == 1
     assert no_network == []
+
+
+def test_recorded_email_is_not_used_for_another_application(
+    tmp_path: Path, no_network: list[str]
+) -> None:
+    settings = Settings(_env_file=None, TAILRD_DATA_DIR=str(tmp_path / "data"))  # type: ignore[call-arg]
+    repo = TrackerRepo(settings.data_dir / "tailrd.db")
+    _add(repo, "Gamma", "Frontend Engineer")
+    second = _add(repo, "Gamma", "Mobile Engineer")
+    mail = _msg(key="g1", sender_address="hr@gamma.com", subject="Gamma update",
+                body="Unfortunately we will not be moving forward.")  # fmt: skip
+
+    def proposed(*mails: MailMessage) -> list[int]:
+        res = scan(settings, source=_FakeSource(list(mails)), today=date(2026, 12, 5))
+        apply_proposals(settings, res.proposals)
+        return [p.app_id for p in res.proposals]
+
+    assert proposed(mail) == [second.id]
+    # The same email again, now moved to Trash: the other application stays as it is.
+    assert proposed(mail.model_copy(update={"folder": "trash"})) == []
+    # An application the user set back is not rejected again by the email it already has.
+    repo.set_status(second.id or 0, "applied", date(2026, 12, 5))
+    assert proposed(mail) == []
+    # A second rejection with the same subject on the same day is a new email.
+    assert len(proposed(mail, mail.model_copy(update={"key": "g2"}))) == 1
+    assert no_network == []
+
+
+def test_recorded_emails_with_one_subject_are_told_apart_by_role(
+    tmp_path: Path, no_network: list[str]
+) -> None:
+    settings = Settings(_env_file=None, TAILRD_DATA_DIR=str(tmp_path / "data"))  # type: ignore[call-arg]
+    repo = TrackerRepo(settings.data_dir / "tailrd.db")
+    sre = _add(repo, "Gamma", "Site Reliability Engineer")
+    backend = _add(repo, "Gamma", "Backend Software Engineer")
+    senior = _add(repo, "Gamma", "Senior Backend Software Engineer")
+    note = "[Gmail 2026-12-01, Primary] Rejection: Gamma update"
+    for app in (sre, backend):
+        repo.set_status(app.id or 0, "rejected", date(2026, 12, 1), note)
+    text = "Unfortunately we will not be moving forward with you as {}."
+    mails = [
+        _msg(
+            key=role, sender_address="hr@gamma.com", subject="Gamma update", body=text.format(role)
+        )
+        for role in ("Site Reliability Engineer", "Backend Software Engineer")
+    ]
+    res = scan(settings, source=_FakeSource(mails), today=date(2026, 12, 5))
+    assert res.proposals == [] and repo.get(senior.id or 0).status == "applied"  # type: ignore[union-attr]
+    assert no_network == []
+
+
+def test_first_word_of_a_name_in_another_address_is_not_the_company() -> None:
+    soda = Application(company="Trust In SODA", role="Engineer", job_id="", jd_hash="x")
+    rapid = Application(company="Rapid Data GmbH Beratung", role="Dev", job_id="", jd_hash="y")
+    other = _msg(
+        sender_name="", sender_address="jobs@trustpilot.com", subject="Trust Tech Engineer"
+    )
+    own = _msg(sender_name="", sender_address="jobs@rapid-data.de", subject="Update")
+    assert best_match([soda, rapid], other)[0] is None
+    match = best_match([soda, rapid], own)[0]
+    assert match is not None and match.app is rapid
+
+
+def test_job_board_mail_naming_another_employer_does_not_match_by_role() -> None:
+    app = Application(
+        company="Upvest", role="Senior Site Reliability Engineer", job_id="", jd_hash="x"
+    )
+    mail = _msg(sender_name="LinkedIn", sender_address="jobs-noreply@linkedin.com",
+                subject="Your application to Senior Site Reliability Engineer (Auth0) at Okta")  # fmt: skip
+    assert best_match([app], mail)[0] is None
 
 
 def test_job_board_receipt_without_company_matches_a_specific_role(tmp_path: Path) -> None:

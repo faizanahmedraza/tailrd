@@ -51,6 +51,10 @@ def test_find_job_id() -> None:
     assert find_job_id("Nice to have: preferred experience with Docker") is None
     assert find_job_id("A reference letter helps. Reference: AB-12") == "AB-12"
     assert find_job_id("Job ID 4711") == "4711"
+    # the company's commercial register number is not a job reference
+    assert find_job_id("Job ID: HRB 14720\nEmployment type: FULL_TIME") is None
+    assert find_job_id("Job ID: HRB14720\nReference: AB-12") == "AB-12"
+    assert find_job_id("Reference: HRB-2026-118") == "HRB-2026-118"
 
 
 def test_make_job_id() -> None:

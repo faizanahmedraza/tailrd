@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.37.2 (2026-12-21)
+
+- **Check Gmail** no longer reads a receipt as a rejection when it only says what silence would mean ("if you have not heard from us after 2 weeks, ... we would not be able to move forward"). It also no longer matches an email to an application sent after it, to an employer that runs a recruiting system (mail for other companies via Ashby or Personio), or to a company because of an everyday word ("for the future" and Future Electronics) or its first word in another address (Trust In SODA and trustpilot.com), and a job board email that names another employer no longer matches by job title. An email already recorded for one application is no longer used for another one at the same company, or for one you have set back. `tailrd tracker scan-mail` shows the sender and subject of each proposal.
+- **Job reference from a link:** the company's commercial register number (`HRB 14720`, which some career pages give as the job's identifier) is no longer taken for the reference number, so a letter no longer says "Ref. HRB" (`jd/slug.py`).
+
 ## 0.37.1 (2026-12-21)
 
 - **Right model names when choosing the writer:** `use_writer` now returns Tailrd's writing and reading models, and without an argument it only shows them. The agent no longer guesses, for example naming the reading model as the writer.

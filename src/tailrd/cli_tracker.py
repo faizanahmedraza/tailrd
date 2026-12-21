@@ -359,6 +359,7 @@ def scan_mail(
             f"  {tag:<10} #{p.app_id} {p.company} | {p.role}: "
             f"{p.current_status} -> {p.proposed_status} ({day}, {p.kind_label}: {p.evidence!r})"
         )
+        typer.echo(f"             from={p.sender!r} subject={p.subject!r}")
         if p.misfiled:
             typer.secho(
                 f"    WARNING: {p.kind_label} found in {p.folder_label} folder!",

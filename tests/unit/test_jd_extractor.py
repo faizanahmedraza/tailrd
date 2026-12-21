@@ -125,3 +125,11 @@ def test_generated_id_follows_corrected_company() -> None:
 def test_short_text_rejected() -> None:
     with pytest.raises(JdIncompleteError, match="too short"):
         extract_jd("Data Analyst wanted", None)
+
+
+def test_register_number_from_the_model_is_not_a_job_reference() -> None:
+    text = EN.replace("NA-2026-0417", "HRB 14720")
+    llm = FakeLlmClient(lambda _r: LLM_REPLY.replace("ZZ-999", "HRB 14720"))
+    r = extract_jd(text, llm)
+    assert r.source == "llm" and "HRB 14720" in text
+    assert r.jd.job_id_generated and r.jd.job_id.startswith("ref-")

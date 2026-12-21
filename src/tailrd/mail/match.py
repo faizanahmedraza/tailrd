@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from datetime import timedelta
 from functools import cached_property, lru_cache
 
 from tailrd.mail.classify import strip_job_recommendations
@@ -75,6 +76,17 @@ def company_tokens(company: str) -> tuple[list[str], bool]:
 
 def is_ats(domain: str) -> bool:
     return any(ats in domain for ats in ATS_DOMAINS)
+
+
+def _is_ats_vendor(first: str) -> bool:
+    """True for a tracked employer that itself runs a recruiting system, such as Ashby."""
+    return len(first) >= 4 and any(ats.startswith(first) for ats in ATS_DOMAINS)
+
+
+def _has_everyday_part(company: str) -> bool:
+    """True when common words were left out of the name ("Future Electronics" -> "future")."""
+    words = [w for w in _words(company) if w not in _LEGAL and len(w) >= 2]
+    return len(words) > len(_company_tokens(company)[0])
 
 
 _YEAR_ONLY = re.compile(r"^(?:19|20)\d{2}$")
@@ -167,11 +179,23 @@ def _company_score(app: Application, view: _View) -> tuple[int, str]:
     first = tokens[0]
     joined_company = "".join(tokens)
     domain = view.domain
+    if is_ats(view.message.sender_domain) and _is_ats_vendor(first):
+        # Every employer's mail from ashbyhq.com names Ashby in the address and the footer.
+        named = first in view.name_words or first in view.subject_words
+        return (4, "sender name or subject") if named else (0, "")
     if len(joined_company) >= 4 and joined_company == domain:
         return 5, "sender address"
     if (distinctive or len(tokens) == 1) and first == domain:
         return 5, "sender address"
-    if distinctive and len(first) >= 4 and first in domain:
+    # "Trust In SODA" is not trustpilot.com: a longer name needs more than its first word there.
+    rest = domain.replace(first, "", 1)
+    known = {*_words(app.company)[1:], *_LEGAL, *_GENERIC}
+    if (
+        distinctive
+        and len(first) >= 4
+        and first in domain
+        and (len(tokens) == 1 or any(rest.startswith(w) for w in known if len(w) >= 4))
+    ):
         return 5, "sender address"
     if distinctive and (first in view.local_words or joined_company in view.local_words):
         return 5, "sender address"
@@ -185,6 +209,11 @@ def _company_score(app: Application, view: _View) -> tuple[int, str]:
         if first in view.subject_words:
             return 4, "subject"
         if first in view.text_words:
+            # "Best wishes for the future" does not name Future Electronics.
+            if _has_everyday_part(app.company) and not re.search(
+                rf"\b(?:{re.escape(first.capitalize())}|{re.escape(first.upper())})\b", view.text
+            ):
+                return 0, ""
             # A distinctive company name as an exact whole word in the body (common for ATS portals
             # like JOIN, LinkedIn, Ashby, Greenhouse) is strong enough on its own, while still
             # ranking below a sender or subject match for another company.
@@ -255,6 +284,9 @@ def score(app: Application, message: MailMessage) -> Match:
 MIN_ROLE_WORDS = 3  # a role-only match needs a specific title, not "Software Engineer"
 
 
+_NAMES_EMPLOYER = re.compile(r"\b(?:at|bei)\s+[A-Z0-9]")
+
+
 def _role_only_match(apps: list[Application], view: _View) -> tuple[Match | None, list[int]]:
     """Job boards like Indeed confirm with the job title alone ("Indeed Application: Full-Stack
     Developer, HandOS Platform"). When a job board or recruiting system sends a subject that holds
@@ -262,6 +294,8 @@ def _role_only_match(apps: list[Application], view: _View) -> tuple[Match | None
     ambiguous so the reply waits for review."""
     if not is_ats(view.message.sender_domain):
         return None, []
+    if _NAMES_EMPLOYER.search(view.message.subject):
+        return None, []  # "Your application to ... at Okta" is about Okta, which is not tracked
     subject = view.subject_words
     found = [
         (len(words), a)
@@ -279,6 +313,11 @@ def _role_only_match(apps: list[Application], view: _View) -> tuple[Match | None
 def best_match(apps: list[Application], message: MailMessage) -> tuple[Match | None, list[int]]:
     """The application the email is most likely about, and others it could equally be about."""
     view = _View(message)
+    if message.received is not None:
+        # A reply cannot come before the application; one day of slack for time zones and for
+        # applications entered the day after.
+        latest = message.received.date() + timedelta(days=1)
+        apps = [a for a in apps if a.applied_on is None or a.applied_on <= latest]
     matches = [m for m in (_score(a, view) for a in apps) if m.score >= MIN_SCORE]
     if not matches:
         return _role_only_match(apps, view)

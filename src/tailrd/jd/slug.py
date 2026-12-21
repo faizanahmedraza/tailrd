@@ -13,7 +13,13 @@ _ID_LABEL = re.compile(
     r"\s*([:#])?\s*([A-Za-z0-9][A-Za-z0-9\-_/.]{2,29})",
     re.IGNORECASE,
 )
+# "HRB 14720" is the company's number in the German commercial register, the same for every job.
+_REGISTER_NUMBER = re.compile(r"HR[AB][\s\-_/.]*\d*(?:\s*[A-Z])?", re.IGNORECASE)
 _GENDER = re.compile(r"\b[mwfdx](?:\s*[/|*]\s*[mwfdx])+\b", re.IGNORECASE)
+
+
+def is_register_number(value: str) -> bool:
+    return _REGISTER_NUMBER.fullmatch(value.strip()) is not None
 
 
 def find_job_id(text: str) -> str | None:
@@ -23,6 +29,8 @@ def find_job_id(text: str) -> str | None:
     "reference letter" or "preferred" are not taken for an id."""
     for match in _ID_LABEL.finditer(text):
         ident = match.group(2).rstrip(".-_/")
+        if is_register_number(ident):
+            continue
         if len(ident) >= 3 and (match.group(1) or any(c.isdigit() for c in ident)):
             return ident
     return None
