@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.37.0 (2026-12-21)
+
+- **Write without an API key:** an agent connected over MCP (Claude Code, Antigravity...) can write the CV, letter, form answers and emails on the user's own plan. New tools `use_writer`, `writing_task` and `submit_text`, new setting `TAILRD_MCP_WRITER` (default `tailrd`, so nothing changes until it is chosen). Fact check, style check and layout stay the same (`llm/agent.py`). For Claude Code, `.claude/agents/tailrd-writer.md` sets the writing model.
+
 ## 0.36.5 (2026-12-18)
 
 - **Job reference from a link:** the company name (`identifier.name` in the page's job data, for example on Ashby) is no longer taken for the reference number, so a letter no longer says "Ref. Neura". Internal UUIDs of the job board are left out too (`jd/html_text.py`).

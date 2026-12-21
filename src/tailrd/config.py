@@ -66,6 +66,8 @@ class Settings(BaseSettings):
     review_engine: Literal["auto", "direct", "crew"] = Field(
         "auto", validation_alias="TAILRD_REVIEW_ENGINE"
     )
+    # Who writes the text when Tailrd runs over MCP: the model above, or the connected agent itself.
+    mcp_writer: Literal["tailrd", "agent"] = Field("tailrd", validation_alias="TAILRD_MCP_WRITER")
     # RAG: keyword search always; Ollama embeddings added when available ("off" = keywords only).
     rag_embedder: Literal["auto", "off"] = Field("auto", validation_alias="TAILRD_RAG_EMBEDDER")
     rag_embed_model: str = Field("bge-m3", validation_alias="TAILRD_RAG_EMBED_MODEL")

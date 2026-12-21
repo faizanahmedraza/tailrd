@@ -73,6 +73,35 @@ This prints the merged defaults from `.agents/policy.json` and the user's git-ig
 
 Remember each answer the user gives for the rest of the session; never ask the same thing twice.
 
+### Who writes the documents (MCP only)
+
+Tailrd can write with its own model (`tailrd`: the provider, model and key in the user's `.env`,
+or Ollama), or you write on the user's plan (`agent`: no API key). `TAILRD_MCP_WRITER` sets the
+default. When the user wants to use their plan, has no API key, or their key has run out, call
+`use_writer("agent")`; when their plan's limit is near, offer `use_writer("tailrd")`.
+
+With `agent`, `analyse_job`, `generate_application`, `rewrite_cover_letter`,
+`write_application_answer` and `draft_email` stop with a request id until the text is there:
+1. `extract` request: read it with `writing_task(id)` and answer it yourself.
+2. `write` request: in Claude Code, pass the id to the `tailrd-writer` subagent, so the stronger
+   model writes. Elsewhere, write it yourself.
+3. `submit_text(id, reply)`, then call the same tool again with the same arguments. Repeat until it
+   returns its result. A second request usually lists problems to fix. Tailrd checks every claim
+   against the profile, exactly as with its own model.
+
+Suggested models (the user can pick any other one):
+
+| Work | Claude Code | Antigravity |
+|---|---|---|
+| Searching, reading jobs, filling forms | Sonnet 5.5 (`/model sonnet`) | Gemini Helium, Low |
+| CV, letter, answers | Opus 5.5 (`tailrd-writer` subagent) | Gemini Helium, High |
+
+To change the Claude writing model, edit `model:` in `.claude/agents/tailrd-writer.md`. In
+Antigravity the user picks the model in its model menu; you cannot switch it for them. Claude
+Pro's 5-hour and weekly limits are shared by all models, so the cheaper model saves the limit only
+when it is used from the start. The models Tailrd itself uses are `TAILRD_LLM_WRITE_MODEL` and
+`TAILRD_LLM_EXTRACT_MODEL` in `.env`, or the Settings page.
+
 ## Step 1: Active profile
 
 1. MCP `list_profiles` + `profile_summary`, or CLI `tailrd profile list` and

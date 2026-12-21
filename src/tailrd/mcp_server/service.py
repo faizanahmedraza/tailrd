@@ -9,12 +9,14 @@ kinds are returned, never file names.
 
 from __future__ import annotations
 
+import functools
+import json
 import secrets
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, TypeVar
+from typing import TYPE_CHECKING, Concatenate, Literal, ParamSpec, TypeVar
 
 from pydantic import BaseModel, Field
 
@@ -41,7 +43,8 @@ from tailrd.jd.drafts import DraftRecord, DraftStore
 from tailrd.jd.dupes import find_duplicate
 from tailrd.jd.extractor import ExtractResult, complete_jd, extract_jd
 from tailrd.jd.intake import get_job_text
-from tailrd.llm.base import LlmClient, LlmRequest
+from tailrd.llm.agent import AgentDesk, AgentLlmClient, TextNeeded
+from tailrd.llm.base import LlmClient, LlmRequest, Task
 from tailrd.llm.factory import try_create_client
 from tailrd.llm.payload import (
     GuardedLlmClient,
@@ -78,8 +81,12 @@ if TYPE_CHECKING:
     from tailrd.graph.flow import JobFlow
 
 M = TypeVar("M", bound=BaseModel)
+P = ParamSpec("P")
+R = TypeVar("R")
+Writer = Literal["tailrd", "agent"]
 LanguageChoice = Literal["auto", "de", "en", "both"]
 REDACTED = "[kept private]"
+NO_BUDGET = 10**9
 
 
 # ---- output models ---------------------------------------------------------------------------
@@ -216,6 +223,9 @@ class McpContext:
     renderer_factory: RendererFactory = _default_renderer
     today: Callable[[], date] = date.today
     job_search: Callable[..., SearchRun] = run_job_search
+    writer: Writer | None = None  # chosen with use_writer; None follows the setting
+    desk: AgentDesk = field(default_factory=AgentDesk)
+    agent_run: bool = False  # set on the copy that `agent_writes` hands to a tool
 
     @property
     def drafts(self) -> DraftStore:
@@ -239,6 +249,48 @@ class McpContext:
 
     def profile_or_none(self) -> Profile | None:
         return self.store.load()
+
+
+def agent_writes(
+    fn: Callable[Concatenate[McpContext, P], R],
+) -> Callable[Concatenate[McpContext, P], R]:
+    """Let the connected agent write this tool's text when the user chose that."""
+
+    @functools.wraps(fn)
+    def wrapper(ctx: McpContext, /, *args: P.args, **kwargs: P.kwargs) -> R:
+        if (ctx.writer or ctx.settings.mcp_writer) != "agent":
+            return fn(ctx, *args, **kwargs)
+        client = AgentLlmClient(ctx.desk)
+        # Classic engine: a paused run repeats from the start, so it needs no checkpoint.
+        # The fact budget protects small Ollama contexts and does not apply to the agent.
+        settings = ctx.settings.model_copy(
+            update={
+                "engine": "classic",
+                "rag_budget_chars": ctx.settings.rag_budget_chars or NO_BUDGET,
+            }
+        )
+        run = replace(ctx, settings=settings, llm=lambda _s: client, agent_run=True)
+        try:
+            result = fn(run, *args, **kwargs)
+        except TextNeeded:
+            raise
+        except Exception:
+            client.finish()  # the same text would fail again
+            raise
+        client.finish()
+        return result
+
+    return wrapper
+
+
+def _job_text(ctx: McpContext, text: str, url: str) -> tuple[str, str | None]:
+    """The posting. A paused run reads it once: a page that changes would never match its reply."""
+    if ctx.agent_run and (text, url) in ctx.desk.pages:
+        return ctx.desk.pages[(text, url)]
+    found = get_job_text(text or None, url or None, proxy=ctx.settings.http_proxy)
+    if ctx.agent_run:
+        ctx.desk.pages[(text, url)] = found
+    return found
 
 
 # ---- privacy ---------------------------------------------------------------------------------
@@ -406,9 +458,10 @@ def check_job(
     return guard_output(JobCheckOut(go=done.go, verdict=done.verdict, lines=lines), profile)
 
 
+@agent_writes
 def analyse_job(ctx: McpContext, text: str = "", url: str = "", use_ai: bool = True) -> JobAnalysis:
     settings = ctx.settings
-    job_text, source_url = get_job_text(text or None, url or None, proxy=settings.http_proxy)
+    job_text, source_url = _job_text(ctx, text, url)
     result = extract_jd(job_text, ctx.llm(settings) if use_ai else None, source_url=source_url)
     profile = ctx.profile_or_none()
     same = ctx.drafts.find_same(result.jd)
@@ -514,6 +567,7 @@ def preview_payload(
     return guard_output(TextOut(text=text), profile)
 
 
+@agent_writes
 def generate_application(
     ctx: McpContext,
     draft_id: str,
@@ -570,6 +624,7 @@ class LetterOut(BaseModel):
     warnings: list[str]
 
 
+@agent_writes
 def rewrite_cover_letter(
     ctx: McpContext,
     application_id: int,
@@ -853,6 +908,7 @@ def _resolve_answer_target(
     raise ProfileValidationError("Pass application_id or folder_ref.")
 
 
+@agent_writes
 def write_application_answer(
     ctx: McpContext,
     question: str = "",
@@ -904,13 +960,11 @@ def write_application_answer(
             )
             return guard_output(out, profile)
         text, source = (
-            get_job_text(job_text, job_url, proxy=ctx.settings.http_proxy)
-            if job_text.strip() or job_url.strip()
-            else ("", None)
+            _job_text(ctx, job_text, job_url) if job_text.strip() or job_url.strip() else ("", None)
         )
         target = target_for_job(ctx.settings, company, role, text, source)
     if not target.jd.raw_text.strip() and (job_text.strip() or job_url.strip()):
-        text, source = get_job_text(job_text, job_url, proxy=ctx.settings.http_proxy)
+        text, source = _job_text(ctx, job_text, job_url)
         target.job_text = text.strip()
         target.jd = target.jd.model_copy(
             update={"raw_text": text, "source_url": source or target.jd.source_url}
@@ -996,6 +1050,7 @@ def record_sent_answers(
     return list_application_answers(ctx, application_id)
 
 
+@agent_writes
 def draft_email(
     ctx: McpContext, application_id: int, kind: EmailKind, recipient: str = "", notes: str = ""
 ) -> SavedAnswerOut:
@@ -1012,3 +1067,43 @@ def draft_email(
         profile_name=ProfileRegistry(ctx.settings.data_dir).active().name,
     )  # fmt: skip
     return guard_output(_saved_out(saved), profile)
+
+
+# ---- text written by the connected agent ---------------------------------------------------------
+
+
+class WriterOut(BaseModel):
+    writer: Writer
+    note: str
+
+
+class WritingTaskOut(BaseModel):
+    request_id: str
+    task: Task = Field(description="extract: read and sort a text. write: write for the user")
+    instructions: str
+    material: str
+    reply_schema: str = Field(description="JSON schema of the reply; empty means plain text")
+
+
+def use_writer(ctx: McpContext, writer: Writer) -> WriterOut:
+    ctx.writer = writer
+    note = (
+        "You write the text now. A tool that needs some stops with a request id."
+        if writer == "agent"
+        else "Tailrd's own model writes, with the provider, model and key from the settings."
+    )
+    return WriterOut(writer=writer, note=note)
+
+
+def writing_task(ctx: McpContext, request_id: str) -> WritingTaskOut:
+    req, schema = ctx.desk.request(request_id)
+    out = WritingTaskOut(
+        request_id=request_id, task=req.task, instructions=req.system, material=req.user,
+        reply_schema=json.dumps(schema.model_json_schema()) if schema else "",
+    )  # fmt: skip
+    return guard_output(out, ctx.profile_or_none())
+
+
+def submit_text(ctx: McpContext, request_id: str, reply: str) -> TextOut:
+    ctx.desk.submit(request_id, reply)
+    return TextOut(text="Saved. Call the tool that needed it again with the same arguments.")

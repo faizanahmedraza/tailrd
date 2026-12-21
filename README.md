@@ -155,7 +155,9 @@ Several at once: `pip install -e ".[mcp,rag,graph]"`. `crew` cannot be installed
 
 Install the `mcp` extra (`pip install -e ".[mcp]"`), set up Tailrd as usual (profile imported, AI model in `.env`), then open the repo in a supported client or register it globally. Project-level MCP configs are already included in `.mcp.json` (Claude Code and portable clients), `.cursor/mcp.json` (Cursor) and `.vscode/mcp.json` (VS Code / GitHub Copilot) using `scripts/hooks/run_mcp.sh` (switch to `scripts/hooks/run_mcp.cmd` on native Windows without Git Bash/WSL). For global setups, Tailrd reads `.env` and `data/` from its own folder, so the command changes into that folder first — replace `/home/you/tailrd` with your Tailrd folder.
 
-The client's AI model only orchestrates: Tailrd's own configured model writes the documents. Tool results pass the same privacy filter as AI requests, so the client never sees your name, contact details, birth data, photo or signature. Saving an answer to your profile asks you to confirm first; clients that cannot ask keep the answer for that job only. There are no delete tools.
+**No API key? Let the agent write.** Tell your agent "use my plan to write" (it calls `use_writer("agent")`), or set `TAILRD_MCP_WRITER=agent` in `.env`. Claude Code or Antigravity then writes the CV, letter, form answers and emails on your subscription, and Tailrd still checks every claim and makes the PDFs. You choose the models in the agent; for Claude Code the writing model is `model:` in `.claude/agents/tailrd-writer.md`. Tailrd never touches your subscription login. The web UI and the command line still need an API key or Ollama for AI text.
+
+By default the client's AI model only orchestrates: Tailrd's own configured model writes the documents. Tool results pass the same privacy filter as AI requests, so the client never sees your name, contact details, birth data, photo or signature. Saving an answer to your profile asks you to confirm first; clients that cannot ask keep the answer for that job only. There are no delete tools.
 
 **Claude Code** (macOS and Linux):
 
