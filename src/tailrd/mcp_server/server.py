@@ -43,6 +43,7 @@ from tailrd.mcp_server.service import (
     QuestionIn,
     SavedAnswerOut,
     SentAnswerIn,
+    SwitchMode,
     TextOut,
     Writer,
     WriterOut,
@@ -135,9 +136,12 @@ def build_server(ctx: McpContext) -> MCPServer:
 
     @server.tool(annotations=IDEMPOTENT)
     @_tool_errors
-    def use_profile(profile_id: str) -> ProfileItem:
-        """Switch the active profile (ids from list_profiles)."""
-        return service.use_profile(ctx, profile_id)
+    def use_profile(profile_id: str, switch: SwitchMode) -> ProfileItem:
+        """Switch the active profile (ids from list_profiles). Always ask the user which switch
+        they want, then continue the work. complete: the profile has its own applications,
+        unfinished jobs and search preferences, those of the others are hidden. profile_only: all
+        profiles share them. Saved answers always follow the profile."""
+        return service.use_profile(ctx, profile_id, switch)
 
     @server.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=True))
     @_tool_errors

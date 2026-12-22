@@ -48,6 +48,7 @@ from tailrd.output.writer import (
     write_letters,
     write_outputs,
 )
+from tailrd.profile.registry import ProfileRegistry
 from tailrd.profile.store import ProfileStore
 from tailrd.rag.evidence import EvidenceSelector, make_selector
 from tailrd.render.chromium import ChromiumRenderer
@@ -509,7 +510,7 @@ def finalize_run(
     if synced.warning:
         warnings.append(synced.warning)
     files = write_outputs(
-        synced.active_dir, company=jd.company, full_name=profile.contact.full_name,
+        synced.active_dir / ProfileRegistry(settings.data_dir).output_sub(), company=jd.company, full_name=profile.contact.full_name,
         docs=docs, analyses=reports, jd_text=jd.raw_text, role=jd.role_title,
         job_id="" if jd.job_id_generated else jd.job_id,
     )  # fmt: skip

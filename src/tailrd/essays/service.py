@@ -34,6 +34,7 @@ from tailrd.models.jd import JobDescription
 from tailrd.models.profile import Profile
 from tailrd.output.mirror import resolve_run_dir
 from tailrd.output.writer import archive_dir
+from tailrd.profile.registry import OUTPUT_SUB, ProfileRegistry
 from tailrd.tracker.lookup import check_companies, is_submitted
 from tailrd.tracker.repo import TrackerRepo
 
@@ -125,7 +126,8 @@ def folder_ref(settings: Settings, folder: Path) -> str:
 def folder_from_ref(settings: Settings, ref: str) -> Path:
     """The job folder for a relative path from a link. Only folders inside the output folder."""
     parts = [p for p in ref.replace("\\", "/").split("/") if p]
-    if not 1 <= len(parts) <= 3 or any(p in (".", "..") for p in parts):
+    # Company and role, below _Profiles/<id> for a profile that keeps its own jobs.
+    if not 1 <= len(parts) <= 5 or any(p in (".", "..") for p in parts):
         raise ProfileValidationError("That job folder was not found.")
     for root in output_roots(settings):
         try:
@@ -240,7 +242,7 @@ def target_for_application(settings: Settings, app: Application) -> AnswerTarget
     folder = resolve_run_dir(settings.output_dir, settings.link_dir, app.run_dir)
     if folder is None:
         job_id = "" if not app.job_id or app.job_id.startswith("ref-") else app.job_id
-        folder = archive_dir(settings.effective_output_dir, app.company, app.role, job_id)
+        folder = archive_dir(settings.profile_output_dir, app.company, app.role, job_id)
         ensure_inside(settings.effective_output_dir, folder)
     return AnswerTarget(
         folder=folder,
@@ -270,7 +272,7 @@ def target_for_job(
         job_id = "" if jd.job_id_generated else jd.job_id
     else:
         jd, job_id = None, ""
-    folder = archive_dir(settings.effective_output_dir, company, role, job_id)
+    folder = archive_dir(settings.profile_output_dir, company, role, job_id)
     ensure_inside(settings.effective_output_dir, folder)
     if jd is None:
         jd = _jd_from_folder(folder, company, role)
@@ -510,7 +512,8 @@ class SheetEntry:
 
 def list_sheets(settings: Settings) -> list[SheetEntry]:
     """Every job folder that holds saved answers, most recently changed first."""
-    apps = TrackerRepo(settings.data_dir / "tailrd.db").list_all()
+    apps = TrackerRepo(settings.data_dir / "tailrd.db").list_all(every_profile=True)
+    visible = ProfileRegistry(settings.data_dir).visible()
     by_folder: dict[Path, Application] = {}
     by_id: dict[int, Application] = {}
     for app in apps:
@@ -524,7 +527,8 @@ def list_sheets(settings: Settings) -> list[SheetEntry]:
     for root in output_roots(settings):
         if not root.is_dir():
             continue
-        for path in sorted(root.glob(f"*/*/{SHEET_JSON}")):
+        own_folders = root.glob(f"{OUTPUT_SUB}/*/*/*/{SHEET_JSON}")
+        for path in sorted([*root.glob(f"*/*/{SHEET_JSON}"), *own_folders]):
             folder = path.parent.resolve()
             if folder in seen:
                 continue
@@ -539,6 +543,10 @@ def list_sheets(settings: Settings) -> list[SheetEntry]:
             matched_app = by_folder.get(folder) or (
                 by_id.get(sheet.application_id) if sheet.application_id is not None else None
             )
+            below = path.relative_to(root).parts
+            folder_owner = below[1] if below[0] == OUTPUT_SUB else ""
+            if not visible(matched_app.profile if matched_app else folder_owner):
+                continue
             entries.append(
                 SheetEntry(
                     folder=folder,

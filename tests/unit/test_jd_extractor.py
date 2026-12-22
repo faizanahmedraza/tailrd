@@ -4,7 +4,7 @@ import pytest
 
 from tailrd.errors import JdIncompleteError, LlmUnavailableError
 from tailrd.jd.extractor import complete_jd, extract_jd, scan_injection
-from tailrd.jd.rules import find_contact
+from tailrd.jd.rules import detect_seniority, find_contact
 from tailrd.llm.base import LlmRequest
 from tailrd.llm.fake import FakeLlmClient
 
@@ -64,6 +64,28 @@ def test_contact_name_ends_at_the_line_and_before_a_team_label() -> None:
     assert find_contact("Contact\nJonas Tillges\nHiring team") == "Jonas Tillges"
     assert find_contact("Contact: Jonas Tillges\nMunich") == "Jonas Tillges"
     assert find_contact("Contact: Jonas Tillges Hiring team") == "Jonas Tillges"
+
+
+@pytest.mark.parametrize(
+    "title", ["CEO", "CTO & Co-Founder", "Co-Founder", "Head of People", "Geschäftsführerin"]
+)
+def test_contact_name_ends_before_a_job_title(title: str) -> None:
+    assert find_contact(f"Contact: Jonas Tillges {title}") == "Jonas Tillges"
+    assert find_contact(f"Contact: Anna Maria Leadbetter {title}") == "Anna Maria Leadbetter"
+
+
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        ("Backend Developer (Java, AWS) - Internal (m/f/d)", "unknown"),
+        ("Senior Engineer, International Markets", "senior"),
+        ("Software Engineering Intern (m/f/d)", "intern"),
+        ("Data Science Internship", "intern"),
+        ("Praktikantin Softwareentwicklung", "intern"),
+    ],
+)
+def test_only_a_real_internship_is_rated_as_one(title: str, expected: str) -> None:
+    assert detect_seniority(title, []) == expected
 
 
 LLM_REPLY = """{

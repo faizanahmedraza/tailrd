@@ -9,6 +9,7 @@ import typer
 from tailrd.cli_common import handle_errors
 from tailrd.config import get_settings
 from tailrd.errors import ProfileValidationError
+from tailrd.profile.registry import ProfileRegistry
 from tailrd.search.models import CompanySize, CompanyType, RemotePreference, SearchPreferences
 from tailrd.search.service import ensure_job_search_ready, run_job_search
 from tailrd.search.store import SearchPreferencesStore
@@ -21,7 +22,7 @@ search_app = typer.Typer(
 
 
 def _store() -> SearchPreferencesStore:
-    return SearchPreferencesStore(get_settings().data_dir / "job_search.json")
+    return SearchPreferencesStore(ProfileRegistry(get_settings().data_dir).search_prefs_path())
 
 
 @search_app.command("prefs")

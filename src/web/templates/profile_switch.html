@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Switch profile - Tailrd{% endblock %}
+{% block content %}
+{% if flash %}<p class="notice" role="status" data-toast="info">{{ flash }}</p>{% endif %}
+<div class="page-head">
+ <div>
+  <h1>Switch to "{{ target.name }}"</h1>
+  <p class="lede">What should change? CV data, saved answers, photo, signature and documents always follow the profile.</p>
+ </div>
+</div>
+<div class="sheet">
+  <form method="post" action="/profiles/switch" class="card">
+    <input type="hidden" name="id" value="{{ target.id }}">
+    <input type="hidden" name="back" value="{{ back }}">
+    <h2>Complete switch{% if separate %} (used now){% endif %}</h2>
+    <p>"{{ target.name }}" gets its own applications, unfinished jobs, search preferences and job folders. Those of your other profiles are hidden, not deleted.</p>
+    <div class="actions"><button type="submit" name="mode" value="complete" class="primary">Switch everything</button></div>
+    <h2>Profile only{% if not separate %} (used now){% endif %}</h2>
+    <p>All profiles share one list of applications, unfinished jobs and search preferences.</p>
+    <div class="actions"><button type="submit" name="mode" value="profile_only">Switch only the profile</button>
+    <a class="button" href="{{ back }}">Cancel</a></div>
+  </form>
+</div>
+{% endblock %}

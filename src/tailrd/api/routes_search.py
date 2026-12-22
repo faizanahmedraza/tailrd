@@ -11,6 +11,7 @@ from tailrd.ai_status import job_search_status
 from tailrd.api.routes_profile import error_page, redirect, render_page, set_flash
 from tailrd.errors import PlanLimitError, ProfileValidationError, TailrdError
 from tailrd.llm.base import WebSearchClient
+from tailrd.profile.registry import ProfileRegistry
 from tailrd.search.cache import SearchCache
 from tailrd.search.models import (
     COMPANY_SIZE_CHOICES,
@@ -45,7 +46,9 @@ _VALID_LANG: dict[str, Literal["en", "de"]] = {"en": "en", "de": "de"}
 
 
 def _prefs_store(request: Request) -> SearchPreferencesStore:
-    return SearchPreferencesStore(request.app.state.settings.data_dir / "job_search.json")
+    return SearchPreferencesStore(
+        ProfileRegistry(request.app.state.settings.data_dir).search_prefs_path()
+    )
 
 
 def _search_cache(request: Request) -> SearchCache:

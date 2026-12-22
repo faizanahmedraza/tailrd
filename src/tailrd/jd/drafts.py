@@ -16,6 +16,7 @@ from tailrd.models.application import Application
 from tailrd.models.base import TailrdModel
 from tailrd.models.jd import JobDescription
 from tailrd.models.profile import AnswerRecord
+from tailrd.profile.registry import ProfileRegistry
 from tailrd.tracker.lookup import company_key
 
 DRAFT_ID = re.compile(r"^[A-Za-z0-9_-]{6,40}$")
@@ -38,6 +39,7 @@ class DraftRecord(TailrdModel):
     answers: list[AnswerRecord] = Field(default_factory=list)
     step: Literal["review", "options"] = "review"
     generated: bool = False
+    profile: str = ""  # the profile it was started with; empty in older drafts
 
     @property
     def shown(self) -> JobDescription:
@@ -47,6 +49,7 @@ class DraftRecord(TailrdModel):
 class DraftStore:
     def __init__(self, directory: Path) -> None:
         self.directory = directory
+        self.profiles = ProfileRegistry(directory.parent)
 
     def _path(self, draft_id: str) -> Path | None:
         return self.directory / f"{draft_id}.json" if DRAFT_ID.fullmatch(draft_id) else None
@@ -55,6 +58,8 @@ class DraftStore:
         path = self._path(record.id)
         if path is None:
             return
+        if not record.profile and not path.exists():
+            record.profile = self.profiles.active_id
         record.updated_at = _now()
         write_atomic(path, record.model_dump_json(indent=2).encode("utf-8"))
 
@@ -128,8 +133,11 @@ class DraftStore:
         if not self.directory.is_dir():
             return []
         records = (self.load(p.stem) for p in self.directory.glob("*.json"))
+        visible = self.profiles.visible()
         return sorted(
-            (r for r in records if r is not None), key=lambda r: r.updated_at, reverse=True
+            (r for r in records if r is not None and visible(r.profile)),
+            key=lambda r: r.updated_at,
+            reverse=True,
         )
 
     def find_by_hash(self, text_hash: str) -> DraftRecord | None:

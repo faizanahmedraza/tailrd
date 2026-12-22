@@ -70,7 +70,7 @@ def _load_or_create_token(data_dir: Path) -> str:
 
 def _profile_info(settings: Settings) -> dict[str, object]:
     registry = ProfileRegistry(settings.data_dir)
-    return {"active": registry.active(), "all": registry.list()}
+    return {"active": registry.active(), "all": registry.list(), "separate": registry.separate}
 
 
 def create_app(settings: Settings | None = None, llm: LlmClient | None = None) -> FastAPI:

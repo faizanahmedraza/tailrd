@@ -2,13 +2,14 @@
 {% macro profiles_card(info, can_wipe=false) %}
 {% set active = info.active %}
 {% call fold("profiles", "Manage profiles", now="In use: " ~ active.name, cls="profiles-card", pic="people") %}
-  <p class="hint" style="margin:0 0 var(--s4)">Each profile has its own CV data, answers, photo and signature. Applications always use the selected profile.</p>
+  <p class="hint" style="margin:0 0 var(--s4)">Each profile has its own CV data, answers, photo and signature. Applications always use the selected profile.
+    {% if info.all | length > 1 %}{% if info.separate %}Each profile also has its own applications, unfinished jobs and search preferences.{% else %}All profiles share the applications, unfinished jobs and search preferences.{% endif %} <a href="/profiles/switch?id={{ active.id }}">Change this</a>{% endif %}</p>
     <div class="two-col">
       <form method="post" action="/profiles/new">
         <label for="new-profile-name" style="margin-top:0">Add a profile</label>
         <input id="new-profile-name" name="name" type="text" maxlength="60" placeholder="For example: Data roles" required>
         <label class="inline"><input type="checkbox" name="from_copy" value="1"> Start from a copy of "{{ active.name }}"</label>
-        <div class="actions"><button type="submit" class="sm">Add and switch</button></div>
+        <div class="actions"><button type="submit" class="sm">Add profile</button></div>
       </form>
       <form method="post" action="/profiles/rename">
         <input type="hidden" name="id" value="{{ active.id }}">

@@ -9,6 +9,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
@@ -253,12 +254,12 @@ async def review_decision(request: Request, pid: str) -> Response:
         return redirect("/profile")
     try:
         edited_profile = apply_review(pending.profile, form, _layout_choices(request))
-        target_name = ""
+        target_name = new_id = ""
         if profile_service(request).store.exists() and form.get("target") == "new":
             registry = ProfileRegistry(request.app.state.settings.data_dir)
             info = registry.create(str(form.get("new_name") or ""))
             registry.switch(info.id)
-            target_name = info.name
+            target_name, new_id = info.name, info.id
         service = profile_service(request)
         changes = service.commit(edited_profile, confirm=True)
         if pending.upload is not None:
@@ -268,8 +269,8 @@ async def review_decision(request: Request, pid: str) -> Response:
         request.app.state.pending[pid] = pending
         return error_page(request, exc, f"/profile/review/{pid}")
     if target_name:
-        set_flash(request, f'Saved as the new profile "{target_name}" and switched to it.')
-        return redirect("/profile")
+        set_flash(request, f'Saved as the new profile "{target_name}".')
+        return redirect("/profiles/switch?" + urlencode({"id": new_id}))
     set_flash(
         request,
         f"Profile saved ({len(changes)} changes). View or edit all your saved information below.",

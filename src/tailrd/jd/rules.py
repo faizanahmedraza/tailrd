@@ -30,8 +30,10 @@ _CONTACT = re.compile(
     # An avatar badge before the name ("JT Jonas Tillges" on JOIN) is not part of it.
     r"(?:(?P<initial>[A-ZÄÖÜ])[A-ZÄÖÜ]{1,2}\s+(?=(?P=initial)[a-zäöüß]))?"
     r"(?P<name>(?:(?:Herr|Frau|Mr\.?|Ms\.?|Mrs\.?|Dr\.?)\s+)?[A-ZÄÖÜ][\wäöüß-]+"
-    # The name ends with its line and before a team label ("Hiring team", "Recruiting").
-    r"(?:[^\S\n]+(?!(?:Hiring|Recruiting|Recruiter|Talent|HR)\b)[A-ZÄÖÜ][\wäöüß-]+){1,2})"
+    # The name ends with its line and before a team label ("Hiring team") or job title ("CEO").
+    r"(?:[^\S\n]+(?!(?:Hiring|Recruiting|Recruiter|Talent|HR|People|C[EFOPT]O|CHRO|VP|Head|Lead|"
+    r"Founder|Co-?[Ff]ounder|Managing|Manager|Director|Gründer(?:in)?|Geschäftsführer(?:in)?)\b)"
+    r"[A-ZÄÖÜ][\wäöüß-]+){1,2})"
 )
 
 HEAD_TASKS = ("what you will do", "what you'll do", "responsibilities", "your tasks", "your role",
@@ -54,7 +56,10 @@ def find_contact(text: str) -> str | None:
 
 def detect_seniority(title: str, must_have: list[Requirement]) -> Seniority:
     t = title.lower()
-    if re.search(r"\b(intern|praktikum|praktikant|werkstudent|trainee|ausbildung)", t):
+    # "Internal" and "International" are not internships.
+    if re.search(
+        r"\b(intern(?:s|ships?)?\b|praktikum|praktikant|werkstudent|trainee|ausbildung)", t
+    ):
         return "intern"
     if re.search(r"\b(lead|head of|leiter|leitung|principal|staff|director)\b", t):
         return "lead"

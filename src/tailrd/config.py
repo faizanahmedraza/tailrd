@@ -186,6 +186,11 @@ class Settings(BaseSettings):
         return Path(raw).expanduser() if raw else self.output_dir
 
     @property
+    def profile_output_dir(self) -> Path:
+        """Where the active profile's job folders go (see ProfileRegistry.output_sub)."""
+        return self.effective_output_dir / ProfileRegistry(self.data_dir).output_sub()
+
+    @property
     def effective_extra_docs_dir(self) -> Path | None:
         """Optional folder containing user's extra application documents (transcripts, certificates...)."""
         raw = self.extra_docs_dir.strip()

@@ -33,6 +33,7 @@ from tailrd.pipeline import (
     font_range,
     languages_of,
 )
+from tailrd.profile.registry import ProfileRegistry
 from tailrd.profile.store import ProfileStore
 from tailrd.render.chromium import ChromiumRenderer
 from tailrd.render.context import cv_context
@@ -248,7 +249,8 @@ def generate_master_cv(
     if synced.warning:
         warnings.append(synced.warning)
     slug = role_slug(role)
-    out_dir = synced.active_dir / MASTER_CV_DIR / slug
+    own_dir = synced.active_dir / ProfileRegistry(settings.data_dir).output_sub()
+    out_dir = own_dir / MASTER_CV_DIR / slug
     ensure_inside(synced.active_dir, out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     place = profile.preferences.default_place or profile.contact.address.city or ""

@@ -106,7 +106,7 @@ tailrd/
         parser.py            text -> Profile (LLM with rule-based fallback)
         rules.py  dateparse.py   rule-based CV reading and date parsing
         store.py             atomic JSON read/write, wipe
-        registry.py          several profiles and the active one
+        registry.py          several profiles, the active one, and what a complete switch separates
         service.py           profile use cases shared by API and CLI
         diff.py              structural diff for the review screen
         edit.py              edit single fields by path

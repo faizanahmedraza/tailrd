@@ -7,6 +7,7 @@ from typer.testing import CliRunner
 from tailrd.cli import app
 from tailrd.config import get_settings
 from tailrd.models.profile import Contact, Profile
+from tailrd.profile.registry import ProfileRegistry
 from tailrd.profile.store import ProfileStore
 
 runner = CliRunner()
@@ -26,14 +27,20 @@ def test_list_new_use_and_delete(home: Path) -> None:
     assert "* default" in out and "My profile" in out
 
     ProfileStore(home / "data" / "profile").save(Profile(contact=Contact(full_name="Main Person")))
-    made = runner.invoke(app, ["profile", "new", "Data roles", "--copy"])
+    made = runner.invoke(app, ["profile", "new", "Data roles", "--copy"], input="n\n")
     assert made.exit_code == 0 and "switched to it" in made.output
     listing = runner.invoke(app, ["profile", "list"]).output
     assert "* data-roles" in listing and "  default" in listing
     shown = runner.invoke(app, ["profile", "show"]).output
     assert "Main Person" in shown  # the copy carries the data
 
-    assert runner.invoke(app, ["profile", "use", "default"]).exit_code == 0
+    asked = runner.invoke(app, ["profile", "use", "default"], input="y\n")
+    assert asked.exit_code == 0 and "Complete switch" in asked.output
+    assert ProfileRegistry(home / "data").separate
+    unanswered = runner.invoke(app, ["profile", "use", "data-roles"])
+    assert unanswered.exit_code == 1 and ProfileRegistry(home / "data").active_id == "default"
+    assert runner.invoke(app, ["profile", "use", "default", "--profile-only"]).exit_code == 0
+    assert not ProfileRegistry(home / "data").separate
     assert "* default" in runner.invoke(app, ["profile", "list"]).output
     bad = runner.invoke(app, ["profile", "use", "nope"])
     assert bad.exit_code == 1 and "does not exist" in bad.output

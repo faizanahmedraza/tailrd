@@ -32,7 +32,7 @@ CREATE TABLE status_history (
     at TEXT
 )
 """
-DETAIL_COLUMNS = ("job_url", "source", "salary", "files_sent", "cv_version")
+DETAIL_COLUMNS = ("job_url", "source", "salary", "files_sent", "cv_version", "profile")
 
 
 def _add_history(conn: sqlite3.Connection) -> None:

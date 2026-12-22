@@ -37,6 +37,7 @@ class Application(TailrdModel):
     salary: str = ""  # salary given in the application; never sent to an AI
     files_sent: str = ""  # names of the files uploaded, comma separated
     cv_version: str = ""  # layout, language and length of the CV, set by the run
+    profile: str = ""  # id of the profile it was made with; empty: before this was noted
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     # Last change of any field (status, notes, dates, files); set by TrackerRepo on every write.
     updated_at: datetime | None = None

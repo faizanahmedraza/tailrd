@@ -70,10 +70,10 @@ def test_reimport_shows_diff_and_never_overwrites_silently(isolated_data: Path) 
 
 def test_reimport_can_go_into_a_new_profile(isolated_data: Path) -> None:
     run("profile", "import", str(FIX / "cv_en.txt"), "-y")
-    r = run("profile", "import", str(FIX / "cv_de.txt"), input="n\nGerman roles\ny\n")
+    r = run("profile", "import", str(FIX / "cv_de.txt"), input="n\nGerman roles\ny\nn\n")
     assert r.exit_code == 0 and "new profile" in r.output, r.output
     assert "Lena Schneider" in run("profile", "show").output
-    run("profile", "use", "default")
+    run("profile", "use", "default", "--profile-only")
     assert "Alex Morgan" in run("profile", "show").output
 
 

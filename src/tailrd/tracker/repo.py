@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Iterable
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 from tailrd.errors import ProfileValidationError
 from tailrd.jd.slug import role_key
 from tailrd.models.application import Application, Status, StatusStep
+from tailrd.profile.registry import ProfileRegistry
 from tailrd.tracker.db import connect
 
 FOLLOW_UP_DAYS = 7
@@ -49,6 +51,7 @@ def _row(r: sqlite3.Row) -> Application:
         salary=r["salary"],
         files_sent=r["files_sent"],
         cv_version=r["cv_version"],
+        profile=r["profile"],
         created_at=datetime.fromisoformat(r["created_at"]),
         updated_at=datetime.fromisoformat(r["updated_at"] or r["created_at"]),
     )
@@ -87,15 +90,22 @@ def _default_follow_up_at(today: date) -> datetime | None:
 class TrackerRepo:
     def __init__(self, db_path: Path) -> None:
         self.db_path = db_path
+        self.profiles = ProfileRegistry(db_path.parent)
+
+    def _shown(self, rows: Iterable[sqlite3.Row]) -> list[Application]:
+        """After a complete profile switch, only the active profile's applications."""
+        visible = self.profiles.visible()
+        return [a for a in map(_row, rows) if visible(a.profile)]
 
     def add(self, app: Application) -> Application:
+        app = app.model_copy(update={"profile": app.profile or self.profiles.active_id})
         follow_up_on = app.follow_up_on or (app.follow_up_at.date() if app.follow_up_at else None)
         with connect(self.db_path) as conn:
             cur = conn.execute(
                 "INSERT INTO applications (company, role, job_id, jd_hash, status, applied_on,"
                 " applied_at, notes, run_dir, created_at, follow_up_on, follow_up_at, updated_at,"
-                " job_url, source, salary, files_sent, cv_version)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " job_url, source, salary, files_sent, cv_version, profile)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     app.company,
                     app.role,
@@ -115,6 +125,7 @@ class TrackerRepo:
                     app.salary,
                     app.files_sent,
                     app.cv_version,
+                    app.profile,
                 ),
             )
             if cur.lastrowid is not None:
@@ -127,13 +138,16 @@ class TrackerRepo:
                 }
             )
 
-    def list_all(self, status: Status | None = None) -> list[Application]:
+    def list_all(
+        self, status: Status | None = None, *, every_profile: bool = False
+    ) -> list[Application]:
         query = "SELECT * FROM applications"
         params: tuple[str, ...] = ()
         if status:
             query, params = query + " WHERE status = ?", (status,)
         with connect(self.db_path) as conn:
-            return [_row(r) for r in conn.execute(query + " ORDER BY id DESC", params)]
+            rows = conn.execute(query + " ORDER BY id DESC", params).fetchall()
+        return [_row(r) for r in rows] if every_profile else self._shown(rows)
 
     def get(self, app_id: int) -> Application | None:
         with connect(self.db_path) as conn:
@@ -326,7 +340,7 @@ class TrackerRepo:
             rows = conn.execute(
                 "SELECT * FROM applications WHERE jd_hash = ? ORDER BY id DESC", (jd_hash,)
             )
-            return [_row(r) for r in rows]
+            return self._shown(rows)
 
     def find_by_company_role(self, company: str, role: str) -> list[Application]:
         with connect(self.db_path) as conn:
@@ -335,7 +349,7 @@ class TrackerRepo:
                 " ORDER BY id DESC",
                 (company, role),
             )
-            return [_row(r) for r in rows]
+            return self._shown(rows)
 
     def find_existing(
         self, company: str, role: str, job_id: str, jd_hash: str, *, job_id_is_real: bool
@@ -354,4 +368,4 @@ class TrackerRepo:
                 " ORDER BY id DESC",
                 (company, job_id),
             ).fetchall()
-        return next((a for a in map(_row, rows) if role_key(a.role) == key), None)
+        return next((a for a in self._shown(rows) if role_key(a.role) == key), None)

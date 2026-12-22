@@ -52,6 +52,23 @@ def _save_with_confirmation(new: Profile, yes: bool) -> None:
     typer.echo(f"Saved ({len(changes)} changes).")
 
 
+def _ask_separate(name: str) -> bool:
+    typer.echo(
+        "Complete switch: this profile has its own applications, unfinished jobs and search\n"
+        "preferences; those of the other profiles are hidden, not deleted.\n"
+        "Profile only: all profiles share them. Saved answers always follow the profile."
+    )
+    return typer.confirm(f'Complete switch to "{name}"? (No switches only the profile)')
+
+
+def _mode_text(separate: bool) -> str:
+    return (
+        "It has its own applications, unfinished jobs and search preferences."
+        if separate
+        else "Applications, unfinished jobs and search preferences are shared by all profiles."
+    )
+
+
 @profile_app.command("import")
 @handle_errors
 def import_cv(
@@ -101,9 +118,11 @@ def import_cv(
         if not yes and not typer.confirm(f'Create the profile "{new_profile}" from this CV?'):
             typer.echo("Cancelled. Nothing was changed.")
             raise typer.Exit(1)
-        registry.switch(registry.create(new_profile).id)
+        separate = registry.separate if yes else _ask_separate(new_profile)
+        registry.switch(registry.create(new_profile).id, separate=separate)
         make_service().commit(result.profile, confirm=True)
         typer.echo(f'Saved as the new profile "{new_profile}" and switched to it.')
+        typer.echo(_mode_text(separate))
     else:
         _save_with_confirmation(result.profile, yes)
     make_service().store.save_source(upload[1], upload[0])
@@ -352,14 +371,28 @@ def list_profiles() -> None:
     active = registry.active_id
     for p in registry.list():
         typer.echo(f"{'*' if p.id == active else ' '} {p.id:<20} {p.name}")
+    if len(registry.list()) > 1:
+        typer.echo(_mode_text(registry.separate).replace("It has", "Each profile has"))
 
 
 @profile_app.command("use")
 @handle_errors
-def use_profile(profile_id: str = typer.Argument(..., help="Id shown by `profile list`.")) -> None:
-    """Make another profile the active one."""
-    info = ProfileRegistry(get_settings().data_dir).switch(profile_id)
-    typer.echo(f"Now using '{info.name}'.")
+def use_profile(
+    profile_id: str = typer.Argument(..., help="Id shown by `profile list`."),
+    separate: bool | None = typer.Option(
+        None,
+        "--complete/--profile-only",
+        help="Complete switch (own applications, unfinished jobs and search preferences) or "
+        "only the profile (shared by all). Asked when left out.",
+    ),
+) -> None:
+    """Make another profile the active one: a complete switch, or only the profile."""
+    registry = ProfileRegistry(get_settings().data_dir)
+    info = registry.get(profile_id)
+    if separate is None:
+        separate = _ask_separate(info.name)
+    registry.switch(info.id, separate=separate)
+    typer.echo(f"Now using '{info.name}'. {_mode_text(separate)}")
 
 
 @profile_app.command("new")
@@ -367,12 +400,20 @@ def use_profile(profile_id: str = typer.Argument(..., help="Id shown by `profile
 def new_profile(
     name: str = typer.Argument(..., help="Name of the new profile."),
     copy: bool = typer.Option(False, "--copy", help="Start from a copy of the active profile."),
+    separate: bool | None = typer.Option(
+        None,
+        "--complete/--profile-only",
+        help="Complete switch (own applications, unfinished jobs and search preferences) or "
+        "only the profile (shared by all). Asked when left out.",
+    ),
 ) -> None:
     """Add a profile and switch to it."""
     registry = ProfileRegistry(get_settings().data_dir)
+    if separate is None:
+        separate = _ask_separate(clean_name(name))
     info = registry.create(name, copy_from=registry.active_id if copy else None)
-    registry.switch(info.id)
-    typer.echo(f"Created '{info.name}' ({info.id}) and switched to it.")
+    registry.switch(info.id, separate=separate)
+    typer.echo(f"Created '{info.name}' ({info.id}) and switched to it. {_mode_text(separate)}")
 
 
 @profile_app.command("remove")

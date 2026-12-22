@@ -107,6 +107,9 @@ class ProfileSummary(BaseModel):
     note: str = "Name, contact details, photo, signature and personal fields are never shared."
 
 
+SwitchMode = Literal["complete", "profile_only"]
+
+
 class ProfileItem(BaseModel):
     id: str
     name: str
@@ -428,8 +431,9 @@ def list_profiles(ctx: McpContext) -> list[ProfileItem]:
     return [ProfileItem(id=p.id, name=p.name, active=p.id == active) for p in reg.list()]
 
 
-def use_profile(ctx: McpContext, profile_id: str) -> ProfileItem:
-    info = ProfileRegistry(ctx.settings.data_dir).switch(profile_id)
+def use_profile(ctx: McpContext, profile_id: str, switch: SwitchMode) -> ProfileItem:
+    registry = ProfileRegistry(ctx.settings.data_dir)
+    info = registry.switch(profile_id, separate=switch == "complete")
     return ProfileItem(id=info.id, name=info.name, active=True)
 
 
@@ -789,7 +793,7 @@ def search_jobs(
             locations=locations or [],
         )  # fmt: skip
     else:
-        saved = SearchPreferencesStore(settings.data_dir / "job_search.json").get(
+        saved = SearchPreferencesStore(ProfileRegistry(settings.data_dir).search_prefs_path()).get(
             preference_name or None
         )
         if saved is None:

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.39.0 (2026-12-22)
+
+- **Switching profiles asks what to switch:** a *complete switch* gives the profile its own applications, unfinished jobs, search preferences and job folders (`output/_Profiles/<id>/`); *profile only* keeps them shared by all profiles, as before. Saved answers, photo, signature and documents always follow the profile. The web UI, `tailrd profile use/new` (`--complete` / `--profile-only`) and the MCP tool `use_profile` (`switch`) all ask. Nothing is moved or deleted: applications from before this belong to the first profile, and those of a deleted profile show up there (`profile/registry.py`, `tracker/repo.py`, `jd/drafts.py`).
+- **Contact name:** a team label or job title after the name ("David Mente Hiring team", "Markus Cremer CEO") is no longer taken as part of it, so a letter no longer starts with "Dear Markus Cremer CEO" (`jd/rules.py`).
+- **Job level:** a title with "Internal" or "International" is no longer rated as an internship, which lowered its fit score (`jd/rules.py`).
+- **CV import review form:** included **References** in `review_form.py` so references can be added or edited on the import review screen (`test_review_form.py`).
+
 ## 0.38.0 (2026-12-22)
 
 - **Profile References section:** Added a local-only **References** section (`Reference`: full name, working relationship, contact number, and email) across `models/profile.py`, `/profile` Web UI (`profile_view.py`, `profile_forms.py`, `profile.html`), `profile/edit.py` (`ref-1`, `ref-2`, ...), `tailrd profile show`, and `tailrd profile portal-fields` (`profile/documents.py`, `cli_profile.py`). Protected reference names, emails, and phone numbers in `llm/payload.py` so they never enter LLM requests or MCP outputs (`test_profile_cards.py`, `test_payload.py`, `test_portal_documents.py`).

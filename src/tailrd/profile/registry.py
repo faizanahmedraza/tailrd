@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 import shutil
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -15,6 +16,7 @@ DEFAULT_ID = "default"
 DEFAULT_NAME = "My profile"
 MAX_PROFILES = 12
 MAX_NAME = 60
+OUTPUT_SUB = "_Profiles"  # folder in the output folder for profiles that keep their own jobs
 
 
 @dataclass(frozen=True)
@@ -64,8 +66,21 @@ class ProfileRegistry:
             active = profiles[0].id
         return active, profiles
 
-    def _save(self, active: str, profiles: list[ProfileInfo]) -> None:
-        data = {"active": active, "profiles": [{"id": p.id, "name": p.name} for p in profiles]}
+    @property
+    def separate(self) -> bool:
+        """True after a complete switch: each profile sees only its own applications, unfinished
+        jobs and search preferences. False: all profiles share them."""
+        try:
+            return json.loads(self.path.read_text(encoding="utf-8")).get("separate") is True
+        except (OSError, ValueError, AttributeError):
+            return False
+
+    def _save(self, active: str, profiles: list[ProfileInfo], separate: bool | None = None) -> None:
+        data = {
+            "active": active,
+            "separate": self.separate if separate is None else separate,
+            "profiles": [{"id": p.id, "name": p.name} for p in profiles],
+        }
         write_atomic(self.path, json.dumps(data, indent=2, ensure_ascii=False).encode("utf-8"))
 
     def list(self) -> list[ProfileInfo]:
@@ -92,10 +107,35 @@ class ProfileRegistry:
     def active_dir(self) -> Path:
         return self.dir_of(self.active_id)
 
-    def switch(self, profile_id: str) -> ProfileInfo:
+    def switch(self, profile_id: str, *, separate: bool | None = None) -> ProfileInfo:
+        """separate: True for a complete switch, False for the profile only, None as it was."""
         info = self.get(profile_id)
-        self._save(info.id, self.list())
+        self._save(info.id, self.list(), separate)
         return info
+
+    def visible(self) -> Callable[[str], bool]:
+        """Whether a job made with this profile id is shown now. The first profile also shows
+        jobs without an owner (made before profiles were noted, or of a deleted profile)."""
+        active, profiles = self._load()
+        if not self.separate:
+            return lambda _owner: True
+        others = {p.id for p in profiles} - {active}
+        first = active == profiles[0].id
+        return lambda owner: owner == active or (first and owner not in others)
+
+    def output_sub(self) -> Path:
+        """Where this profile's job folders go inside the output folder, so that the same job
+        applied for with two separate profiles keeps two sets of documents."""
+        active, profiles = self._load()
+        if not self.separate or active == profiles[0].id:
+            return Path()
+        return Path(OUTPUT_SUB) / active
+
+    def search_prefs_path(self) -> Path:
+        own = self.active_dir() / "job_search.json"
+        if self.separate and (self.active_id != self.list()[0].id or own.is_file()):
+            return own
+        return self.data_dir / "job_search.json"
 
     def create(self, name: str, *, copy_from: str | None = None) -> ProfileInfo:
         name = clean_name(name)

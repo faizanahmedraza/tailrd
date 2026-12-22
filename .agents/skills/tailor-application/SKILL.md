@@ -113,6 +113,11 @@ when it is used from the start. The models Tailrd itself uses are `TAILRD_LLM_WR
    `tailrd profile summary --json` (privacy-filtered: no name, contact or birth data).
 2. **A profile exists:** pick the active one automatically and tell the user which one
    (*"Using your active profile `default` (My profile). Say so if you want another one."*).
+   **When the user wants another profile**, ask which switch they want, then continue the work:
+   a *complete switch* (the profile has its own applications, unfinished jobs and search
+   preferences; the others' are hidden, not deleted) or *only the profile* (all profiles share
+   them). MCP `use_profile(id, switch="complete" | "profile_only")`, CLI
+   `tailrd profile use <id> --complete` / `--profile-only`. Saved answers always follow the profile.
 3. **No profile yet:** offer two ways and let the user choose:
    - They create it themselves in the web UI: `tailrd serve`, then open http://127.0.0.1:8000.
    - They give you their CV/resume file (PDF, DOCX or text) and you create it:

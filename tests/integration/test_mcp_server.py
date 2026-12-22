@@ -25,6 +25,7 @@ from tailrd.mcp_server.server import build_server
 from tailrd.mcp_server.service import McpContext, guard_output, profile_summary
 from tailrd.models.profile import Profile
 from tailrd.profile.edit import set_value
+from tailrd.profile.registry import ProfileRegistry
 from tailrd.profile.rules import parse_with_rules
 from tailrd.profile.store import ProfileStore
 
@@ -380,3 +381,17 @@ def test_tailrd_mcp_runs_over_stdio(tmp_path: Path) -> None:
     names, layouts = asyncio.run(run())
     assert "generate_application" in names
     assert data(layouts)
+
+
+def test_use_profile_needs_the_users_choice_of_switch(tmp_path: Path) -> None:
+    ctx, _profile = make_ctx(tmp_path)
+    registry = ProfileRegistry(ctx.settings.data_dir)
+    registry.create("Second")
+
+    async def steps(c: Client) -> bool:
+        unasked = await c.call_tool("use_profile", {"profile_id": "second"})
+        await c.call_tool("use_profile", {"profile_id": "second", "switch": "complete"})
+        return bool(unasked.is_error)
+
+    assert call(ctx, steps)
+    assert registry.active_id == "second" and registry.separate
