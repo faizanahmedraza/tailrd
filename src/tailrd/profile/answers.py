@@ -66,6 +66,10 @@ class AnswersLog:
         self._save([*records, rec])
         return rec
 
+    def forget(self, question_keys: set[str]) -> None:
+        """Delete every record of these questions, so that no older answer comes back."""
+        self._save([r for r in self.load() if r.question_key not in question_keys])
+
     def latest(self, question_key: str) -> AnswerRecord | None:
         matches = [r for r in self.load() if r.question_key == question_key]
         return matches[-1] if matches else None

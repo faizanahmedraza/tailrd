@@ -6,6 +6,7 @@ from typer.testing import CliRunner
 
 from tailrd.cli import app
 from tailrd.config import get_settings
+from tailrd.profile.answers import AnswersLog
 
 FIX = Path(__file__).parent.parent / "fixtures"
 runner = CliRunner()
@@ -96,3 +97,21 @@ def test_paste_import(isolated_data: Path) -> None:
     r = run("profile", "import", "--paste", "-y", input=text)
     assert r.exit_code == 0, r.output
     assert "Lena Schneider" in run("profile", "show").output
+
+
+def test_forget_answers(isolated_data: Path) -> None:
+    assert run("profile", "import", str(FIX / "cv_en.txt"), "-y").exit_code == 0
+    log = AnswersLog(isolated_data / "profile" / "answers.json")
+    log.record("rust", "Rust?", "One year", save_to_profile=True)
+    log.record("temp", "Only for one job?", "Yes")  # not saved, so it has no number
+    log.record("excel", "Excel?", "Five years", save_to_profile=True)
+    log.record("rust", "Rust?", "Two years", save_to_profile=True)
+
+    r = run("profile", "forget-answers", "ans-1", "ans-9", "-y")
+    assert r.exit_code != 0 and "ans-9" in r.output and len(log.load()) == 4
+    assert run("profile", "forget-answers", "ans-1", input="n\n").exit_code == 1
+    assert len(log.load()) == 4
+
+    r = run("profile", "forget-answers", "ans-1", "-y")
+    assert r.exit_code == 0 and "Rust?" in r.output
+    assert [a.question_key for a in log.load()] == ["temp", "excel"]

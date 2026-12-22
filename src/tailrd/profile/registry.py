@@ -16,6 +16,7 @@ DEFAULT_ID = "default"
 DEFAULT_NAME = "My profile"
 MAX_PROFILES = 12
 MAX_NAME = 60
+ROLES_FILE = "suggested_roles.json"
 OUTPUT_SUB = "_Profiles"  # folder in the output folder for profiles that keep their own jobs
 
 
@@ -111,7 +112,23 @@ class ProfileRegistry:
         """separate: True for a complete switch, False for the profile only, None as it was."""
         info = self.get(profile_id)
         self._save(info.id, self.list(), separate)
+        if self.separate:
+            self._drop_copied_roles(info.id)
         return info
+
+    def _drop_copied_roles(self, profile_id: str) -> None:
+        """Copies made up to 0.39.1 took over the role suggestions. A copy is always listed after
+        its source, so only a file that an earlier profile still has is removed."""
+        own = self.dir_of(profile_id) / ROLES_FILE
+        if not own.is_file():
+            return
+        for p in self.list():
+            if p.id == profile_id:
+                return
+            source = self.dir_of(p.id) / ROLES_FILE
+            if source.is_file() and source.read_bytes() == own.read_bytes():
+                own.unlink()
+                return
 
     def visible(self) -> Callable[[str], bool]:
         """Whether a job made with this profile id is shown now. The first profile also shows
@@ -153,7 +170,9 @@ class ProfileRegistry:
         if copy_from is not None:
             source = self.dir_of(self.get(copy_from).id)
             if source.is_dir():
-                shutil.copytree(source, self.dir_of(new_id), dirs_exist_ok=True)
+                # role suggestions describe the old profile, the copy is made to be changed
+                skip = shutil.ignore_patterns(ROLES_FILE)
+                shutil.copytree(source, self.dir_of(new_id), dirs_exist_ok=True, ignore=skip)
         self._save(active, [*profiles, info])
         return info
 

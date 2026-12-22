@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.39.2 (2026-12-22)
+
+- **Delete saved answers:** `tailrd profile forget-answers ans-3 ans-7` deletes answers of the active profile by the ids `profile summary` shows (`cli_profile.py`, `profile/answers.py`).
+- **Copying a profile** no longer takes over the best-fit role suggestions of the old profile, and a complete switch clears the ones an earlier copy took over (`profile/registry.py`).
+
 ## 0.39.1 (2026-12-22)
 
 - **Pages load faster when Ollama is not running:** on Windows the search for a local Ollama took up to 3 seconds on pages that compare a job with your profile, whatever AI provider was set. It now gives up after 0.3 seconds per address (`llm/ollama.py`).

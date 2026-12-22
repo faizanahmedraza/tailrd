@@ -18,7 +18,7 @@ The details behind the short [README](../README.md). Start there if you are new.
 
 **Backup:** **Settings → Backup and restore** (or `tailrd backup E:\` and `tailrd restore <file>`) saves your profiles, tracker, answers, documents, and settings in one ZIP file so you can move or restore them safely. It leaves out API keys, your Gmail app password, and your extra documents folder (the ZIP is not encrypted).
 
-**Switching profiles:** Tailrd asks what to switch. A **complete switch** gives the profile its own applications, unfinished jobs, search preferences and job folders (in `output/_Profiles/`); those of your other profiles are hidden, not deleted. **Profile only** keeps one shared list for all profiles. Saved answers, photo, signature and documents always follow the profile. After a complete switch, **Check Gmail** only looks for replies to the selected profile's applications.
+**Switching profiles:** Tailrd asks what to switch. A **complete switch** gives the profile its own applications, unfinished jobs, search preferences and job folders (in `output/_Profiles/`); those of your other profiles are hidden, not deleted. **Profile only** keeps one shared list for all profiles. Saved answers, photo, signature and documents always follow the profile. Best-fit roles do too: a copied profile starts without the suggestions of the old one. After a complete switch, **Check Gmail** only looks for replies to the selected profile's applications.
 
 ## Command line
 
@@ -29,6 +29,8 @@ tailrd profile use data-roles                 # switch profile; asks: complete s
 tailrd profile use data-roles --complete      # own applications, unfinished jobs and search preferences
 tailrd profile use data-roles --profile-only  # applications shared by all profiles
 tailrd profile new "Data roles" --copy        # add a profile, optionally a copy of the active one
+tailrd profile summary                        # facts and saved answers (ans-1, ans-2, ...) of the active profile
+tailrd profile forget-answers ans-3 ans-7     # delete saved answers of the active profile
 tailrd job check samples\jd_de.txt            # go or no-go before you spend AI credits
 tailrd job analyse samples\jd_de.txt          # read a job and answer questions
 tailrd apply samples\jd_de.txt --lang both    # CV, letter and report in one go

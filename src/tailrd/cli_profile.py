@@ -341,6 +341,28 @@ def delete(
     _save_with_confirmation(delete_value(profile, path), yes)
 
 
+@profile_app.command("forget-answers")
+@handle_errors
+def forget_answers(
+    ids: list[str] = typer.Argument(..., help="Ids shown by `profile summary`, e.g. ans-3 ans-7"),
+    yes: bool = typer.Option(False, "--yes", "-y", help="Do not ask for confirmation."),
+) -> None:
+    """Delete saved answers of the active profile."""
+    _, service = _require_profile()
+    log = AnswersLog(service.store.answers_path)
+    saved = {f"ans-{i}": r for i, r in enumerate(log.answered_records(only_saved=True), 1)}
+    unknown = [i for i in ids if i not in saved]
+    if unknown:
+        raise ProfileValidationError(f"No saved answer {', '.join(unknown)}. Nothing was deleted.")
+    for i in dict.fromkeys(ids):
+        typer.echo(f"  [{i}] {saved[i].question}")
+    if not yes and not typer.confirm("Delete these answers?"):
+        typer.echo("Cancelled. Nothing was deleted.")
+        raise typer.Exit(1)
+    log.forget({saved[i].question_key for i in ids})
+    typer.echo(f"Deleted {len(set(ids))} answers. The remaining ones are numbered anew.")
+
+
 @profile_app.command("wipe")
 @handle_errors
 def wipe(

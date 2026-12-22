@@ -49,8 +49,29 @@ def test_create_switch_rename_and_separate_folders(tmp_path: Path) -> None:
 def test_copy_duplicates_the_data(tmp_path: Path) -> None:
     reg = ProfileRegistry(tmp_path)
     ProfileStore(reg.dir_of("default")).save(make_profile("Main Person"))
+    roles = "suggested_roles.json"
+    (reg.dir_of("default") / roles).write_text("{}", encoding="utf-8")
     copy = reg.create("Copy of main", copy_from="default")
+    assert not (reg.dir_of(copy.id) / roles).exists() and (reg.dir_of("default") / roles).exists()
     assert ProfileStore(reg.dir_of(copy.id)).load().contact.full_name == "Main Person"  # type: ignore[union-attr]
+
+
+def test_complete_switch_drops_copied_role_suggestions(tmp_path: Path) -> None:
+    reg = ProfileRegistry(tmp_path)
+    copy = reg.create("Copy")
+    main_roles, copy_roles = (reg.dir_of(i) / "suggested_roles.json" for i in ("default", copy.id))
+    for path in (main_roles, copy_roles):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("old", encoding="utf-8")
+    reg.switch("default", separate=True)
+    assert main_roles.is_file()  # the original is never touched
+    reg.switch(copy.id, separate=False)
+    assert copy_roles.is_file()
+    reg.switch(copy.id, separate=True)
+    assert not copy_roles.exists() and main_roles.is_file()
+    copy_roles.write_text("own", encoding="utf-8")
+    reg.switch(copy.id, separate=True)
+    assert copy_roles.is_file()
 
 
 def test_validation(tmp_path: Path) -> None:

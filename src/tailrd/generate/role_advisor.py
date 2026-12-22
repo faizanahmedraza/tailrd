@@ -33,7 +33,7 @@ from tailrd.pipeline import (
     font_range,
     languages_of,
 )
-from tailrd.profile.registry import ProfileRegistry
+from tailrd.profile.registry import ROLES_FILE, ProfileRegistry
 from tailrd.profile.store import ProfileStore
 from tailrd.render.chromium import ChromiumRenderer
 from tailrd.render.context import cv_context
@@ -160,7 +160,7 @@ def suggest_roles(profile: Profile, llm: LlmClient | None) -> SavedRoleSuggestio
 
 
 def suggestions_path(profile_dir: Path) -> Path:
-    return profile_dir / "suggested_roles.json"
+    return profile_dir / ROLES_FILE
 
 
 def load_suggestions(profile_dir: Path) -> SavedRoleSuggestions | None:
