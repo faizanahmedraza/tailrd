@@ -41,7 +41,8 @@ def test_every_section_and_property_is_in_the_form() -> None:
     sections = {s.key: s for s in review_sections(rich_profile(), LAYOUTS)}
     assert list(sections) == [
         "contact", "links", "summary", "experience", "education", "projects", "skills",
-        "certifications", "languages", "interests", "extras", "personal", "preferences",
+        "certifications", "languages", "interests", "references", "extras", "personal",
+        "preferences",
     ]  # fmt: skip
     exp = sections["experience"].entries[0].vals
     assert exp["end.year"] == "2024" and exp["start.month"] == "3" and "bullets" in exp
@@ -65,6 +66,8 @@ def test_edits_removals_and_new_entries_are_applied() -> None:
     form["skills.n0__name"] = "Zig"
     form["skills.n1__name"] = ""  # an untouched new entry is skipped
     form["interests.n0____value__"] = "Chess"
+    form["references.n0__name"] = "Dr. Maya Lin"
+    form["references.n0__relationship"] = "Former manager"
     form["contact__address.city"] = "Bonn"
     out = apply_review(p, form, LAYOUTS)
     assert out.experience[0].company == "Renamed GmbH"
@@ -72,6 +75,7 @@ def test_edits_removals_and_new_entries_are_applied() -> None:
     assert [s.name for s in out.skills][-1] == "Zig" and len(out.skills) == len(p.skills)
     assert out.skills[1].name != p.skills[1].name
     assert out.interests[-1] == "Chess" and out.contact.address.city == "Bonn"
+    assert len(out.references) == 1 and out.references[0].name == "Dr. Maya Lin"
     assert out.experience[0].id == p.experience[0].id
 
 

@@ -60,6 +60,12 @@ def test_contact_name_leaves_out_the_avatar_initials() -> None:
     assert find_contact("Contact: Dr. Jonas Tillges") == "Dr. Jonas Tillges"
 
 
+def test_contact_name_ends_at_the_line_and_before_a_team_label() -> None:
+    assert find_contact("Contact\nJonas Tillges\nHiring team") == "Jonas Tillges"
+    assert find_contact("Contact: Jonas Tillges\nMunich") == "Jonas Tillges"
+    assert find_contact("Contact: Jonas Tillges Hiring team") == "Jonas Tillges"
+
+
 LLM_REPLY = """{
   "company": "Contoso Ventures", "role_title": "Senior Data Analyst", "job_id": "ZZ-999",
   "location": "Atlantis", "seniority": "junior",

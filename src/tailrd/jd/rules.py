@@ -29,7 +29,9 @@ _CONTACT = re.compile(
     r"send\s+your\s+application\s+to|bewerbung\s+an|recruiter)\s*[:\s]\s*"
     # An avatar badge before the name ("JT Jonas Tillges" on JOIN) is not part of it.
     r"(?:(?P<initial>[A-ZÄÖÜ])[A-ZÄÖÜ]{1,2}\s+(?=(?P=initial)[a-zäöüß]))?"
-    r"(?P<name>(?:(?:Herr|Frau|Mr\.?|Ms\.?|Mrs\.?|Dr\.?)\s+)?[A-ZÄÖÜ][\wäöüß-]+(?:\s+[A-ZÄÖÜ][\wäöüß-]+){1,2})"
+    r"(?P<name>(?:(?:Herr|Frau|Mr\.?|Ms\.?|Mrs\.?|Dr\.?)\s+)?[A-ZÄÖÜ][\wäöüß-]+"
+    # The name ends with its line and before a team label ("Hiring team", "Recruiting").
+    r"(?:[^\S\n]+(?!(?:Hiring|Recruiting|Recruiter|Talent|HR)\b)[A-ZÄÖÜ][\wäöüß-]+){1,2})"
 )
 
 HEAD_TASKS = ("what you will do", "what you'll do", "responsibilities", "your tasks", "your role",

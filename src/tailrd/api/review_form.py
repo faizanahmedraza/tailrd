@@ -23,11 +23,12 @@ LISTS = {
     "certifications": "certifications",
     "languages": "languages",
     "interests": "interests",
+    "references": "references",
 }
 LABELS = {
     "links": "Link", "experience": "Experience", "education": "Education", "projects": "Project",
     "skills": "Skill", "certifications": "Certification", "languages": "Language",
-    "interests": "Interest",
+    "interests": "Interest", "references": "Reference",
 }  # fmt: skip
 
 
