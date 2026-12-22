@@ -43,6 +43,7 @@ ADD_TITLES = {
     "certifications": "Add certification",
     "languages": "Add language",
     "interests": "Add interest",
+    "references": "Add reference",
     "contact.links": "Add link",
 }
 
@@ -155,6 +156,19 @@ def build_sections(p: Profile) -> list[Section]:
         Card(text, [Row("Interest", text)], f"interests[{i}]", f"interests[{i}]")
         for i, text in enumerate(p.interests)
     ], "interests", "Interest"))  # fmt: skip
+    sections.append(Section("references", "References", [
+        Card(
+            r.name,
+            [
+                Row("Working relationship", _opt(r.relationship)),
+                Row("Contact number", _opt(r.phone)),
+                Row("Email", _opt(r.email)),
+            ],
+            f"references[{r.id}]",
+            f"references[{r.id}]",
+        )
+        for r in p.references
+    ], "references", "Reference"))  # fmt: skip
 
     x = p.extras
     sections.append(Section("extras", "Application details", [Card("Application details", [
@@ -181,6 +195,7 @@ def build_sections(p: Profile) -> list[Section]:
         Row("Nationality", _opt(pe.nationality)),
         Row("Marital status", _opt(pe.marital_status)),
         Row("Gender", _opt(pe.gender)),
+        Row("Pronouns", _opt(pe.pronouns)),
         Row("Sexual orientation", _opt(pe.sexual_orientation)),
         Row("Disability", _opt(pe.disability)),
         Row("Veteran status", _opt(pe.veteran_status)),

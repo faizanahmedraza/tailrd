@@ -203,12 +203,23 @@ def build_portal_fields(
             "nationality": per.nationality or "",
             "marital_status": per.marital_status or "",
             "gender": per.gender or "",
+            "pronouns": per.pronouns or "",
             "sexual_orientation": per.sexual_orientation or "",
             "disability": per.disability or "",
             "veteran_status": per.veteran_status or "",
             "race": per.race or "",
             "children_count": per.children_count or "",
         },
+        "references": [
+            {
+                "id": r.id,
+                "name": r.name,
+                "relationship": r.relationship or "",
+                "phone": r.phone or "",
+                "email": r.email or "",
+            }
+            for r in profile.references
+        ],
         "saved_answers": [
             {"key": r.question_key, "question": r.question, "answer": r.answer or ""}
             for r in answers

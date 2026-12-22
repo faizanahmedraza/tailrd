@@ -85,6 +85,24 @@ _KINDS: dict[str, tuple[CardField, ...]] = {
         CardField("level", "Level", "select", True, options=_opts(ch.LANGUAGE_LEVEL)),
     ),
     "interests": (CardField(VALUE_KEY, "Interest", required=True),),
+    "references": (
+        CardField("name", "Full name", required=True),
+        CardField(
+            "relationship",
+            "Working relationship",
+            hint="For example: Former manager at Acme GmbH, or Thesis supervisor.",
+        ),
+        CardField(
+            "phone",
+            "Contact number",
+            hint="Stays on this computer; never sent to an AI model.",
+        ),
+        CardField(
+            "email",
+            "Email",
+            hint="Stays on this computer; never sent to an AI model.",
+        ),
+    ),
     "links": (
         CardField("label", "Label", required=True, hint="For example LinkedIn."),
         CardField("url", "Address", required=True),
@@ -143,6 +161,7 @@ _KINDS: dict[str, tuple[CardField, ...]] = {
         CardField("nationality", "Nationality"),
         CardField("marital_status", "Marital status", "select", options=_opts(ch.MARITAL_STATUS)),
         CardField("gender", "Gender", "select", options=_opts(ch.GENDER)),
+        CardField("pronouns", "Pronouns", "select", options=_opts(ch.PRONOUNS)),
         CardField(
             "sexual_orientation",
             "Sexual orientation",
@@ -171,7 +190,9 @@ _KINDS: dict[str, tuple[CardField, ...]] = {
     ),
 }
 
-_ITEM = re.compile(r"^(experience|education|projects|certifications|skills|languages|interests)\[")
+_ITEM = re.compile(
+    r"^(experience|education|projects|certifications|skills|languages|interests|references)\["
+)
 _SINGLE = ("contact", "summary", "extras", "personal", "preferences")
 
 

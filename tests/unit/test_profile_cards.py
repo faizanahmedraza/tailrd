@@ -228,3 +228,62 @@ def test_delete_a_card_still_works(client: TestClient) -> None:
     before = len(saved(client).experience)
     client.post("/profile/delete", data={"path": "experience[exp-1]"})
     assert len(saved(client).experience) == before - 1
+
+
+def test_references_add_view_edit_and_delete(client: TestClient) -> None:
+    profile_page = client.get("/profile").text
+    assert 'id="row-references"' in profile_page
+    assert 'href="/profile/add/references"' in profile_page
+
+    add_page = client.get("/profile/add/references").text
+    for label in ("Full name", "Working relationship", "Contact number", "Email"):
+        assert label in add_page
+
+    added = client.post(
+        "/profile/add/references",
+        data={
+            "name": "Dr. Maya Lin",
+            "relationship": "Former manager at BrightMart",
+            "phone": "+44 7700 900456",
+            "email": "maya.lin@example.com",
+            "e1__name": "Thomas Weber",
+            "e1__relationship": "Thesis supervisor",
+            "e1__phone": "+49 170 1234567",
+            "e1__email": "t.weber@example.de",
+        },
+    )
+    assert added.status_code == 200
+    assert "Dr. Maya Lin" in added.text and "Former manager at BrightMart" in added.text
+    assert "+44 7700 900456" in added.text and "maya.lin@example.com" in added.text
+    refs = saved(client).references
+    assert [r.id for r in refs] == ["ref-1", "ref-2"]
+    assert refs[0].name == "Dr. Maya Lin" and refs[1].name == "Thomas Weber"
+
+    edited = client.post(
+        "/profile/edit-card",
+        data={
+            "path": "references[ref-1]",
+            "name": "Dr. Maya Lin",
+            "relationship": "VP of Analytics at BrightMart",
+            "phone": "+44 7700 900999",
+            "email": "maya.lin@example.com",
+        },
+    )
+    assert edited.status_code == 200
+    assert saved(client).references[0].relationship == "VP of Analytics at BrightMart"
+    assert saved(client).references[0].phone == "+44 7700 900999"
+
+    client.post("/profile/delete", data={"path": "references[ref-2]"})
+    assert [r.id for r in saved(client).references] == ["ref-1"]
+
+
+def test_personal_pronouns_select_and_save(client: TestClient) -> None:
+    page = client.get("/profile/edit-card", params={"path": "personal"}).text
+    assert 'name="pronouns"' in page and ">He/Him</option>" in page
+    ok = client.post(
+        "/profile/edit-card",
+        data={"path": "personal", "pronouns": "He/Him"},
+    )
+    assert ok.status_code == 200
+    assert saved(client).personal.pronouns == "He/Him"
+    assert "He/Him" in client.get("/profile").text

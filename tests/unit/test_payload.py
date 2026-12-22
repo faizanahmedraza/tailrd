@@ -5,8 +5,14 @@ import pytest
 from tailrd.errors import PrivacyViolationError
 from tailrd.llm.base import LlmRequest
 from tailrd.llm.fake import FakeLlmClient
-from tailrd.llm.payload import GuardedLlmClient, build_ledger, check_request, preview
-from tailrd.models.profile import Profile
+from tailrd.llm.payload import (
+    GuardedLlmClient,
+    build_ledger,
+    check_request,
+    preview,
+    redact_personal,
+)
+from tailrd.models.profile import Profile, Reference
 from tailrd.profile.edit import set_value
 from tailrd.profile.rules import parse_with_rules
 
@@ -21,6 +27,7 @@ def sensitive_profile() -> Profile:
         ("personal.nationality", "Liechtensteinerin"),
         ("personal.marital_status", "verwitwet"),
         ("personal.gender", "Non-binary"),
+        ("personal.pronouns", "He/Him"),
         ("personal.sexual_orientation", "Pansexual"),
         ("personal.disability", "Yes, I have a disability"),
         ("personal.veteran_status", "I am not a protected veteran"),
@@ -32,7 +39,19 @@ def sensitive_profile() -> Profile:
         ("extras.work_authorization", "EU citizen"),
     ]:
         p = set_value(p, path, value)
-    return p
+    return p.model_copy(
+        update={
+            "references": [
+                Reference(
+                    id="ref-1",
+                    name="Dr. Markus Bauer",
+                    relationship="Former Engineering Manager",
+                    phone="+49 170 9876543",
+                    email="markus.bauer@example.de",
+                )
+            ]
+        }
+    )
 
 
 def test_ledger_contains_work_history_but_nothing_private() -> None:
@@ -46,9 +65,10 @@ def test_ledger_contains_work_history_but_nothing_private() -> None:
     assert "EU citizen" in text and "Confirmed by the candidate" in text
     for secret in (
         "Lena Schneider", "lena.schneider@example.de", "2345678", "Lindenstraße", "80331",
-        "1990", "31.01", "Ulm", "Liechtensteinerin", "verwitwet", "Non-binary", "Pansexual",
+        "1990", "31.01", "Ulm", "Liechtensteinerin", "verwitwet", "Non-binary", "He/Him", "Pansexual",
         "Yes, I have a disability", "I am not a protected veteran", "Asian (Not Hispanic or Latino)",
         "photo.jpg", "signature.png", "99999",
+        "Dr. Markus Bauer", "markus.bauer@example.de", "9876543", "Former Engineering Manager",
     ):  # fmt: skip
         assert secret not in text, secret
 
@@ -71,6 +91,10 @@ def test_every_ledger_entry_has_a_unique_id() -> None:
         "born 31.01.1990",
         "photo.jpg attached",
         "signature.png attached",
+        "Reference: Dr. Markus Bauer",
+        "mail markus.bauer@example.de",
+        "call +49 170 9876543",
+        "call 0049 (170) 987 6543",
     ],
 )
 def test_guard_blocks_personal_data(leak: str) -> None:
@@ -80,6 +104,16 @@ def test_guard_blocks_personal_data(leak: str) -> None:
         client.complete_text(LlmRequest("system", f"text {leak} more"))
     with pytest.raises(PrivacyViolationError):
         check_request(LlmRequest(f"system {leak}", "user"), p)
+
+
+def test_redact_personal_masks_reference_details() -> None:
+    p = sensitive_profile()
+    redacted = redact_personal(
+        "Contact Dr. Markus Bauer at markus.bauer@example.de or +49 170 9876543.", p
+    )
+    assert "Dr. Markus Bauer" not in redacted
+    assert "markus.bauer@example.de" not in redacted
+    assert "+49 170 9876543" not in redacted
 
 
 def test_guard_passes_clean_requests_and_preview_matches_what_is_sent() -> None:

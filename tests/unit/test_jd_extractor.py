@@ -4,6 +4,7 @@ import pytest
 
 from tailrd.errors import JdIncompleteError, LlmUnavailableError
 from tailrd.jd.extractor import complete_jd, extract_jd, scan_injection
+from tailrd.jd.rules import find_contact
 from tailrd.llm.base import LlmRequest
 from tailrd.llm.fake import FakeLlmClient
 
@@ -49,6 +50,14 @@ def test_rules_extract_german_sample() -> None:
     assert "permit" in kinds and "years" in kinds and "language" in kinds
     assert [x.kind for x in jd.nice_to_have][1] == "cert"
     assert {"Python", "PostgreSQL", "Docker", "FastAPI", "Kubernetes"} <= set(jd.keywords)
+
+
+def test_contact_name_leaves_out_the_avatar_initials() -> None:
+    assert find_contact("Contact person\nJT\nJonas Tillges") == "Jonas Tillges"
+    assert find_contact("Ansprechpartnerin: ÄK Änne Maria Kurz") == "Änne Maria Kurz"
+    # Real names stay whole: no first name follows, or the initial differs.
+    assert find_contact("Recruiter: JT Johnson") == "JT Johnson"
+    assert find_contact("Contact: Dr. Jonas Tillges") == "Dr. Jonas Tillges"
 
 
 LLM_REPLY = """{

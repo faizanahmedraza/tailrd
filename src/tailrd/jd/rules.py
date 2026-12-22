@@ -27,7 +27,9 @@ _NO_PHOTO = re.compile(
 _CONTACT = re.compile(
     r"(?i:ansprechpartner(?:in)?(?:\s+ist)?|kontakt(?:person)?|contact(?:\s+person)?|"
     r"send\s+your\s+application\s+to|bewerbung\s+an|recruiter)\s*[:\s]\s*"
-    r"((?:(?:Herr|Frau|Mr\.?|Ms\.?|Mrs\.?|Dr\.?)\s+)?[A-ZÄÖÜ][\wäöüß-]+(?:\s+[A-ZÄÖÜ][\wäöüß-]+){1,2})"
+    # An avatar badge before the name ("JT Jonas Tillges" on JOIN) is not part of it.
+    r"(?:(?P<initial>[A-ZÄÖÜ])[A-ZÄÖÜ]{1,2}\s+(?=(?P=initial)[a-zäöüß]))?"
+    r"(?P<name>(?:(?:Herr|Frau|Mr\.?|Ms\.?|Mrs\.?|Dr\.?)\s+)?[A-ZÄÖÜ][\wäöüß-]+(?:\s+[A-ZÄÖÜ][\wäöüß-]+){1,2})"
 )
 
 HEAD_TASKS = ("what you will do", "what you'll do", "responsibilities", "your tasks", "your role",
@@ -45,7 +47,7 @@ def detect_no_photo(text: str) -> bool:
 
 def find_contact(text: str) -> str | None:
     match = _CONTACT.search(text)
-    return match.group(1).strip() if match else None
+    return match.group("name").strip() if match else None
 
 
 def detect_seniority(title: str, must_have: list[Requirement]) -> Seniority:

@@ -244,3 +244,34 @@ def test_find_application_pdfs_never_guesses_role_or_language(tmp_path: Path) ->
     (single / "Ada_Example_CV_Analyst.pdf").write_bytes(b"%PDF-single")
     cv, letter = find_application_pdfs(single, lang="en")
     assert cv is not None and cv.name == "Ada_Example_CV_Analyst.pdf" and letter is None
+
+
+def test_portal_fields_include_references() -> None:
+    from tailrd.models.profile import Personal, Reference
+
+    profile = Profile(
+        contact=Contact(full_name="Ada Lovelace"),
+        personal=Personal(pronouns="He/Him"),
+        references=[
+            Reference(
+                id="ref-1",
+                name="Charles Babbage",
+                relationship="Research collaborator",
+                phone="+44 20 7946 0011",
+                email="charles@example.org",
+            )
+        ],
+    )
+    fields = build_portal_fields(
+        profile, profile_id="default", profile_name="Default", answers=[], docs=[]
+    )
+    assert fields["personal_optional"]["pronouns"] == "He/Him"  # type: ignore[index]
+    assert fields["references"] == [
+        {
+            "id": "ref-1",
+            "name": "Charles Babbage",
+            "relationship": "Research collaborator",
+            "phone": "+44 20 7946 0011",
+            "email": "charles@example.org",
+        }
+    ]

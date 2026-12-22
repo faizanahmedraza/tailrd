@@ -12,7 +12,13 @@ from tailrd.errors import ProfileValidationError
 from tailrd.models.profile import Profile, split_full_name
 
 _TOKEN = re.compile(r"([A-Za-z_][\w]*)|\[([^\]]+)\]")
-_ID_PREFIX = {"experience": "exp", "education": "edu", "projects": "proj", "certifications": "cert"}
+_ID_PREFIX = {
+    "experience": "exp",
+    "education": "edu",
+    "projects": "proj",
+    "certifications": "cert",
+    "references": "ref",
+}
 _KEY_FIELDS = ("id", "name", "language", "label")
 
 

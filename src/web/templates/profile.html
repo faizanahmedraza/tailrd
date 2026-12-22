@@ -78,7 +78,7 @@
   </div>
 </div>
 
-{% set section_icons = {"contact": "person", "links": "link", "summary": "text", "experience": "work", "education": "school", "projects": "project", "skills": "skill", "certifications": "badge", "languages": "language", "interests": "heart", "extras": "form", "personal": "lock", "preferences": "sliders"} %}
+{% set section_icons = {"contact": "person", "links": "link", "summary": "text", "experience": "work", "education": "school", "projects": "project", "skills": "skill", "certifications": "badge", "languages": "language", "interests": "heart", "references": "person", "extras": "form", "personal": "lock", "preferences": "sliders"} %}
 {% for section in sections %}
 <div class="profile-section-wrap{% if section.add_path %} has-add{% endif %}">
 {# The Add link sits beside the summary, not inside it: a link in a <summary> is a control inside a control. #}

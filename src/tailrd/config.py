@@ -19,7 +19,7 @@ Provider = Literal["gemini", "openai", "anthropic", "ollama", "fake"]
 DEFAULT_WRITE_MODELS: dict[str, str] = {
     "gemini": "gemini-3.5-flash",
     "openai": "gpt-4.1",
-    "anthropic": "claude-sonnet-5-5",
+    "anthropic": "claude-sonnet-5-6",
     "ollama": "qwen3:14b",
     "fake": "fake",
 }

@@ -43,6 +43,15 @@ SKILL_LEVEL = ["Beginner", "Intermediate", "Advanced", "Expert"]
 LANGUAGE_LEVEL = ["A1", "A2", "B1", "B2", "C1", "C2", "native"]
 MARITAL_STATUS = ["Single", "Married", "Registered partnership", "Divorced", "Widowed"]
 GENDER = ["Male", "Female", "Non-binary", "Other", "Prefer not to say"]
+PRONOUNS = [
+    "He/Him",
+    "She/Her",
+    "They/Them",
+    "He/They",
+    "She/They",
+    "Other",
+    "Prefer not to say",
+]
 SEXUAL_ORIENTATION = [
     "Heterosexual / Straight",
     "Gay or Lesbian",

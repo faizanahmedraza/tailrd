@@ -123,6 +123,8 @@ def forbidden_values(profile: Profile) -> list[str]:
         p.photo_file or "",
         p.signature_file or "",
     ]
+    for ref in profile.references:
+        values += [ref.name, ref.email or ""]
     if p.birth_date:
         d: date = p.birth_date
         values += [
@@ -133,14 +135,15 @@ def forbidden_values(profile: Profile) -> list[str]:
     return [v for v in (s.strip() for s in values) if len(v) >= 4]
 
 
-def _phone_digits(profile: Profile) -> str:
-    digits = _DIGITS.sub("", profile.contact.phone or "")
-    return digits if len(digits) >= 7 else ""
+def _phone_digits_list(profile: Profile) -> list[str]:
+    raw_phones = [profile.contact.phone or "", *(r.phone or "" for r in profile.references)]
+    return [digits for raw in raw_phones if len(digits := _DIGITS.sub("", raw)) >= 7]
 
 
 def redact_personal(text: str, profile: Profile, replacement: str = "[kept private]") -> str:
     """Replace any personal values from `profile` in `text` before exposing it to an agent."""
-    values = [*forbidden_values(profile), (profile.contact.phone or "").strip()]
+    raw_phones = [profile.contact.phone or "", *(r.phone or "" for r in profile.references)]
+    values = [*forbidden_values(profile), *(p.strip() for p in raw_phones)]
     for value in sorted({v for v in values if len(v) >= 4}, key=len, reverse=True):
         text = re.sub(re.escape(value), replacement, text, flags=re.IGNORECASE)
     return text
@@ -156,12 +159,13 @@ def check_request(req: LlmRequest, profile: Profile) -> None:
                 "A request was stopped because it contained personal data that must stay on this computer.",
                 detail="forbidden value found in LLM request",
             )
-    phone = _phone_digits(profile)
-    if phone and phone in _DIGITS.sub("", haystack):
-        raise PrivacyViolationError(
-            "A request was stopped because it contained a phone number.",
-            detail="phone number in request",
-        )
+    haystack_digits = _DIGITS.sub("", haystack)
+    for phone in _phone_digits_list(profile):
+        if phone in haystack_digits:
+            raise PrivacyViolationError(
+                "A request was stopped because it contained a phone number.",
+                detail="phone number in request",
+            )
 
 
 class GuardedLlmClient:

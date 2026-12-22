@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.38.0 (2026-12-22)
+
+- **Profile References section:** Added a local-only **References** section (`Reference`: full name, working relationship, contact number, and email) across `models/profile.py`, `/profile` Web UI (`profile_view.py`, `profile_forms.py`, `profile.html`), `profile/edit.py` (`ref-1`, `ref-2`, ...), `tailrd profile show`, and `tailrd profile portal-fields` (`profile/documents.py`, `cli_profile.py`). Protected reference names, emails, and phone numbers in `llm/payload.py` so they never enter LLM requests or MCP outputs (`test_profile_cards.py`, `test_payload.py`, `test_portal_documents.py`).
+- **Profile Pronouns field:** Added an optional local-only **Pronouns** dropdown (`He/Him`, `She/Her`, `They/Them`, `He/They`, `She/They`, `Other`, `Prefer not to say`) under **Profile → Personal details** and `portal-fields` (`models/profile.py`, `profile/choices.py`, `profile_view.py`, `profile_forms.py`, `profile/documents.py`).
+- **Contact name:** the initials badge some job boards show before a name (JOIN: "JT Jonas Tillges") is no longer taken as part of it, so a letter no longer starts with "Dear JT Jonas Tillges" (`jd/rules.py`).
+- **Default Anthropic write model:** Updated `DEFAULT_WRITE_MODELS["anthropic"]` to `claude-sonnet-5-6` in `config.py`, `settings.html`, and `test_config.py`.
+
 ## 0.37.2 (2026-12-21)
 
 - **Check Gmail** no longer reads a receipt as a rejection when it only says what silence would mean ("if you have not heard from us after 2 weeks, ... we would not be able to move forward"). It also no longer matches an email to an application sent after it, to an employer that runs a recruiting system (mail for other companies via Ashby or Personio), or to a company because of an everyday word ("for the future" and Future Electronics) or its first word in another address (Trust In SODA and trustpilot.com), and a job board email that names another employer no longer matches by job title. An email already recorded for one application is no longer used for another one at the same company, or for one you have set back. `tailrd tracker scan-mail` shows the sender and subject of each proposal.

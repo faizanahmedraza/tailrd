@@ -137,6 +137,11 @@ def show(
     )
     typer.echo(f"Certifications: {', '.join(x.name for x in profile.certifications) or '-'}")
     typer.echo(f"Projects: {', '.join(p.name for p in profile.projects) or '-'}")
+    if profile.references:
+        typer.echo("References:")
+        for r in profile.references:
+            rel = f" ({r.relationship})" if r.relationship else ""
+            typer.echo(f"  [{r.id}] {r.name}{rel}  <{r.email or '-'}>  {r.phone or '-'}")
 
 
 @profile_app.command("summary")
@@ -226,6 +231,11 @@ def portal_fields(
     typer.echo(f"Name: {c.full_name or '-'} | Email: {c.email or '-'} | Phone: {c.phone or '-'}")
     for ln in c.links:
         typer.echo(f"Link ({ln.label}): {ln.url}")
+    if profile.references:
+        typer.echo(f"References: {len(profile.references)}")
+        for r in profile.references:
+            rel = f" ({r.relationship})" if r.relationship else ""
+            typer.echo(f"  - {r.name}{rel} | {r.phone or '-'} | {r.email or '-'}")
     typer.echo(f"Additional documents: {len(docs)}")
     for d in docs:
         typer.echo(f"  - {d.name} ({d.source}: {d.path})")

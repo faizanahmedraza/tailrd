@@ -146,6 +146,16 @@ class Extras(TailrdModel):
     consent_automated_screening: str | None = None
 
 
+class Reference(TailrdModel):
+    """Professional or personal reference contact. Stays local; never sent to the LLM."""
+
+    id: str
+    name: str
+    relationship: str | None = None
+    phone: str | None = None
+    email: str | None = None
+
+
 class Personal(TailrdModel):
     """Optional and excluded from the CV by default. Never sent to the LLM."""
 
@@ -154,6 +164,7 @@ class Personal(TailrdModel):
     nationality: str | None = None
     marital_status: str | None = None
     gender: str | None = None
+    pronouns: str | None = None
     sexual_orientation: str | None = None
     disability: str | None = None
     veteran_status: str | None = None
@@ -182,6 +193,7 @@ class Profile(TailrdModel):
     certifications: list[Certification] = Field(default_factory=list)
     languages: list[LanguageSkill] = Field(default_factory=list)
     interests: list[str] = Field(default_factory=list)
+    references: list[Reference] = Field(default_factory=list)
     extras: Extras = Field(default_factory=Extras)
     personal: Personal = Field(default_factory=Personal)
     preferences: Preferences = Field(default_factory=Preferences)
@@ -191,7 +203,13 @@ class Profile(TailrdModel):
     def _unique_ids(self) -> Profile:
         ids = [
             i.id
-            for group in (self.experience, self.education, self.projects, self.certifications)
+            for group in (
+                self.experience,
+                self.education,
+                self.projects,
+                self.certifications,
+                self.references,
+            )
             for i in group
         ]
         if len(ids) != len(set(ids)):
