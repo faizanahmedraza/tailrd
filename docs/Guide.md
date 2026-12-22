@@ -280,7 +280,7 @@ Tailrd can scan your Gmail **Primary**, **Updates**, **Spam**, and **Trash** fol
 ## Develop
 
 ```powershell
-.\scripts\check.ps1          # ruff, format check, mypy strict, pytest (incl. golden PDFs and Chromium)
+.\scripts\check.ps1          # ruff, format check, mypy strict, pytest in parallel (incl. golden PDFs and Chromium)
 ./scripts/check.sh           # the same on macOS and Linux
 .\.venv\Scripts\python.exe -m pytest tests/golden --update-golden   # after an intended layout change
 ```

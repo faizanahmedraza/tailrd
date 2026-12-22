@@ -1,4 +1,6 @@
 import os
+import socket
+from typing import Any
 
 import pytest
 
@@ -17,6 +19,20 @@ def clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setitem(Settings.model_config, "env_file", None)
     get_settings.cache_clear()
+
+
+@pytest.fixture(autouse=True)
+def no_ollama(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests behave the same whether or not the developer runs Ollama. Refusing at once also
+    saves the 2 s Windows takes to refuse a closed local port."""
+    connect = socket.create_connection
+
+    def refuse_ollama(address: tuple[str, int], *args: Any, **kwargs: Any) -> socket.socket:
+        if address[1] == 11434:
+            raise ConnectionRefusedError("no Ollama in tests")
+        return connect(address, *args, **kwargs)
+
+    monkeypatch.setattr(socket, "create_connection", refuse_ollama)
 
 
 @pytest.fixture

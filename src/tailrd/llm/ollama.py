@@ -33,7 +33,9 @@ def is_ollama_reachable(base_url: str = "") -> bool:
 
 def list_models(base_url: str = "", http: httpx.Client | None = None) -> list[str]:
     """Names of the models installed in Ollama. Raises httpx.HTTPError when it is not running."""
-    client = http or httpx.Client(timeout=1.5, trust_env=False)
+    # Windows needs 2 s to refuse a closed local port, and pages ask this while they load.
+    connect = 0.3 if is_loopback(base_url) else 1.5
+    client = http or httpx.Client(timeout=httpx.Timeout(1.5, connect=connect), trust_env=False)
     reply = client.get(f"{(base_url or DEFAULT_BASE).rstrip('/')}/api/tags")
     reply.raise_for_status()
     return sorted(str(m.get("name", "")) for m in reply.json().get("models", []) if m.get("name"))

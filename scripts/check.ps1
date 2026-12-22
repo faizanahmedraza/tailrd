@@ -4,4 +4,4 @@ $py = Join-Path $PSScriptRoot "..\.venv\Scripts\python.exe"
 & $py -m ruff check src tests scripts
 & $py -m ruff format --check src tests scripts
 & $py -m mypy src
-& $py -m pytest
+& $py -m pytest -n auto --maxprocesses 16 --dist worksteal

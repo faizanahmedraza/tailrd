@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.39.1 (2026-12-22)
+
+- **Pages load faster when Ollama is not running:** on Windows the search for a local Ollama took up to 3 seconds on pages that compare a job with your profile, whatever AI provider was set. It now gives up after 0.3 seconds per address (`llm/ollama.py`).
+- **Faster checks:** `check.ps1` and `check.sh` run the tests in parallel with `pytest-xdist` (new in the `dev` extra); no test was removed.
+
 ## 0.39.0 (2026-12-22)
 
 - **Switching profiles asks what to switch:** a *complete switch* gives the profile its own applications, unfinished jobs, search preferences and job folders (`output/_Profiles/<id>/`); *profile only* keeps them shared by all profiles, as before. Saved answers, photo, signature and documents always follow the profile. The web UI, `tailrd profile use/new` (`--complete` / `--profile-only`) and the MCP tool `use_profile` (`switch`) all ask. Nothing is moved or deleted: applications from before this belong to the first profile, and those of a deleted profile show up there (`profile/registry.py`, `tracker/repo.py`, `jd/drafts.py`).

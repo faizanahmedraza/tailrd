@@ -113,16 +113,12 @@ def analyse_pdf(data: bytes) -> PdfReport:
         reader = pypdf.PdfReader(io.BytesIO(data))
         fonts = _fonts(reader)
         with pdfplumber.open(io.BytesIO(data)) as doc:
-            text = "\n".join(
+            texts = [
                 page.extract_text(x_tolerance_ratio=TEXT_X_TOLERANCE_RATIO) or ""
                 for page in doc.pages
-            )
-            last = (
-                (doc.pages[-1].extract_text(x_tolerance_ratio=TEXT_X_TOLERANCE_RATIO) or "")
-                if doc.pages
-                else ""
-            )
-            last_lines = len([ln for ln in last.splitlines() if ln.strip()])
+            ]
+            text = "\n".join(texts)
+            last_lines = len([ln for ln in "".join(texts[-1:]).splitlines() if ln.strip()])
             images = [
                 (float(img["width"]) / 72 * 25.4, float(img["height"]) / 72 * 25.4)
                 for page in doc.pages

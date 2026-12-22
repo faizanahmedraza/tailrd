@@ -52,8 +52,9 @@ def test_without_a_job_id_the_folder_is_just_the_role(tmp_path: Path) -> None:
     assert archive_dir(tmp_path, "Acme", "", "").name == "job"
 
 
-def test_long_role_name_is_not_truncated_mid_word_in_history(tmp_path: Path) -> None:
-    res = run(tmp_path, role="Principal Engineer AI-Enabled Embedded Systems (m/w/d)")
+def test_long_role_is_kept(tmp_path: Path) -> None:
+    # Short test name and no job id: the full role only fits while the path is below 260.
+    res = run(tmp_path, role="Principal Engineer AI-Enabled Embedded Systems (m/w/d)", job_id="")
     assert "Lena_Schneider_CV_Principal-Engineer-AI-Enabled-Embedded-Systems.pdf" in names(
         res.archive
     )

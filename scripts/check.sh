@@ -7,5 +7,5 @@ export PYTHONPATH=""
 .venv/bin/ruff check src tests scripts
 .venv/bin/ruff format --check src tests scripts
 .venv/bin/mypy src
-.venv/bin/pytest
+.venv/bin/pytest -n auto --maxprocesses 16 --dist worksteal
 

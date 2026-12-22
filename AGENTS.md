@@ -88,7 +88,8 @@ Optional extras: `.venv/bin/python -m pip install -e ".[mcp,rag,graph]"` (instal
 .venv/bin/ruff check src tests scripts
 .venv/bin/ruff format --check src tests scripts
 .venv/bin/mypy src
-.venv/bin/pytest
+.venv/bin/pytest -n auto --maxprocesses 16 --dist worksteal   # full suite in parallel (about 2 minutes); before a release
+.venv/bin/pytest tests/unit/test_profiles.py   # while working: only the tests of what you changed
 .venv/bin/pytest tests/golden --update-golden   # Intentional layout changes only; review diff
 .venv/bin/tailrd doctor
 .venv/bin/pip-audit
