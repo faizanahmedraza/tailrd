@@ -19,6 +19,7 @@ from tailrd.mail.models import (
 )
 from tailrd.mail.service import apply_proposals, folders_from, scan, with_apps
 from tailrd.models.application import Status
+from tailrd.profile.registry import ProfileRegistry
 from tailrd.settings_store import update_env_file
 from tailrd.tracker.repo import TrackerRepo
 
@@ -27,7 +28,21 @@ STATUSES: tuple[str, ...] = get_args(Status)
 PROPOSABLE_STATUSES: tuple[str, ...] = ("applied", "interview", "offer", "rejected")
 
 
+def _mail_owner(request: Request) -> str:
+    registry = ProfileRegistry(request.app.state.settings.data_dir)
+    return registry.active_id if registry.separate else ""
+
+
+def drop_other_profiles_mail(request: Request) -> None:
+    """After a complete switch, forget what the last check found in the other profile's mailbox."""
+    state = request.app.state
+    if state.mail_owner != _mail_owner(request):
+        state.mail_owner = _mail_owner(request)
+        state.mail_pending, state.mail_unmatched = [], []
+
+
 def _live_pending(request: Request) -> list[Proposal]:
+    drop_other_profiles_mail(request)
     repo = TrackerRepo(request.app.state.settings.data_dir / "tailrd.db")
     live = with_apps(request.app.state.mail_pending, repo)
     request.app.state.mail_pending = live
@@ -44,7 +59,7 @@ async def tracker_mail_page(request: Request) -> Response:
     scan_days = request.app.state.mail_last_days or s.mail_scan_days
     ctx = {
         "configured": s.gmail_configured or request.app.state.mail_source is not None,
-        "gmail_address": s.gmail_address,
+        "gmail_address": s.gmail_account[0],
         "pending": pending,
         "misfiled_count": sum(1 for p in pending if p.misfiled),
         "unmatched": request.app.state.mail_unmatched,
@@ -73,6 +88,7 @@ def tracker_mail_scan(
     except ValueError:
         chosen_days = s.mail_scan_days
     chosen_days = min(max(chosen_days, 1), 365)
+    owner = _mail_owner(request)
     try:
         result = scan(
             s,
@@ -84,6 +100,7 @@ def tracker_mail_scan(
     except TailrdError as exc:
         return error_page(request, exc, "/tracker/mail")
 
+    request.app.state.mail_owner = owner
     request.app.state.mail_pending = result.proposals
     request.app.state.mail_unmatched = result.unmatched
     request.app.state.mail_last_folders = list(result.folders)
@@ -172,6 +189,7 @@ async def tracker_mail_decide(request: Request) -> Response:
         set_flash(request, "Select at least one proposed update first.")
         return redirect("/tracker/mail")
 
+    drop_other_profiles_mail(request)
     selected_keys = set(keys)
     pending: list[Proposal] = list(request.app.state.mail_pending)
     chosen = [p for p in pending if p.key in selected_keys]

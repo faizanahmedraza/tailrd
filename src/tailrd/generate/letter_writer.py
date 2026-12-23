@@ -47,7 +47,12 @@ from tailrd.textutil import norm, sentences
 
 log = get_logger("generate.letter")
 MAX_JD_CHARS = 8000
-_LEGAL = re.compile(r"\b(?:gmbh|ag|se|kg|ug|ltd|limited|inc|llc|corp|plc|co)\b\.?", re.IGNORECASE)
+# "& Co." is a legal form only before KG ("GmbH & Co. KG"); in "DO & CO" it is the name itself.
+_LEGAL = re.compile(
+    r"&\s*co\b\.?(?=\s*(?:kg|ohg)\b)|\b(?:gmbh|ag|se|kg|ohg|ug|ltd|limited|inc|llc|corp|plc)\b\.?"
+    r"|(?<!&)(?<!&\s)\bco\b\.?",
+    re.IGNORECASE,
+)
 
 
 class LetterParagraph(TailrdModel):

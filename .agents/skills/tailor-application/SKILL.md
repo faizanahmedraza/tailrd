@@ -118,6 +118,13 @@ when it is used from the start. The models Tailrd itself uses are `TAILRD_LLM_WR
    preferences; the others' are hidden, not deleted) or *only the profile* (all profiles share
    them). MCP `use_profile(id, switch="complete" | "profile_only")`, CLI
    `tailrd profile use <id> --complete` / `--profile-only`. Saved answers always follow the profile.
+   **Fixed session:** if `profile_summary` says `fixed: true` (the user started you with
+   `TAILRD_PROFILE`), work only with this profile. Do not offer or try a switch, never change or
+   unset `TAILRD_PROFILE`, and use the Playwright browser (Step 5). Other profiles' agents may be
+   working at the same time.
+   **Same job in two profiles:** Tailrd refuses a job that another profile on the same mailbox
+   applied for (or that is locked here after a withdrawal). Tell the user and skip the job; never
+   withdraw an application or switch profiles to get around it.
 3. **No profile yet:** offer two ways and let the user choose:
    - They create it themselves in the web UI: `tailrd serve`, then open http://127.0.0.1:8000.
    - They give you their CV/resume file (PDF, DOCX or text) and you create it:
@@ -137,8 +144,8 @@ already started before you search for or tailor anything new.
 
 1. List both kinds, plus any tab you parked at a hand-over (Step 5) that the user has since
    cleared:
-   - **Documents made, never submitted:** MCP `tracker_list(status="draft")`, or
-     `tailrd tracker list --status draft`.
+   - **Documents made, never submitted:** MCP `tracker_list(status="draft")` (newest first, 50 per page;
+     read up to `pages`), or `tailrd tracker list --status draft`.
    - **Job read, no documents yet:** MCP `open_jobs()` (each with its `draft_id`, `source_url`
      and open questions; continue with `complete_job` if `missing`, then `answer_gaps` and
      `generate_application`), or `tailrd job open` (then `tailrd apply --draft <id>`, which reuses
@@ -266,7 +273,7 @@ tailrd apply --url <url> --lang auto --yes     # add --review only if the user o
 ### Read both documents before anything is sent
 A finished file is not yet a good one. For every application, in every mode:
 1. Stage the files (Step 5, item 3) and open the staged CV and letter PDFs in
-   `.playwright-mcp/upload/`. Read them from the first to the last line.
+   the upload folder. Read them from the first to the last line.
 2. Look for broken or half sentences, a wrong company or role name, repeated points, claims the
    profile does not back, mixed languages, and a letter that could go to any employer. The
    letter must say why this job and prove it with one or two concrete facts.
@@ -296,7 +303,8 @@ A finished file is not yet a good one. For every application, in every mode:
 
 ## Step 5: Fill the portal and upload files
 
-You need a browser tool. Pick the first one available:
+You need a browser tool. Pick the first one available (in a fixed session, Step 1, only
+Playwright: the logins in the user's own Chrome are shared by all profiles):
 1. **Claude in Chrome** (tools `mcp__claude-in-chrome__*`, Claude Code started with `--chrome`
    or `/chrome`): the user's own Chrome with their portal logins, visible as you work. Not
    available when Claude Code runs in WSL (unsupported there), so on WSL go to 2.
@@ -306,7 +314,7 @@ You need a browser tool. Pick the first one available:
 3. **Antigravity:** its built-in browser or the user's own Playwright MCP.
 
 No browser available: stop after Step 4, give the user the output folder and portal link.
-Both browsers upload the files staged in `.playwright-mcp/upload/` (step 3 below); never point
+Both browsers upload the files staged in the upload folder (step 3 below); never point
 an upload at `output/` or `data/` directly.
 
 1. **Submission mode.** If `submission_mode` is `ask`, ask once before the first portal: *"Should
@@ -325,8 +333,8 @@ an upload at `output/` or `data/` directly.
    tailrd tracker stage-files <app_id> --lang en --json       # bilingual runs need --lang
    tailrd tracker stage-files <app_id> --doc transcript --doc certificate --json
    ```
-   Files are copied to `.playwright-mcp/upload/` (inside the workspace, so browser tools may
-   upload them). Upload the CV and cover letter, then the matching additional documents
+   Files are copied to `.playwright-mcp/upload/`, or `upload-<profile>/` after a complete switch
+   (use the paths in the `--json` output; inside the workspace, so browser tools may upload them). Upload the CV and cover letter, then the matching additional documents
    (below). Remove the copies right after uploading: `tailrd tracker stage-files --clean`.
 
    **Choosing additional documents** (`auto_upload_additional_docs`: `when_requested` follows

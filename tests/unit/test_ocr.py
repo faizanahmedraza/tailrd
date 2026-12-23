@@ -1,5 +1,6 @@
 import io
 import subprocess
+from pathlib import Path
 
 import pytest
 from PIL import Image
@@ -62,11 +63,15 @@ def test_text_pdfs_skip_ocr_even_when_enabled(monkeypatch: pytest.MonkeyPatch) -
     )
 
 
-def test_missing_tesseract_is_explained(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_missing_tesseract_is_explained(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setattr(ocr.shutil, "which", lambda _name: None)
+    monkeypatch.setattr(ocr, "WINDOWS_EXE", tmp_path / "tesseract.exe")
+    assert not ocr.ocr_available()
     with pytest.raises(UnparseableDocumentError) as err:
         extract_text(scan_pdf(), "scan.pdf", max_bytes=10**7, ocr=True)
     assert "Tesseract" in err.value.user_message and "paste" in err.value.user_message
+    (tmp_path / "tesseract.exe").touch()  # installed on Windows, but not on PATH
+    assert ocr.ocr_available()
 
 
 def test_too_many_pages_are_refused() -> None:

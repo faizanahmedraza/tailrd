@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from tailrd.models.jd import Requirement, RequirementKind, Seniority
+from tailrd.models.jd import Requirement, RequirementKind, Seniority, names_company
 from tailrd.skills import find_skills
 
 _BULLET = re.compile(r"^\s*[-•*–·▪]\s+")
@@ -49,9 +49,10 @@ def detect_no_photo(text: str) -> bool:
     return bool(_NO_PHOTO.search(text))
 
 
-def find_contact(text: str) -> str | None:
-    match = _CONTACT.search(text)
-    return match.group("name").strip() if match else None
+def find_contact(text: str, company: str = "") -> str | None:
+    """The first named person; "Kontakt: Acme GmbH" is a company and is skipped."""
+    names = (m.group("name").strip() for m in _CONTACT.finditer(text))
+    return next((n for n in names if not names_company(n, company)), None)
 
 
 def detect_seniority(title: str, must_have: list[Requirement]) -> Seniority:

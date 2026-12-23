@@ -137,7 +137,7 @@ def _build(text: str, parsed: ParsedJd | None, source_url: str | None) -> JobDes
         :8
     ] or rules.responsibilities[:8]
 
-    contact = find_contact(text)
+    contact = find_contact(text, company)
     if (
         not contact
         and p.contact_person

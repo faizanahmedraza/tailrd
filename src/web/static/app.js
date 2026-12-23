@@ -1008,7 +1008,9 @@
     // Document runs lock the whole page: nothing else can be clicked or focused until it ends.
     let overlay = null;
     const locked = [];
+    const inDialog = form.hasAttribute("data-in-dialog") ? form.querySelector("dialog[open]") : null;
     const unlock = () => {
+      if (inDialog) { inDialog.inert = false; inDialog.close(); }
       if (overlay) overlay.remove();
       locked.forEach((el) => { el.inert = false; });
     };
@@ -1031,6 +1033,8 @@
         }
       });
       note.focus();
+    } else if (inDialog) {
+      inDialog.inert = true; // the pressed button already says "Working..."
     } else if (!openInNewTab) {
       const bar = button ? button.closest(".sticky-actions") : null;
       if (bar && host.contains(bar)) {
@@ -1101,7 +1105,14 @@
       }
       // An error page can offer the very same request again.
       lastSubmit = res.status >= 400 ? request : null;
-      show(await res.text());
+      const html = await res.text();
+      if (inDialog && document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        const fade = document.startViewTransition(() => show(html));
+        fade.ready.catch(() => { /* no fade, the page is shown anyway */ });
+        await fade.updateCallbackDone;
+      } else {
+        show(html);
+      }
       if ((notifyTitle || form.hasAttribute("data-lock-page")) && window.TailrdNotify) {
         const errToast = document.querySelector("#toast-tray .toast-error");
         if (!res.ok || errToast) {
@@ -1233,6 +1244,90 @@
       cancel.focus();
     });
   }
+
+  // Header profile picker: choosing a profile asks at once, in place, what should change.
+  // Cancel, Esc or a click outside puts the profile in use back into the picker.
+  document.addEventListener("change", (ev) => {
+    const select = ev.target instanceof Element ? ev.target.closest("#header-profile-select") : null;
+    const dlg = select && select.form.querySelector("dialog");
+    if (!dlg || dlg.open) return;
+    const name = select.selectedOptions[0].textContent;
+    dlg.querySelectorAll("[data-switch-name]").forEach((el) => { el.textContent = name; });
+    dlg.addEventListener("close", () => select.form.reset(), { once: true });
+    dlg.showModal();
+  });
+  document.addEventListener("click", (ev) => {
+    const dlg = ev.target instanceof Element ? ev.target.closest(".switch-dialog") : null;
+    if (dlg && (ev.target === dlg || ev.target.closest("[data-close-dialog]"))) dlg.close();
+  });
+
+  // "Compare two CVs": only a search box, until 2 characters or a #number are typed. Then the
+  // matches open below it; picking one puts its name in the box and closes the list.
+  // Buttons, not a <select>: phones draw a list of options as a closed, empty box.
+  const choiceTimers = new WeakMap();
+  const choiceParts = (el) => {
+    const side = el.closest("[data-choices]");
+    return {
+      box: side.querySelector("input[type=search]"),
+      chosen: side.querySelector("input[type=hidden]"),
+      list: side.querySelector(".choice-list"),
+      note: side.querySelector("[data-choices-note]"),
+    };
+  };
+  async function searchChoices(box) {
+    const { chosen, list, note } = choiceParts(box);
+    const typed = box.value;
+    const q = typed.trim();
+    if (chosen.value || !/^#\d|^[^#].+/.test(q)) return;
+    try {
+      const res = await fetch("/tracker/compare/choices?" + new URLSearchParams({ q }), { cache: "no-store" });
+      if (!res.ok) throw new Error(String(res.status));
+      const found = await res.json();
+      if (box.value !== typed) return; // a newer search is on its way
+      list.replaceChildren(...found.map((c) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.dataset.choice = c.id;
+        btn.textContent = c.label;
+        return btn;
+      }));
+      list.scrollTop = 0;
+      list.hidden = !found.length;
+      note.textContent = found.length ? "Pick one from the list." : "No application with a CV matches.";
+    } catch (_) {
+      note.textContent = "The search did not work. Is Tailrd still running?";
+    }
+  }
+  document.addEventListener("input", (ev) => {
+    if (!(ev.target instanceof HTMLInputElement) || !ev.target.closest("[data-choices]")) return;
+    const { box, chosen, list, note } = choiceParts(ev.target);
+    chosen.value = ""; // another text means the earlier choice no longer counts
+    list.hidden = true;
+    note.textContent = "";
+    box.setCustomValidity(box.value ? "Pick an application from the list." : "");
+    window.clearTimeout(choiceTimers.get(box));
+    choiceTimers.set(box, window.setTimeout(searchChoices, 200, box));
+  });
+  document.addEventListener("click", (ev) => {
+    const btn = ev.target instanceof Element ? ev.target.closest("[data-choice]") : null;
+    if (!btn) return;
+    const { box, chosen, list, note } = choiceParts(btn);
+    chosen.value = btn.dataset.choice;
+    box.value = btn.textContent;
+    box.setCustomValidity("");
+    box.focus({ preventScroll: true });
+    list.hidden = true;
+    note.textContent = "";
+  });
+  document.addEventListener("keydown", (ev) => {
+    // Enter in the box searches; it sends the form only once an application is chosen.
+    if (ev.key !== "Enter" || !(ev.target instanceof HTMLInputElement) || !ev.target.closest("[data-choices]")) return;
+    const { box, chosen } = choiceParts(ev.target);
+    if (chosen.value) return;
+    ev.preventDefault();
+    window.clearTimeout(choiceTimers.get(box));
+    searchChoices(box);
+  });
 
   // Drop zones: show the chosen file name and highlight while a file is dragged over.
   document.addEventListener("change", (ev) => {

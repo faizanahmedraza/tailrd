@@ -123,6 +123,8 @@ class Settings(BaseSettings):
     gmail_app_password: SecretStr = Field(
         SecretStr(""), validation_alias="TAILRD_GMAIL_APP_PASSWORD"
     )
+    # Accounts of further profiles after a complete switch: id:address:app-password, comma-separated.
+    gmail_accounts: SecretStr = Field(SecretStr(""), validation_alias="TAILRD_GMAIL_ACCOUNTS")
     mail_scan_days: int = Field(10, ge=1, le=365, validation_alias="TAILRD_MAIL_SCAN_DAYS")
     mail_folders: str = Field("primary,updates,spam,trash", validation_alias="TAILRD_MAIL_FOLDERS")
 
@@ -177,7 +179,25 @@ class Settings(BaseSettings):
 
     @property
     def gmail_configured(self) -> bool:
-        return bool(self.gmail_address.strip() and self.gmail_app_password.get_secret_value())
+        return all(self.gmail_account)
+
+    @property
+    def own_gmail_accounts(self) -> dict[str, tuple[str, str]]:
+        """Address and app password of each profile that has its own account."""
+        rows = (r.split(":", 2) for r in self.gmail_accounts.get_secret_value().split(","))
+        return {r[0].strip(): (r[1].strip(), r[2].strip()) for r in rows if len(r) == 3}
+
+    @property
+    def gmail_account(self) -> tuple[str, str]:
+        """Address and app password of the active profile. A profile that keeps its own things and
+        has no account gets none, never another profile's."""
+        return self.gmail_account_of(ProfileRegistry(self.data_dir).own_id)
+
+    def gmail_account_of(self, own_id: str) -> tuple[str, str]:
+        """The account of a profile that keeps its own things; empty id: the main account."""
+        if own_id:
+            return self.own_gmail_accounts.get(own_id, ("", ""))
+        return self.gmail_address.strip(), self.gmail_app_password.get_secret_value()
 
     @property
     def effective_output_dir(self) -> Path:

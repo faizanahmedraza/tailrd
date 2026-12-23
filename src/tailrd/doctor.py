@@ -161,7 +161,7 @@ def _check_review(settings: Settings, version: tuple[int, int] | None = None) ->
 
 def _check_mail(settings: Settings) -> Check:
     if settings.gmail_configured:
-        domain = settings.gmail_address.strip().rpartition("@")[2] or "gmail"
+        domain = settings.gmail_account[0].rpartition("@")[2] or "gmail"
         return Check(
             "Gmail sync",
             True,

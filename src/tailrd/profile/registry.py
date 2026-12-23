@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 from collections.abc import Callable
@@ -17,6 +18,7 @@ DEFAULT_NAME = "My profile"
 MAX_PROFILES = 12
 MAX_NAME = 60
 ROLES_FILE = "suggested_roles.json"
+PIN_ENV = "TAILRD_PROFILE"  # fixes one agent session (or CLI call) to one profile
 OUTPUT_SUB = "_Profiles"  # folder in the output folder for profiles that keep their own jobs
 
 
@@ -68,9 +70,40 @@ class ProfileRegistry:
         return active, profiles
 
     @property
+    def pinned(self) -> str:
+        """The profile id this process is fixed to with TAILRD_PROFILE, or empty. Read from the
+        environment only, never from the settings file, so other sessions are not affected."""
+        return os.environ.get(PIN_ENV, "").strip()
+
+    def check_free(self) -> None:
+        """Raise when this session is fixed to one profile, so it cannot change the profiles."""
+        if self.pinned:
+            raise ProfileValidationError(
+                f"This session is fixed to the profile '{self.pinned}' ({PIN_ENV}). "
+                f"Switch or change profiles in the web page, or in a session without {PIN_ENV}."
+            )
+
+    def _current(self) -> tuple[str, list[ProfileInfo]]:
+        """The profile to work with and all profiles. A fixed profile that does not exist is an
+        error: falling back to another one would mix up two people's data."""
+        active, profiles = self._load()
+        pin = self.pinned
+        if not pin:
+            return active, profiles
+        if pin not in {p.id for p in profiles}:
+            known = ", ".join(p.id for p in profiles)
+            raise ProfileValidationError(
+                f"{PIN_ENV} is set to '{pin}', but there is no such profile. Use one of: {known}."
+            )
+        return pin, profiles
+
+    @property
     def separate(self) -> bool:
         """True after a complete switch: each profile sees only its own applications, unfinished
-        jobs and search preferences. False: all profiles share them."""
+        jobs and search preferences. False: all profiles share them. A fixed session is always
+        separate."""
+        if self.pinned:
+            return True
         try:
             return json.loads(self.path.read_text(encoding="utf-8")).get("separate") is True
         except (OSError, ValueError, AttributeError):
@@ -89,7 +122,7 @@ class ProfileRegistry:
 
     @property
     def active_id(self) -> str:
-        return self._load()[0]
+        return self._current()[0]
 
     def get(self, profile_id: str) -> ProfileInfo:
         for p in self.list():
@@ -111,6 +144,9 @@ class ProfileRegistry:
     def switch(self, profile_id: str, *, separate: bool | None = None) -> ProfileInfo:
         """separate: True for a complete switch, False for the profile only, None as it was."""
         info = self.get(profile_id)
+        if info.id == self.pinned and separate is not False:
+            return info  # already the fixed one
+        self.check_free()
         self._save(info.id, self.list(), separate)
         if self.separate:
             self._drop_copied_roles(info.id)
@@ -133,28 +169,33 @@ class ProfileRegistry:
     def visible(self) -> Callable[[str], bool]:
         """Whether a job made with this profile id is shown now. The first profile also shows
         jobs without an owner (made before profiles were noted, or of a deleted profile)."""
-        active, profiles = self._load()
+        active, profiles = self._current()
         if not self.separate:
             return lambda _owner: True
         others = {p.id for p in profiles} - {active}
         first = active == profiles[0].id
         return lambda owner: owner == active or (first and owner not in others)
 
+    @property
+    def own_id(self) -> str:
+        """The active profile's id when it keeps its own Gmail account and folders. Empty when it
+        uses the main ones: profiles are shared, or it is the first profile."""
+        active, profiles = self._current()
+        return "" if not self.separate or active == profiles[0].id else active
+
     def output_sub(self) -> Path:
         """Where this profile's job folders go inside the output folder, so that the same job
         applied for with two separate profiles keeps two sets of documents."""
-        active, profiles = self._load()
-        if not self.separate or active == profiles[0].id:
-            return Path()
-        return Path(OUTPUT_SUB) / active
+        return Path(OUTPUT_SUB) / self.own_id if self.own_id else Path()
 
     def search_prefs_path(self) -> Path:
         own = self.active_dir() / "job_search.json"
-        if self.separate and (self.active_id != self.list()[0].id or own.is_file()):
+        if self.separate and (self.own_id or own.is_file()):
             return own
         return self.data_dir / "job_search.json"
 
     def create(self, name: str, *, copy_from: str | None = None) -> ProfileInfo:
+        self.check_free()
         name = clean_name(name)
         active, profiles = self._load()
         if len(profiles) >= MAX_PROFILES:
@@ -177,6 +218,7 @@ class ProfileRegistry:
         return info
 
     def rename(self, profile_id: str, name: str) -> ProfileInfo:
+        self.check_free()
         name = clean_name(name)
         active, profiles = self._load()
         if any(p.id != profile_id and p.name.lower() == name.lower() for p in profiles):
@@ -189,6 +231,7 @@ class ProfileRegistry:
 
     def delete(self, profile_id: str) -> ProfileInfo:
         """Remove a profile and its files. The last remaining profile cannot be deleted."""
+        self.check_free()
         active, profiles = self._load()
         info = self.get(profile_id)
         if len(profiles) == 1:

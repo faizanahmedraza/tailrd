@@ -11,6 +11,7 @@ from fastapi.responses import Response
 from tailrd.api.routes_profile import error_page, redirect, render_page, set_flash
 from tailrd.config import Settings
 from tailrd.errors import TailrdError
+from tailrd.mail.accounts import delete_with_account
 from tailrd.profile.registry import ProfileRegistry
 
 router = APIRouter()
@@ -93,7 +94,7 @@ def rename_profile(request: Request, id: str = Form(...), name: str = Form("")) 
 @router.post("/profiles/delete")
 def delete_profile(request: Request, id: str = Form(...)) -> Response:
     try:
-        info = _registry(request).delete(id)
+        info = delete_with_account(request.app.state.settings, request.app.state.env_path, id)
     except TailrdError as exc:
         return error_page(request, exc)
     set_flash(request, f'Deleted the profile "{info.name}" and its files.')

@@ -68,9 +68,12 @@ class DraftStore:
         if path is None or not path.is_file():
             return None
         try:
-            return DraftRecord.model_validate_json(path.read_text(encoding="utf-8"))
+            record = DraftRecord.model_validate_json(path.read_text(encoding="utf-8"))
         except (OSError, ValidationError):
             return None
+        # a session fixed to one profile cannot open the others' jobs, not even by id
+        foreign = self.profiles.pinned and not self.profiles.visible()(record.profile)
+        return None if foreign else record
 
     def list_open(self, tracked: list[Application] | None = None) -> list[DraftRecord]:
         """Drafts that have not produced documents yet, newest first.

@@ -34,7 +34,7 @@
     <div class="mail-scan-auto">
       <label class="inline choice" style="margin:0">
         <input type="checkbox" name="auto_apply" value="1" checked>
-        <span><strong>Automatically update matched application statuses</strong> (rejected, interview, offer, applied). Ambiguous multi-role matches and unsubmitted drafts stay below for your review.</span>
+        <span><strong>Automatically update matched application statuses</strong> (rejected, interview, offer, applied). Only when the email fits the company and the job. Everything else stays below for your review.</span>
       </label>
     </div>
   </div>
@@ -82,7 +82,7 @@
       {% for p in pending %}
         <tr>
           <td class="col-num">
-            <input type="checkbox" name="keys" value="{{ p.key }}" checked aria-label="Select {{ p.company }}, {{ p.role }} ({{ p.proposed_status }})">
+            <input type="checkbox" name="keys" value="{{ p.key }}"{% if not p.check_first %} checked{% endif %} aria-label="Select {{ p.company }}, {{ p.role }} ({{ p.proposed_status }})">
           </td>
           <td data-label="Folder">
             {% if p.misfiled %}
@@ -100,6 +100,12 @@
             <span>{{ p.role }}</span>
             {% if p.also_ids %}
             <div class="hint" style="margin:2px 0 0">Note: could also match {{ p.also_ids | length }} other open application{{ "" if p.also_ids | length == 1 else "s" }} for this company.</div>
+            {% endif %}
+            {% if not p.job_fits %}
+            <div class="notice" style="margin:4px 0 0"><strong>Check first:</strong> the email does not name this job, so it may be about another job at {{ p.company }}. Tick it only if it is about this one.</div>
+            {% endif %}
+            {% if p.other_profile %}
+            <div class="notice" style="margin:4px 0 0"><strong>Check first:</strong> your profile "{{ p.other_profile }}" has the same job. If this email is about that application, dismiss it here and switch to "{{ p.other_profile }}" to update it.</div>
             {% endif %}
           </td>
           <td class="col-status" data-label="Status change">
@@ -135,7 +141,7 @@
 {% if unmatched %}
 <details class="card table-section">
   <summary><strong>Replies not matched to an application ({{ unmatched | length }})</strong>
-    <span class="hint">Employer emails from the last scan that fit none of your tracked applications, for example jobs you applied to outside Tailrd.</span>
+    <span class="hint">Employer emails from the last scan that fit none of this profile's applications, for example jobs you applied to outside Tailrd.</span>
   </summary>
   <div class="table-scroll" tabindex="0" role="region" aria-label="Employer replies not matched to an application">
     <table class="tracker-table">
@@ -157,6 +163,7 @@
           <td class="cell-text" data-label="Looks like">
             <span>{{ u.kind_label }}</span><br>
             <span class="muted">&ldquo;{{ u.evidence }}&rdquo;</span>
+            {% if u.profile %}<br><span>Belongs to your profile "{{ u.profile }}". Switch to it to update the application.</span>{% endif %}
           </td>
         </tr>
       {% endfor %}

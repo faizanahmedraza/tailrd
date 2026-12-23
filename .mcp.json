@@ -2,18 +2,13 @@
   "mcpServers": {
     "tailrd": {
       "command": "./scripts/hooks/run_mcp.sh",
-      "args": []
+      "args": [],
+      "env": { "TAILRD_PROFILE": "${TAILRD_PROFILE:-}" }
     },
     "playwright": {
-      "command": "npx",
-      "args": [
-        "-y",
-        "@playwright/mcp@latest",
-        "--browser",
-        "chromium",
-        "--config",
-        ".agents/playwright-mcp.json"
-      ]
+      "command": "node",
+      "args": ["scripts/hooks/run_browser.mjs"],
+      "env": { "TAILRD_PROFILE": "${TAILRD_PROFILE:-}" }
     }
   }
 }

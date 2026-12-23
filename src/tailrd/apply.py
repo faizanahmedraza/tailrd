@@ -9,7 +9,7 @@ from typing import Literal
 from tailrd.config import Settings
 from tailrd.errors import ProfileValidationError, RenderError
 from tailrd.essays.service import target_for_application
-from tailrd.generate.cv_writer import cv_request
+from tailrd.generate.cv_writer import cv_request, translatable_labels
 from tailrd.generate.letter_writer import letter_request
 from tailrd.jd.drafts import DraftStore
 from tailrd.llm.base import LlmRequest
@@ -180,7 +180,7 @@ def build_preview(
         letter_ledger = evidence(letter_ledger, jd).ledger
     requests: list[LlmRequest] = []
     for lang in languages_of(options.language):
-        requests.append(cv_request(jd, ledger, lang, None))
+        requests.append(cv_request(jd, ledger, lang, None, printed=translatable_labels(profile)))
         if options.include_letter:
             requests.append(letter_request(jd, letter_ledger, lang, None))
     if not requests:

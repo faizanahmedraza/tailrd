@@ -164,11 +164,12 @@
   {% endcall %}
 
   {% call fold("set-gmail", "Gmail replies", now="Connected" if gmail_address | default("") and gmail_password_set else "Not connected", pic="mail") %}
-    <input type="hidden" name="gmail_section" value="1">
+    <input type="hidden" name="gmail_section" value="{{ gmail_profile.id }}">
     <p class="hint" style="margin-top:0">
       Check your Gmail <strong>Primary</strong>, <strong>Updates</strong>, <strong>Spam</strong> and <strong>Trash</strong> folders for replies from employers (application received, interview invitation, offer, or rejection) and review proposed status updates under <a href="/tracker/mail">Applications, Check Gmail</a>.
       Read-only IMAP: emails are never marked as read, moved, deleted, or sent to any AI model.
     </p>
+    {% if gmail_own %}<p class="hint">This account belongs to the profile "{{ gmail_profile.name }}" only. Your other profiles have their own, or none.</p>{% endif %}
     <div class="two-col" style="margin-top:8px">
       <div>
         <label for="gmail_address" style="margin-top:0">Gmail address</label>

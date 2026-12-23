@@ -39,6 +39,7 @@ from tailrd.rag.similar import hints_for
 from tailrd.render.engine import TemplateRegistry
 from tailrd.tracker.lookup import check_companies, is_submitted, named_in
 from tailrd.tracker.repo import TrackerRepo
+from tailrd.tracker.shared import blocked_reason, job_of
 
 job_app = typer.Typer(
     help="Read a job description and check it against your profile.", no_args_is_help=True
@@ -139,7 +140,7 @@ def quick_check(settings: Settings, jd: JobDescription, yes: bool = True) -> set
     `yes`. Returns the ids of the earlier applications it named."""
     check = check_job(
         jd, ProfileStore(settings.profile_dir).load(), TrackerRepo(settings.data_dir / "tailrd.db"),
-        date.today(), proxy=settings.http_proxy,
+        date.today(), proxy=settings.http_proxy, blocked=blocked_reason(settings, job_of(jd)),
     )  # fmt: skip
     typer.secho(f"\nQuick check (no AI used): {check.verdict}", bold=True)
     colors = {"ok": None, "check": typer.colors.YELLOW, "stop": typer.colors.RED}

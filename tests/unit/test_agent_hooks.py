@@ -703,7 +703,7 @@ def test_codex_config_matches_its_schema() -> None:
     assert set(config) <= {"web_search", "mcp_servers"}
     assert config["web_search"] in {"live", "cached", "disabled"}
     for server in config["mcp_servers"].values():
-        assert set(server) <= {"command", "args", "env", "cwd"} and server["command"]
+        assert set(server) <= {"command", "args", "env", "env_vars", "cwd"} and server["command"]
 
 
 def test_cursor_hooks_match_its_schema() -> None:

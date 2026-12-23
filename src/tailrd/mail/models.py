@@ -85,8 +85,15 @@ class Proposal(TailrdModel):
     company: str = ""
     role: str = ""
     also_ids: list[int] = Field(default_factory=list)  # other applications the mail could be about
+    other_profile: str = ""  # a profile on the same mailbox whose application fits as well
+    job_fits: bool = True  # False: only the company fits, so it may be about another job there
     current_status: Status
     proposed_status: Status
+
+    @property
+    def check_first(self) -> bool:
+        """The user has to decide: never ticked in advance and never applied by itself."""
+        return bool(self.other_profile) or not self.job_fits
 
     @property
     def folder_label(self) -> str:

@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from tailrd.lang.dates import format_full_date
+from tailrd.lang.places import localize_place
 from tailrd.models.documents import Lang
 
 CLOSING = {"de": "Mit freundlichen Grüßen", "en": "Kind regards"}
@@ -82,4 +83,4 @@ def subject_line(
 
 def place_date_line(place: str, d: date, lang: Lang) -> str:
     text = format_full_date(d, lang)
-    return f"{place.strip()}, {text}" if place.strip() else text
+    return f"{localize_place(place.strip(), lang)}, {text}" if place.strip() else text

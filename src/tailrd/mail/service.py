@@ -14,11 +14,11 @@ from tailrd.logging_setup import get_logger
 from tailrd.mail.classify import classify, is_bulk_sender
 from tailrd.mail.gmail import GmailImapSource, MailSource, Relevant
 from tailrd.mail.match import (
-    Match,
     best_match,
     company_tokens,
     is_ats,
     is_searchable_job_id,
+    score,
 )
 from tailrd.mail.models import (
     FOLDER_LABELS,
@@ -31,7 +31,9 @@ from tailrd.mail.models import (
     Proposal,
 )
 from tailrd.models.application import Application, Status
+from tailrd.profile.registry import ProfileRegistry
 from tailrd.tracker.repo import TrackerRepo
+from tailrd.tracker.shared import blocked_reason, same_mailbox_apps
 
 log = get_logger("mail.service")
 
@@ -68,13 +70,16 @@ def folders_from(settings: Settings, chosen: Sequence[str] | None = None) -> lis
 
 def source_for(settings: Settings) -> MailSource:
     if not settings.gmail_configured:
+        if ProfileRegistry(settings.data_dir).own_id:
+            raise MailError(
+                "This profile has no Gmail account of its own. Switch to it in the web page and "
+                "add the account under Settings, Gmail replies."
+            )
         raise MailError(
             "Gmail is not set up. Put TAILRD_GMAIL_ADDRESS and TAILRD_GMAIL_APP_PASSWORD (an app "
             "password from your Google Account) in .env, then restart Tailrd."
         )
-    return GmailImapSource(
-        settings.gmail_address.strip(), settings.gmail_app_password.get_secret_value()
-    )
+    return GmailImapSource(*settings.gmail_account)
 
 
 def header_filter(apps: list[Application]) -> Relevant:
@@ -131,6 +136,7 @@ class Unmatched:
     sender: str
     subject: str
     received: datetime | None
+    profile: str = ""  # the profile on the same mailbox whose application this is about
 
     @property
     def folder_label(self) -> str:
@@ -142,8 +148,9 @@ class Unmatched:
 
     @property
     def note(self) -> str:
+        about = f"is about the profile '{self.profile}'" if self.profile else "matched no tracked"
         return (
-            f"[{self.folder_label}] {self.kind_label} ({self.evidence!r}) matched no tracked "
+            f"[{self.folder_label}] {self.kind_label} ({self.evidence!r}) {about} "
             f"application: from={self.sender!r} subject={self.subject!r}"
         )
 
@@ -191,9 +198,9 @@ def _utc_key(dt: datetime | None) -> datetime:
 
 def _dedupe_pending(proposals: Sequence[Proposal]) -> list[Proposal]:
     """Keep only the latest (decisive) proposal per application for Pending review."""
-    latest: dict[int, Proposal] = {}
-    for p in proposals:
-        latest[p.app_id] = p
+    latest: dict[tuple[int, bool], Proposal] = {}
+    for p in proposals:  # an unsure one never hides a clear one
+        latest[p.app_id, p.check_first] = p
     return list(latest.values())
 
 
@@ -210,6 +217,7 @@ def scan(
     repo = TrackerRepo(settings.data_dir / "tailrd.db")
     all_apps = repo.list_all()
     open_apps = [a for a in all_apps if a.status not in _CLOSED]
+    other_apps, profile_names = same_mailbox_apps(settings, repo)
     chosen = folders_from(settings, folders)
     result = ScanResult(folders=chosen)
     if not open_apps:
@@ -221,6 +229,9 @@ def scan(
     # Status each application would have after the emails read so far (oldest first), so a
     # second receipt or a receipt after an interview invitation proposes nothing new.
     status_now: dict[int, Status] = {a.id: a.status for a in all_apps if a.id is not None}
+    clear_now = dict(
+        status_now
+    )  # the same from clear emails only: an unsure one hides none of them
     apps_by_id = {a.id: a for a in all_apps if a.id is not None}
     noted: Counter[tuple[int | None, str]] = Counter()  # recorded emails found again, by note
     for message in sorted(messages, key=lambda m: _utc_key(m.received)):
@@ -246,7 +257,22 @@ def scan(
                     )
                 )
             continue
-        if match is None or match.app.id is None:
+        mark = _note_mark(message.received, verdict.kind, message.subject[:300])
+        rival = best_match(other_apps, message)[0] if other_apps else None
+        other_name = profile_names.get(rival.app.profile, "") if rival is not None else ""
+        # Another profile on this mailbox fits better, or has already recorded this very email.
+        theirs = rival is not None and (
+            match is None
+            or rival.score > match.score
+            or (
+                rival.score == match.score
+                and (
+                    mark in _note_marks(rival.app.notes)
+                    or bool(blocked_reason(settings, match.app))
+                )
+            )
+        )
+        if theirs or match is None or match.app.id is None:
             result.unmatched.append(
                 Unmatched(
                     folder=message.folder,
@@ -255,13 +281,13 @@ def scan(
                     sender=sender,
                     subject=message.subject[:300],
                     received=message.received,
+                    profile=other_name if theirs else "",
                 )
             )
             continue
         result.replies += 1
         # An email recorded earlier is not used again: not for a second application at the same
         # company, and not for one the user has set back.
-        mark = _note_mark(message.received, verdict.kind, message.subject[:300])
         candidates = [match.app, *(apps_by_id[i] for i in also)]
         recorded = next(
             (a.id for a in candidates if _note_marks(a.notes).count(mark) > noted[a.id, mark]), None
@@ -269,7 +295,8 @@ def scan(
         if recorded is not None:
             noted[recorded, mark] += 1
             continue
-        current = status_now.get(match.app.id, match.app.status)
+        now = clear_now if match.job_fits else status_now
+        current = now.get(match.app.id, match.app.status)
         target = next_status(current, verdict.kind)
         if target is None and also:
             # Equal candidates at one company: the reply belongs to one it can still move (a
@@ -277,16 +304,18 @@ def scan(
             # ambiguous, so it waits for review instead of being applied automatically.
             for other_id in also:
                 other = apps_by_id[other_id]
-                other_status = status_now.get(other_id, other.status)
+                other_status = now.get(other_id, other.status)
                 moved = next_status(other_status, verdict.kind)
                 if moved is not None:
                     also = [match.app.id, *(i for i in also if i != other_id)]
-                    match = Match(other, match.score, match.reasons)
+                    match = score(other, message)
                     current, target = other_status, moved
                     break
         if target is None or match.app.id is None:
             continue
         status_now[match.app.id] = target
+        if match.job_fits:
+            clear_now[match.app.id] = target
         found.append(
             Proposal(
                 key=message.key,
@@ -300,6 +329,10 @@ def scan(
                 company=match.app.company,
                 role=match.app.role,
                 also_ids=also,
+                other_profile=other_name
+                if rival is not None and rival.score == match.score
+                else "",
+                job_fits=match.job_fits,
                 current_status=current,
                 proposed_status=target,
             )
@@ -308,7 +341,7 @@ def scan(
         # Auto-apply unambiguous matches; ambiguous multi-role matches and direct draft->rejected
         # jumps (without an application receipt) stay for user review.
         def _can_auto(p: Proposal) -> bool:
-            if p.also_ids:
+            if p.also_ids or p.check_first:
                 return False
             return not (p.current_status == "draft" and p.proposed_status == "rejected")
 
@@ -392,6 +425,9 @@ def apply_proposals(
         target = override if override is not None else next_status(app.status, p.kind)
         if target is None:
             results.append(Applied(p, False, f"already {app.status}"))
+            continue
+        if target not in ("draft", "withdrawn") and blocked_reason(settings, app):
+            results.append(Applied(p, False, "another profile on this mailbox has this job"))
             continue
         day = p.received.date() if p.received else (today or date.today())
         repo.set_status(

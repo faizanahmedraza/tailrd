@@ -11,6 +11,7 @@ from tailrd.errors import RenderError
 from tailrd.lang.closings import parse_contact, place_date_line
 from tailrd.lang.dates import format_full_date, format_month, format_period
 from tailrd.lang.labels import labels, level_label
+from tailrd.lang.places import localize_place
 from tailrd.models.documents import ApplicationOptions, CvContent, Lang, LetterContent
 from tailrd.models.jd import JobDescription
 from tailrd.models.profile import Profile
@@ -47,11 +48,12 @@ class ContactView:
     links: list[tuple[str, str]] = field(default_factory=list)
 
 
-def contact_view(profile: Profile) -> ContactView:
+def contact_view(profile: Profile, lang: Lang) -> ContactView:
     c = profile.contact
     a = c.address
     town = " ".join(p for p in (a.postal_code, a.city) if p)
-    lines = [x for x in (a.street, town, a.country) if x]
+    places = (localize_place(x, lang) for x in (town, a.country) if x)
+    lines = [x for x in (a.street, *places) if x]
     return ContactView(
         c.full_name, c.email or "", c.phone or "", lines, [(x.label, x.url) for x in c.links]
     )
@@ -120,7 +122,7 @@ def cv_context(
         "lang": lang,
         "labels": lab,
         "fmt": formatter,
-        "contact": contact_view(profile),
+        "contact": contact_view(profile, lang),
         "personal": shown,
         "assets": _images(layout, options, assets, signature=options.include_signature),
         "place_date": place_date_line(options.place, options.date, lang),
@@ -157,7 +159,7 @@ def letter_context(
         "lang": lang,
         "labels": labels(lang),
         "fmt": Formatter(lang),
-        "contact": contact_view(profile),
+        "contact": contact_view(profile, lang),
         "recipient_lines": recipient,
         "place_date": place_date_line(options.place, options.date, lang),
         "assets": _images(layout, options, assets, signature=use_signature),

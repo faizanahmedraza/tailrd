@@ -265,6 +265,12 @@ def test_page_reminders_csv_and_compare(client: TestClient, tmp_path: Path) -> N
     assert client.get("/tracker/compare", params={"a": 1, "b": 99}).status_code == 400
     assert "Compare two CVs" in client.get("/tracker").text
 
+    _add(repo, "Acme Berlin")  # no documents, so there is nothing to compare
+    choices = client.get("/tracker/compare/choices", params={"q": "acme dev"}).json()
+    assert choices == [{"id": one.id, "label": f"Acme, Dev (#{one.id})"}]
+    assert len(client.get("/tracker/compare/choices").json()) == 2
+    assert client.get("/tracker/compare/choices", params={"q": "zzz"}).json() == []
+
     served = client.get(f"/tracker/{one.id}/files/CV_Acme_J1.pdf")
     assert served.status_code == 200 and served.headers["content-type"] == "application/pdf"
     assert client.get(f"/tracker/{one.id}/files/missing.pdf").status_code == 404

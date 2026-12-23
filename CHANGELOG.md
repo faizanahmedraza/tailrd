@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.0.0 (2026-12-23)
+
+- **Smooth profile switch:** choosing a profile in the header opens a small window at once with "Switch everything" and "Switch only the profile". Before, it showed "Processing..." and then jumped to another page. Cancel or Esc keeps the profile in use.
+- **Search in "Compare two CVs":** each side is a search box instead of a dropdown with every application. Typing 2 characters (company or role) or a `#number` lists the matching applications that have documents, 20 at most.
+- **Application list for agents in pages:** MCP `tracker_list` returns 50 applications per page with the total number. With hundreds of applications the full list was too long for an agent to read.
+- **Scanned CVs on Windows:** Tailrd finds Tesseract in its normal install folder, although the installer does not add it to PATH (`profile/ocr.py`).
+- **`tailrd doctor` with a wrong `TAILRD_PROFILE`:** it names the profiles you can use instead of stopping with a program error.
+- **Faster pages:** with a stopped Ollama, most pages waited about 0.6 s and Settings about 2 s. The answer is now kept for 15 seconds for display, and Tailrd asks Ollama on `127.0.0.1` instead of `localhost`. Scripts, styles and fonts stay in the browser cache until they change (`api/main.py`).
+- **Own Gmail account per profile:** after a complete switch, **Settings → Gmail replies** saves the account for the selected profile only, and a profile without one has none (new setting `TAILRD_GMAIL_ACCOUNTS`). The first profile keeps the account you already set up. Replies found for one profile are no longer shown after switching to another, and deleting a profile removes its account (`mail/accounts.py`, `config.py`).
+- **One application per job and mailbox:** profiles that keep their own applications but share a mailbox (same Gmail account or same contact email) can no longer apply for the same job. The quick check says no-go, and creating documents or marking it as applied is refused in the web UI, CLI and MCP. After the first profile withdraws, another may apply; the job is then locked in the first one (`tracker/shared.py`).
+- **Gmail check asks when only the company fits:** a status changes by itself only when the email also fits the job title or the reference number. Otherwise the update is marked "Check first", not ticked, and skipped by `--apply` (`mail/match.py`, `mail/service.py`).
+- **Two profiles on one Gmail account:** when both had already applied for the same job, an employer reply is marked "Check first", not ticked and never applied by itself. A reply that fits another profile's application better is only listed, with the profile to switch to (`mail/service.py`).
+- **Own upload folder per profile:** `tailrd tracker stage-files` uses `.playwright-mcp/upload-<profile>/` after a complete switch, so cleaning up for one profile leaves the files of another alone. The extra documents folder stays shared.
+- **Agents side by side:** start an agent with `TAILRD_PROFILE=<id>` and that session works with this one profile only, as after a complete switch: it cannot switch, or open another profile's jobs. The web page and other sessions are not affected (`profile/registry.py`). Its Playwright browser has its own logins in `~/.cache/tailrd-browser/<id>/` (`scripts/hooks/run_browser.mjs`, now used by all project MCP configs).
+- **Company named as contact:** a posting with "Kontakt: Acme GmbH" no longer gives a letter that greets the company like a person ("Guten Tag Acme GmbH"); it uses the neutral greeting or the real contact named further down. Unfinished jobs saved before this are corrected too (`models/jd.py`, `jd/rules.py`).
+- **Documents fully in their own language:** job titles, skill headings, certificate names, language levels and places on the CV were printed as stored in the profile, so a German CV could say "Warehouse Employee" and "Munich". They now follow the CV's language, in both directions, whatever language the profile is in. A translation that changes the level, a number or a technology is refused and your own wording stays. Letters, form answers and emails got the same rule. Titles need an AI writer; places do not. A "copy of my profile" CV keeps its job titles and headings as stored (`generate/cv_writer.py`, `lang/places.py`, prompts).
+- **"& Co" in company names:** the letter check no longer asks for the company name again when it is there, for names such as "DO & CO" (`generate/letter_writer.py`).
+
 ## 0.39.2 (2026-12-22)
 
 - **Delete saved answers:** `tailrd profile forget-answers ans-3 ans-7` deletes answers of the active profile by the ids `profile summary` shows (`cli_profile.py`, `profile/answers.py`).

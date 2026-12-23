@@ -6,6 +6,7 @@ import re
 from dataclasses import dataclass
 from typing import Literal
 
+from tailrd.lang.places import EXONYMS
 from tailrd.llm.payload import Ledger
 from tailrd.models.documents import CvContent, Lang
 from tailrd.skills import find_skills, mentions
@@ -43,16 +44,9 @@ _EN_ALLOWED = {
 }  # fmt: skip
 
 
-_EXONYMS = {
-    "munich": "münchen", "cologne": "köln", "nuremberg": "nürnberg", "vienna": "wien",
-    "zurich": "zürich", "germany": "deutschland", "austria": "österreich",
-    "switzerland": "schweiz", "hanover": "hannover", "brunswick": "braunschweig",
-}  # fmt: skip
-
-
 def name_in(word: str, evidence_norm: str) -> bool:
     """True if the name, or its German form (Munich/München), appears in the normalised evidence."""
-    german = _EXONYMS.get(word.lower())
+    german = EXONYMS.get(word.lower())
     return norm(word) in evidence_norm or (german is not None and norm(german) in evidence_norm)
 
 

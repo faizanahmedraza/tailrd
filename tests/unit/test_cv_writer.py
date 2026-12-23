@@ -5,11 +5,19 @@ from pathlib import Path
 import pytest
 
 from tailrd.errors import LlmUnavailableError, VerificationError
-from tailrd.generate.cv_writer import heuristic_draft, write_cv
+from tailrd.generate.cv_writer import (
+    CvDraft,
+    SkillTranslation,
+    assemble_cv,
+    heuristic_draft,
+    write_cv,
+)
 from tailrd.jd.extractor import extract_jd
 from tailrd.llm.base import LlmRequest
 from tailrd.llm.fake import FakeLlmClient
-from tailrd.models.documents import CvContent
+from tailrd.llm.payload import build_ledger
+from tailrd.models.documents import CvContent, CvSection, Lang
+from tailrd.models.profile import Certification, LanguageSkill, Skill
 from tailrd.profile.rules import parse_with_rules
 
 ROOT = Path(__file__).parent.parent.parent
@@ -664,3 +672,92 @@ def test_point_clouds_do_not_count_as_cloud_experience() -> None:
     assert _score("Point Cloud Registration", ["Cloud"]) == 0
     assert _score("Point Cloud Registration", ["Point Cloud Registration"]) == 1
     assert _score("AWS", ["Cloud"]) == 1
+
+
+def _labelled_cv(lang: Lang, title: str, category: str, cert: str, pairs: list[tuple[str, str]],
+                 *, strict: bool = False) -> dict[str, CvSection]:  # fmt: skip
+    job = EN_PROFILE.experience[0].model_copy(update={"title": title, "location": "Munich"})
+    profile = EN_PROFILE.model_copy(
+        update={
+            "experience": [job],
+            "skills": [Skill(name="Order packing", category=category)],
+            "certifications": [Certification(id="cert-1", name=cert)],
+        }
+    )
+    draft = CvDraft(
+        skills=["Order packing"],
+        label_translations=[SkillTranslation(source=s, label=x) for s, x in pairs],
+    )
+    cv = assemble_cv(profile, draft, lang, EN_JD, build_ledger(profile), today=TODAY, strict=strict)
+    return {s.key: s for s in cv.sections}
+
+
+def test_titles_headings_and_places_follow_the_cv_language() -> None:
+    pairs = [
+        ("Warehouse Employee", "Lagermitarbeiter"),
+        ("Warehouse", "Lager"),
+        ("Gesundheitszeugnis (food hygiene certificate)", "Gesundheitszeugnis"),
+    ]
+    stored = (pairs[0][0], pairs[1][0], pairs[2][0])
+    cv = _labelled_cv("de", *stored, pairs)
+    job = cv["experience"].items[0]
+    assert (job.title, job.location) == ("Lagermitarbeiter", "München")
+    assert cv["skills"].items[0].title == "Lager"
+    assert cv["certifications"].items[0].title == "Gesundheitszeugnis"
+    # a plain copy of the profile stays one
+    copy = _labelled_cv("de", *stored, pairs, strict=True)
+    assert copy["experience"].items[0].title == "Warehouse Employee"
+    # and the other way round
+    en = _labelled_cv("en", "Lagermitarbeiter", "Lager", "Staplerschein", [
+        ("Lagermitarbeiter", "Warehouse Employee"), ("Lager", "Warehouse"),
+        ("Staplerschein", "Forklift licence"),
+    ])  # fmt: skip
+    assert en["experience"].items[0].title == "Warehouse Employee"
+    assert en["skills"].items[0].title == "Warehouse"
+    assert en["certifications"].items[0].title == "Forklift licence"
+
+
+@pytest.mark.parametrize(
+    ("source", "label", "kept"),
+    [
+        ("Restaurant Employee", "Restaurantleiter", False),
+        ("Warehouse Employee", "Fachkraft für Lagerlogistik", False),
+        ("Software Engineering Intern", "Softwareentwickler", False),
+        ("Junior Analyst", "Analyst", False),
+        ("Developer", "Python-Entwickler", False),
+        ("Developer", "Entwickler seit 2015", False),
+        ("Team Lead", "Teamleiter", True),
+        ("Chef", "Koch", True),
+        ("Kitchen Helper", "Küchenhilfe", True),
+        ("Working Student", "Werkstudent", True),
+    ],
+)
+def test_a_translated_title_never_changes_what_the_job_was(
+    source: str, label: str, kept: bool
+) -> None:
+    cv = _labelled_cv("de", source, "Warehouse", "Cert", [(source, label)])
+    assert cv["experience"].items[0].title == (label if kept else source)
+
+
+@pytest.mark.parametrize(
+    ("label", "expected"),
+    [("Verhandlungssicher / C1", "Verhandlungssicher / C1"), ("Muttersprache / C2", None)],
+)
+def test_a_language_level_is_translated_but_keeps_its_code(
+    label: str, expected: str | None
+) -> None:
+    stored = "Full Professional Proficiency / C1"
+    profile = EN_PROFILE.model_copy(
+        update={"languages": [LanguageSkill(language="English", level=stored)]}
+    )
+    draft = CvDraft(label_translations=[SkillTranslation(source=stored, label=label)])
+    cv = assemble_cv(profile, draft, "de", EN_JD, build_ledger(profile), today=TODAY)
+    row = next(s for s in cv.sections if s.key == "languages").items[0]
+    assert (row.title, row.text) == ("Englisch", expected or stored)
+
+
+def test_the_model_is_asked_for_the_printed_labels() -> None:
+    llm = FakeLlmClient(lambda _r: draft_json())
+    write_cv(EN_PROFILE, EN_JD, llm, "de", today=TODAY)
+    asked = llm.requests[0].user.split("`label_translations`")[1]
+    assert "- Data Analyst" in asked and "- Junior Analyst" in asked

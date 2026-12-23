@@ -20,6 +20,7 @@ from tailrd.backup import backup_name, create_backup, restore_backup
 from tailrd.config import DEFAULT_EXTRACT_MODELS, DEFAULT_WRITE_MODELS, Provider, Settings
 from tailrd.errors import ConfigError, ProfileValidationError, TailrdError
 from tailrd.llm.ollama import list_models
+from tailrd.mail.accounts import own_accounts_value
 from tailrd.mail.models import FOLDER_DESCRIPTIONS, FOLDER_LABELS, FOLDER_PRESETS, FOLDERS
 from tailrd.output.mirror import (
     count_local_files,
@@ -29,6 +30,7 @@ from tailrd.output.mirror import (
 )
 from tailrd.paths import FONTS_DIR
 from tailrd.profile.ocr import ocr_available
+from tailrd.profile.registry import ProfileRegistry
 from tailrd.render.fonts import DOC_FONT_CHOICES, FONT_SIZE_CHOICES, LINE_SPACING_CHOICES
 from tailrd.settings_store import update_env_file
 
@@ -55,6 +57,7 @@ def _provider_key_statuses(s: Settings) -> dict[str, str]:
 @router.get("/settings", response_class=HTMLResponse)
 async def settings_page(request: Request) -> Response:
     s: Settings = request.app.state.settings
+    request.app.state.ai_seen = None  # Settings always shows the AI model's state as it is now
     flash, request.app.state.flash = request.app.state.flash, None
     installed: list[str] = []
     ollama_error = ""
@@ -74,6 +77,7 @@ async def settings_page(request: Request) -> Response:
                     "uses its built-in offline engine with zero setup, or you can enter a Gemini, "
                     "OpenAI, or Anthropic API key on the right."
                 )
+    registry = ProfileRegistry(s.data_dir)
     ctx = {
         "installed": installed,
         "ollama_error": ollama_error,
@@ -111,8 +115,10 @@ async def settings_page(request: Request) -> Response:
         "is_wsl": is_wsl(),
         "job_search_enabled": s.job_search_enabled,
         "job_search": job_search_status(s),
-        "gmail_address": s.gmail_address,
-        "gmail_password_set": bool(s.gmail_app_password.get_secret_value()),
+        "gmail_address": s.gmail_account[0],
+        "gmail_password_set": bool(s.gmail_account[1]),
+        "gmail_profile": registry.active(),
+        "gmail_own": registry.separate,
         "gmail_configured": s.gmail_configured,
         "mail_scan_days": s.mail_scan_days,
         "mail_folders": [f.strip() for f in s.mail_folders.split(",") if f.strip()],
@@ -213,8 +219,21 @@ async def settings_save(
                 raise ProfileValidationError(
                     "Enter a valid Gmail address (for example you@gmail.com)."
                 )
-            mail_updates["TAILRD_GMAIL_ADDRESS"] = clean_gmail_addr
-            if clean_gmail_pw:
+            registry = ProfileRegistry(s.data_dir)
+            if gmail_section.strip() not in ("", "1", registry.active_id):
+                raise ProfileValidationError(
+                    "The profile was switched since this page was opened. Open Settings again, so "
+                    "that the Gmail account is saved for the right profile. Nothing was changed."
+                )
+            own_id = registry.own_id
+            if own_id:
+                mail_updates["TAILRD_GMAIL_ACCOUNTS"] = own_accounts_value(
+                    s.own_gmail_accounts
+                    | {own_id: (clean_gmail_addr, clean_gmail_pw or s.gmail_account[1])}
+                )
+            else:
+                mail_updates["TAILRD_GMAIL_ADDRESS"] = clean_gmail_addr
+            if clean_gmail_pw and not own_id:
                 mail_updates["TAILRD_GMAIL_APP_PASSWORD"] = clean_gmail_pw
             if mail_scan_days.strip():
                 try:
@@ -288,7 +307,9 @@ async def settings_save(
             s.anthropic_api_key = SecretStr(a_key)
         if "TAILRD_GMAIL_ADDRESS" in mail_updates:
             s.gmail_address = clean_gmail_addr
-        if clean_gmail_pw:
+        if "TAILRD_GMAIL_ACCOUNTS" in mail_updates:
+            s.gmail_accounts = SecretStr(mail_updates["TAILRD_GMAIL_ACCOUNTS"])
+        if "TAILRD_GMAIL_APP_PASSWORD" in mail_updates:
             s.gmail_app_password = SecretStr(clean_gmail_pw)
         s.mail_scan_days = chosen_mail_days
         s.mail_folders = chosen_mail_folders

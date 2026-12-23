@@ -42,6 +42,7 @@ from tailrd.profile.answers import AnswersLog
 from tailrd.profile.store import ProfileStore
 from tailrd.rag.similar import Hints, hints_for
 from tailrd.tracker.repo import TrackerRepo
+from tailrd.tracker.shared import blocked_reason, job_of
 
 router = APIRouter()
 log = logging.getLogger(__name__)
@@ -182,6 +183,7 @@ def _check(
     return check_job(
         jd, ProfileStore(settings.profile_dir).load(), TrackerRepo(settings.data_dir / "tailrd.db"),
         date.today(), proxy=settings.http_proxy, downloader=downloader,
+        blocked=blocked_reason(settings, job_of(jd)),
     )  # fmt: skip
 
 

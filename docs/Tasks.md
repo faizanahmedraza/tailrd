@@ -158,6 +158,8 @@ Design: `Architecture.md` section 15. Decisions: `Memory.md`. Each integration i
 - [x] **P14-08** Quick go/no-go before AI use (`jd/check.py`), email drafts (`generate/email_writer.py`), interview chance from tracker results with the old number renamed to keyword match. *Accept:* `tests/unit/test_job_check.py`, `tests/unit/test_email_writer.py`, `tests/unit/test_tracker_history.py`, `tests/integration/test_answers_web.py`.
 - [x] **P14-10** The connected agent can write the text over MCP, without an API key (`llm/agent.py`, `use_writer`, `writing_task`, `submit_text`, `TAILRD_MCP_WRITER`). *Accept:* `tests/integration/test_mcp_agent_writer.py`.
 - [x] **P14-11** Switching profiles asks for a complete switch (own applications, unfinished jobs, search preferences, job folders) or the profile only, in the web UI, CLI and MCP. *Accept:* `tests/unit/test_profiles.py`.
+- [x] **P14-12** Own Gmail account and upload folder per profile after a complete switch; agent sessions fixed to one profile with `TAILRD_PROFILE`, each with its own browser logins. *Accept:* `tests/unit/test_fixed_profile.py`.
+- [x] **P14-13** Header profile switch in a dialog, search pickers in "Compare two CVs", short-lived Ollama status for pages and long-lived caching of versioned static files. *Accept:* `tests/unit/test_profiles.py`, `tests/unit/test_tracker_extras.py`.
 - [x] **P14-09** Full backup and restore in Settings and the CLI (`backup.py`): checked completely before anything changes, previous data saved first, no secrets in the file. *Accept:* `tests/integration/test_backup.py`.
 
 **Follow-ups (backlog)**

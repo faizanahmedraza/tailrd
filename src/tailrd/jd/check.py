@@ -51,8 +51,12 @@ class JobCheck:
         return f"Go, but check {open_points} point{'' if open_points == 1 else 's'} yourself"
 
 
-def _applied_line(repo: TrackerRepo, jd: JobDescription) -> tuple[CheckLine, set[int | None]]:
+def _applied_line(
+    repo: TrackerRepo, jd: JobDescription, blocked: str
+) -> tuple[CheckLine, set[int | None]]:
     question = "Have you already applied there?"
+    if blocked:
+        return CheckLine(question, "stop", blocked), set()
     stops: dict[int | None, str] = {}
     hints: dict[int | None, str] = {}
     previous = find_duplicate(repo, jd)
@@ -235,11 +239,12 @@ def check_job(
     *,
     proxy: str = "",
     downloader: Callable[[str], DownloadedPage] | None = None,
+    blocked: str = "",
 ) -> JobCheck:
     """The four questions to settle before documents are written. Uses no AI; when the job has a
-    link, its page is opened once."""
+    link, its page is opened once. blocked: why this profile may not apply (tracker/shared.py)."""
     fetch = downloader or (lambda url: download_page(url, proxy=proxy))
-    applied, seen = _applied_line(repo, jd)
+    applied, seen = _applied_line(repo, jd, blocked)
     return JobCheck(
         [applied, _open_line(jd, today, fetch), _german_line(profile, jd), _agency_line(jd)], seen
     )

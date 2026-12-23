@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import secrets
+import time
 from collections.abc import Awaitable, Callable
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -14,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from tailrd import __version__
-from tailrd.ai_status import ai_status, job_search_status
+from tailrd.ai_status import AiStatus, ai_status, job_search_status
 from tailrd.api.routes_answers import router as answers_router
 from tailrd.api.routes_assets import router as assets_router
 from tailrd.api.routes_generate import router as generate_router
@@ -46,6 +47,7 @@ from tailrd.tracker.repo import TrackerRepo
 
 TOKEN_HEADER = "x-tailrd-token"  # noqa: S105
 MUTATING = {"POST", "PUT", "PATCH", "DELETE"}
+AI_SEEN_SECONDS = 15.0
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]", "::1", "testserver"}
 
 
@@ -73,6 +75,25 @@ def _profile_info(settings: Settings) -> dict[str, object]:
     return {"active": registry.active(), "all": registry.list(), "separate": registry.separate}
 
 
+def _page_ai_status(app: FastAPI) -> AiStatus:
+    """The AI model's state for display. Asking a stopped Ollama takes a moment on every page, so
+    its answer is kept briefly; the actions themselves always ask again."""
+    s: Settings = app.state.settings
+    if s.llm_provider != "ollama":
+        return ai_status(s)
+    key = (s.llm_base_url, s.write_model, s.extract_model)
+    seen = app.state.ai_seen
+    if seen is None or seen[0] != key or time.monotonic() - seen[1] > AI_SEEN_SECONDS:
+        seen = app.state.ai_seen = (key, time.monotonic(), ai_status(s))
+    status: AiStatus = seen[2]
+    return status
+
+
+def _static_url(name: str) -> str:
+    """Address of a file in src/web/static that changes with the file, so browsers can keep it."""
+    return f"/static/{name}?v={(WEB_STATIC_DIR / name).stat().st_mtime_ns:x}"
+
+
 def create_app(settings: Settings | None = None, llm: LlmClient | None = None) -> FastAPI:
     settings = settings or get_settings()
     if settings.link_dir.strip():
@@ -89,7 +110,9 @@ def create_app(settings: Settings | None = None, llm: LlmClient | None = None) -
     app.state.registry = TemplateRegistry()
     app.state.env_path = Path(".env")
     app.state.flash = None
+    app.state.ai_seen = None  # (settings key, time, status) of the last Ollama check
     app.state.mail_source = None
+    app.state.mail_owner = ""  # whose mailbox the last scan read, after a complete switch
     app.state.mail_pending = []
     app.state.mail_unmatched = []  # replies from the last scan that matched no application
     app.state.mail_last_folders = None
@@ -104,12 +127,13 @@ def create_app(settings: Settings | None = None, llm: LlmClient | None = None) -
                 "is_dev": request.app.state.settings.is_dev,
                 "app_env": request.app.state.settings.app_env,
                 "current_path": request.url.path,
-                "ai_status": lambda: ai_status(request.app.state.settings),
+                "ai_status": lambda: _page_ai_status(request.app),
                 "job_search_status": lambda: job_search_status(request.app.state.settings),
                 "profile_info": lambda: _profile_info(request.app.state.settings),
             }
         ],
     )
+    templates.env.globals["static_url"] = _static_url
     app.state.templates = templates
     app.include_router(profile_router)
     app.include_router(profiles_router)
@@ -145,7 +169,16 @@ def create_app(settings: Settings | None = None, llm: LlmClient | None = None) -
             if not secrets.compare_digest(sent, request.app.state.token):
                 return JSONResponse({"error": "Missing or invalid session token."}, status_code=403)
         response = await call_next(request)
-        if request.url.path.startswith("/static/"):
+        path = request.url.path
+        if response.status_code < 400 and path.startswith(("/fonts/", "/static/art/")):
+            response.headers["Cache-Control"] = "max-age=86400"
+        elif (
+            response.status_code < 400
+            and path.startswith("/static/")
+            and "v" in request.query_params
+        ):
+            response.headers["Cache-Control"] = "max-age=31536000, immutable"
+        elif path.startswith("/static/"):
             response.headers["Cache-Control"] = "no-cache"
         elif "cache-control" not in response.headers and "text/html" in response.headers.get(
             "content-type", ""

@@ -29,6 +29,7 @@ from tailrd.mcp_server.service import (
     AnswersOut,
     ApplicationAnswersOut,
     ApplicationOut,
+    ApplicationPage,
     CompanyCheckOut,
     GenerationOut,
     JobAnalysis,
@@ -140,7 +141,8 @@ def build_server(ctx: McpContext) -> MCPServer:
         """Switch the active profile (ids from list_profiles). Always ask the user which switch
         they want, then continue the work. complete: the profile has its own applications,
         unfinished jobs and search preferences, those of the others are hidden. profile_only: all
-        profiles share them. Saved answers always follow the profile."""
+        profiles share them. Saved answers always follow the profile. Refused in a session fixed to one profile
+        (TAILRD_PROFILE)."""
         return service.use_profile(ctx, profile_id, switch)
 
     @server.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=True))
@@ -254,9 +256,10 @@ def build_server(ctx: McpContext) -> MCPServer:
 
     @server.tool(annotations=READ)
     @_tool_errors
-    def tracker_list(status: Status | None = None) -> list[ApplicationOut]:
-        """The user's applications, optionally filtered by status."""
-        return service.tracker_list(ctx, status)
+    def tracker_list(status: Status | None = None, page: int = 1) -> ApplicationPage:
+        """The user's applications, newest first, 50 per page, optionally filtered by status.
+        `total` counts all of them; ask for the next page while `page` is below `pages`."""
+        return service.tracker_list(ctx, status, page)
 
     @server.tool(annotations=READ)
     @_tool_errors

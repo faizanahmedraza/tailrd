@@ -20,12 +20,20 @@ PAGE_SCALE = 2.5  # about 180 dpi, enough for normal CV text
 PageReader = Callable[[bytes, str], str]  # PNG bytes and Tesseract languages to text
 
 
+# The Windows installer does not add itself to PATH.
+WINDOWS_EXE = Path("C:/Program Files/Tesseract-OCR/tesseract.exe")
+
+
+def _find_exe() -> str | None:
+    return shutil.which("tesseract") or (str(WINDOWS_EXE) if WINDOWS_EXE.is_file() else None)
+
+
 def ocr_available() -> bool:
-    return shutil.which("tesseract") is not None
+    return _find_exe() is not None
 
 
 def _tesseract(png: bytes, langs: str) -> str:
-    exe = shutil.which("tesseract")
+    exe = _find_exe()
     if exe is None:
         raise UnparseableDocumentError(
             "OCR needs Tesseract on this computer, and it was not found. Install Tesseract "

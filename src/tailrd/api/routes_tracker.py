@@ -13,6 +13,7 @@ from fastapi import APIRouter, File, Form, Query, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 
 from tailrd.api.routes_jobs import get_session
+from tailrd.api.routes_mail import drop_other_profiles_mail
 from tailrd.api.routes_profile import error_page, redirect, render_page, set_flash
 from tailrd.apply import collect_answers
 from tailrd.errors import OutputPathError, ProfileValidationError, TailrdError
@@ -29,6 +30,7 @@ from tailrd.tracker.compare import cv_lines, diff_lines
 from tailrd.tracker.export import from_csv, to_csv
 from tailrd.tracker.replies import by_cv_version, by_source
 from tailrd.tracker.repo import FOLLOW_UP_DAYS, TrackerRepo
+from tailrd.tracker.shared import check_may_apply
 
 router = APIRouter()
 MAX_IMPORT_BYTES = 2 * 1024 * 1024
@@ -52,6 +54,7 @@ def _app_files(output_dir: Path, link_dir: str, app: Application) -> list[str]:
 
 
 PER_PAGE_CHOICES = (10, 25, 50)
+COMPARE_CHOICES = 20  # most matches listed at once in "Compare two CVs"
 # Columns that can be sorted; "added" is the order the applications were created in.
 SORT_COLUMNS: dict[str, str] = {
     "added": "#",
@@ -253,9 +256,11 @@ async def tracker_page(
     due = repo.due(date.today(), now=datetime.now(UTC))
     due_ids = [a.id for a in due if a.id is not None]
     due_query = id_query(due_ids)
+    drop_other_profiles_mail(request)
     ctx = {
         "rows": rows,
         "all_rows": all_rows,
+        "can_compare": len(_compare_choices(all_rows)) > 1,
         "total": len(matching),
         "due": due,
         "due_ids": due_ids,
@@ -469,6 +474,24 @@ def tracker_delete(request: Request, app_id: int, back: str = Form("")) -> Respo
     return redirect(back if back == "/" or back.startswith("/tracker?") else "/tracker")
 
 
+def _compare_choices(apps: list[Application], q: str = "") -> list[dict[str, object]]:
+    """The first applications with documents that match the search, for "Compare two CVs"."""
+    found = [a for a in apps if a.run_dir]
+    entries = parse_query(q.strip()[:QUERY_LIMIT])
+    if entries:
+        found = search(found, entries)
+    return [
+        {"id": a.id, "label": f"{a.company}, {a.role} (#{a.id})"} for a in found[:COMPARE_CHOICES]
+    ]
+
+
+@router.get("/tracker/compare/choices")
+async def tracker_compare_choices(request: Request, q: str = "") -> Response:
+    return JSONResponse(
+        _compare_choices(_repo(request).list_all(), q), headers={"Cache-Control": "no-store"}
+    )
+
+
 @router.get("/tracker/compare", response_class=HTMLResponse)
 async def tracker_compare(request: Request, a: int, b: int, lang: str = "") -> Response:
     repo = _repo(request)
@@ -608,6 +631,11 @@ async def tracker_update(
         )
     repo = _repo(request)
     current = repo.get(app_id)
+    if current is not None:
+        try:
+            check_may_apply(request.app.state.settings, current, status)  # type: ignore[arg-type]
+        except ProfileValidationError as exc:
+            return error_page(request, exc, "/tracker")
     # An emptied "Remind me on" box removes an existing reminder. One that was empty already stays
     # unset so switching to "applied" or "interview" still plans the default 7-day follow-up.
     clear = (

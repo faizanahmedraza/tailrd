@@ -608,7 +608,7 @@ def test_full_run_with_ollama_needs_no_internet(
     from tailrd.llm.ollama import OllamaClient
 
     def ollama(request: httpx.Request) -> httpx.Response:
-        assert request.url.host == "localhost" and request.url.path == "/api/chat"
+        assert request.url.host == "127.0.0.1" and request.url.path == "/api/chat"
         system = json.loads(request.content)["messages"][0]["content"]
         reply = (
             CV_REPLY

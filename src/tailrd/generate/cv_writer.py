@@ -22,6 +22,7 @@ from tailrd.generate.humanizer import Flag, scan_cv
 from tailrd.generate.verifier import Issue, verify_cv
 from tailrd.lang.labels import labels, level_label
 from tailrd.lang.names import language_label
+from tailrd.lang.places import localize_place
 from tailrd.llm.base import LlmClient, LlmRequest
 from tailrd.llm.payload import Ledger, build_ledger
 from tailrd.llm.prompt_loader import load_prompt
@@ -136,6 +137,7 @@ class CvDraft(TailrdModel):
     projects: list[DraftEntry] = Field(default_factory=list)
     skills: list[str] = Field(default_factory=list)
     skill_translations: list[SkillTranslation] = Field(default_factory=list)
+    label_translations: list[SkillTranslation] = Field(default_factory=list)
     certifications: list[str] = Field(default_factory=list)
 
 
@@ -345,7 +347,14 @@ def page_target(profile: Profile, jd: JobDescription, today: date) -> Literal[1,
 
 
 def _experience_items(
-    profile: Profile, draft: CvDraft, ledger: Ledger, order: Order, *, strict: bool = False
+    profile: Profile,
+    draft: CvDraft,
+    ledger: Ledger,
+    order: Order,
+    shown: dict[str, str],
+    lang: Lang,
+    *,
+    strict: bool = False,
 ) -> list[CvItem]:
     by_id = {d.id: d for d in draft.experience}
     texts = {e.id: e.text for e in ledger.entries}
@@ -378,9 +387,11 @@ def _experience_items(
             (
                 e,
                 CvItem(
-                    title=e.title,
+                    title=shown.get(e.title.strip().casefold(), e.title),
                     subtitle=e.company,
-                    location=e.location or "",
+                    location=(e.location or "")
+                    if strict
+                    else localize_place(e.location or "", lang),
                     start=_ym(e.start),
                     end=_ym(e.end),
                     open_end=e.end is None,
@@ -417,6 +428,71 @@ def _verified_skill_labels(
             continue
         labels_out[src_key] = label
     return labels_out
+
+
+# Words that carry a level or a qualification. A translated title has the same ones as the original.
+_TITLE_LEVELS = (
+    re.compile(r"senior", re.I),
+    re.compile(r"junior", re.I),
+    re.compile(
+        r"intern(?:ship)?\b|trainee|praktik|student|studier|apprentice|auszubild|azubi|volont|"
+        r"assist|help|helf|hilf",
+        re.I,
+    ),
+    re.compile(
+        r"lead|leit|\bhead\b|chief|manag|dire[ck]t|supervis|principal|vorstand|"
+        r"founder|gründer|owner|inhaber",
+        re.I,
+    ),
+    re.compile(
+        r"fach|meister|\bmaster|bachelor|diplom|gelernt|ausgebildet|examin|qualifi|staatlich", re.I
+    ),
+)
+
+
+_CEFR = re.compile(r"\b[ABC][12]\b", re.I)
+
+
+def translatable_labels(profile: Profile) -> list[str]:
+    """Texts printed as stored: job titles, skill headings, certificate names and language levels."""
+    found = [e.title for e in profile.experience]
+    found += [s.category for s in profile.skills if s.category]
+    found += [c.name for c in profile.certifications]
+    found += [x.level for x in profile.languages if not _CEFR.fullmatch(x.level.strip())]
+    return list(dict.fromkeys(x.strip() for x in found if x.strip()))
+
+
+def _same_level(source: str, label: str, lang: Lang) -> bool:
+    # A German "Chef" leads, an English "chef" cooks.
+    german, english = (label, source) if lang == "de" else (source, label)
+    german = re.sub(r"chef", " leiter ", german, flags=re.I)
+    return all(bool(p.search(german)) == bool(p.search(english)) for p in _TITLE_LEVELS)
+
+
+def _verified_labels(draft: CvDraft, profile: Profile, lang: Lang) -> dict[str, str]:
+    """Stored label (casefolded) -> its wording in the CV language. One that changes the level, a
+    number or a technology is dropped, and the candidate's own wording stays."""
+    known = {x.casefold(): x for x in translatable_labels(profile)}
+    out: dict[str, str] = {}
+    for item in draft.label_translations:
+        source = known.get(item.source.strip().casefold())
+        label = " ".join(item.label.split())
+        if source is None or not label or len(label) > max(60, len(source)):
+            continue
+        if lang == "en" and looks_german(label):
+            continue
+        if not _same_level(source, label, lang):
+            continue
+        if {c.upper() for c in _CEFR.findall(label)} != {c.upper() for c in _CEFR.findall(source)}:
+            continue
+        if not set(re.findall(r"\d+", label)) <= set(re.findall(r"\d+", source)):
+            continue
+        if any(
+            not mentions(source, s) and similar_hit(s, source) is None for s in find_skills(label)
+        ):
+            continue
+        out[source.casefold()] = label
+    return out
 
 
 _TECH_ROLE = re.compile(
@@ -578,9 +654,11 @@ def assemble_cv(
 ) -> CvContent:
     """Build the document. Structural facts come from the profile; only wording comes from the draft."""
     today = today or date.today()
+    shown = {} if strict else _verified_labels(draft, profile, lang)
     sections: list[CvSection] = [
         CvSection(
-            key="experience", items=_experience_items(profile, draft, ledger, order, strict=strict)
+            key="experience",
+            items=_experience_items(profile, draft, ledger, order, shown, lang, strict=strict),
         )
     ]
 
@@ -665,14 +743,17 @@ def assemble_cv(
     added = {e.casefold() for e in extra}
     further = {labels(code)["skills_more"].casefold() for code in ("de", "en")}
     groups: dict[str, list[str]] = {}
+    headings: dict[str, str] = {}
     for name in chosen:
-        cat = category_of.get(name.casefold()) or more
+        cat = stored = category_of.get(name.casefold()) or more
         if (
             cat.casefold() in further
         ):  # the profile's own "further skills" heading joins the last one
             cat = labels(lang)["skills_more"]
         elif lang == "en" and not strict and cat:
             cat = translate_skill_to_en(cat)
+        if stored.strip().casefold() in shown:
+            headings[cat] = shown[stored.strip().casefold()]
         groups.setdefault(cat, []).append(name)
     if not strict:
         groups = _ensure_ai_skills(groups, profile, jd, lang, strict=strict)
@@ -691,7 +772,9 @@ def assemble_cv(
         if lang == "en" and not strict:
             rendered = [r for r in rendered if not looks_german(r)]
         if rendered:
-            skill_items.append(CvItem(title=cat, text=", ".join(rendered), relevance=1.0))
+            skill_items.append(
+                CvItem(title=headings.get(cat, cat), text=", ".join(rendered), relevance=1.0)
+            )
     sections.append(CvSection(key="skills", items=skill_items))
 
     cert_ids = (
@@ -703,7 +786,12 @@ def assemble_cv(
         CvSection(
             key="certifications",
             items=[
-                CvItem(title=c.name, subtitle=c.issuer or "", start=_ym(c.date), source_ids=[c.id])
+                CvItem(
+                    title=shown.get(c.name.strip().casefold(), c.name),
+                    subtitle=c.issuer or "",
+                    start=_ym(c.date),
+                    source_ids=[c.id],
+                )
                 for c in profile.certifications
                 if c.id in cert_ids
             ],
@@ -713,7 +801,10 @@ def assemble_cv(
         CvSection(
             key="languages",
             items=[
-                CvItem(title=language_label(x.language, lang), text=level_label(x.level, lang))
+                CvItem(
+                    title=language_label(x.language, lang),
+                    text=shown.get(x.level.strip().casefold(), level_label(x.level, lang)),
+                )
                 for x in profile.languages
             ],
         )
@@ -738,6 +829,7 @@ def cv_request(
     lang: Lang,
     problems: list[Issue] | None,
     style: list[Flag] | None = None,
+    printed: list[str] | None = None,
 ) -> LlmRequest:
     prompt = load_prompt("cv_write")
     language = "German" if lang == "de" else "English"
@@ -753,6 +845,11 @@ def cv_request(
         f"<job_posting>\n{jd.raw_text[:MAX_JD_CHARS]}\n</job_posting>",
         f"Candidate facts:\n{ledger.render()}",
     ]
+    if printed:
+        parts.append(
+            f"Job titles, skill headings, certificates and language levels to put into {language} with "
+            "`label_translations`:\n" + "\n".join(f"- {x}" for x in printed)
+        )
     if problems:
         parts.append(
             "Your previous answer contained claims that the facts do not support. Fix them. "
@@ -841,7 +938,15 @@ class CvRun:
             return None
         try:
             return self.llm.complete_json(
-                cv_request(self.jd, self.sent, self.lang, problems, style), CvDraft
+                cv_request(
+                    self.jd,
+                    self.sent,
+                    self.lang,
+                    problems,
+                    style,
+                    translatable_labels(self.profile),
+                ),
+                CvDraft,
             )
         except (LlmUnavailableError, LlmSchemaError, ConfigError) as exc:
             log.warning("CV draft failed: %s", exc.detail or exc.user_message)

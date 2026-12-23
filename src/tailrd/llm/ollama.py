@@ -12,7 +12,8 @@ from tailrd.llm.base import BaseLlmClient, LlmRequest
 from tailrd.llm.http import post_json
 from tailrd.llm.retry import TransientLlmError
 
-DEFAULT_BASE = "http://localhost:11434"
+# Not "localhost": Windows tries IPv6 first and waits, and Ollama listens on IPv4.
+DEFAULT_BASE = "http://127.0.0.1:11434"
 LOOPBACK = {"localhost", "127.0.0.1", "::1", "[::1]"}
 
 

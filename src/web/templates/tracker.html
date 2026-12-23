@@ -250,18 +250,19 @@
   <p class="hint">A rejection counts as a reply. An interview or offer counts as both.</p>
 {% endcall %}
 {% endif %}
-{% if all_rows | length > 1 %}
+{% if can_compare %}
 {% call fold("tracker-compare", "Compare two CVs", now="See line by line what changed from job to job", pic="swap") %}
   <form method="get" action="/tracker/compare">
     <div class="two-col">
-      <div>
-        <label for="cmp-a" style="margin-top:0">First</label>
-        <select id="cmp-a" name="a">{% for a in all_rows %}<option value="{{ a.id }}">{{ a.company }}, {{ a.role }}</option>{% endfor %}</select>
+      {% for name, label in (("a", "First"), ("b", "Second")) %}
+      <div data-choices>
+        <label for="cmp-{{ name }}-search" style="margin-top:0">{{ label }}</label>
+        <input id="cmp-{{ name }}-search" type="search" maxlength="300" autocomplete="off" required placeholder="Type 2 letters or #number to search">
+        <input type="hidden" name="{{ name }}">
+        <div class="choice-list" role="group" aria-label="{{ label }}: matching applications" hidden></div>
+        <p class="hint" role="status" data-choices-note></p>
       </div>
-      <div>
-        <label for="cmp-b" style="margin-top:0">Second</label>
-        <select id="cmp-b" name="b">{% for a in all_rows %}<option value="{{ a.id }}"{% if loop.index == 2 %} selected{% endif %}>{{ a.company }}, {{ a.role }}</option>{% endfor %}</select>
-      </div>
+      {% endfor %}
     </div>
     <label for="cmp-lang">Language (when a run has both)</label>
     <select id="cmp-lang" name="lang" style="max-width:16rem"><option value="">Any</option><option value="de">German</option><option value="en">English</option></select>

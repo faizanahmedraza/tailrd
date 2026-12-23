@@ -538,7 +538,7 @@ def test_draft_updates_from_ats_receipt_in_updates_tab(
                 sender_name="No Reply",
                 sender_address="no-reply@ashbyhq.com",
                 subject="Thank you!",
-                body="Thank you for your interest in joining Mistral. Your application for the AI role was submitted.",
+                body="Thank you for your interest in joining Mistral. Your application as Applied AI Engineer was submitted.",
                 day=date(2026, 12, 4),
             ),
             _msg(
@@ -611,9 +611,10 @@ def test_draft_matches_portal_receipt_with_distinctive_body_company(
         today=date(2026, 12, 5),
         auto_apply=True,
     )
-    assert len(res.applied) == 2 and all(a.done for a in res.applied)
-    assert repo.get(arculus.id).status == "applied"  # type: ignore[union-attr]
-    assert repo.get(cloover.id).status == "applied"  # type: ignore[union-attr]
+    # Found by the company alone, so the user decides: nothing changes by itself.
+    assert res.applied == [] and {p.app_id for p in res.proposals} == {arculus.id, cloover.id}
+    assert all(p.check_first for p in res.proposals)
+    assert repo.get(arculus.id).status == "draft"  # type: ignore[union-attr]
     assert no_network == []
 
 
@@ -1621,7 +1622,7 @@ def test_cli_scan_mail_review_and_apply(
                     sender_name="Acme",
                     sender_address="hr@acme.com",
                     subject="Interview invitation",
-                    body="We invite you to an interview.",
+                    body="We invite you to an interview for the Developer position.",
                 )
             ]
         )
@@ -1641,3 +1642,28 @@ def test_cli_scan_mail_review_and_apply(
     finally:
         get_settings.cache_clear()
     assert no_network == []
+
+
+def test_email_about_another_job_at_the_company_only_asks(tmp_path: Path) -> None:
+    settings = Settings(_env_file=None, TAILRD_DATA_DIR=str(tmp_path / "data"))  # type: ignore[call-arg]
+    repo = TrackerRepo(settings.data_dir / "tailrd.db")
+    app = _add(repo, "Wolt", "Senior Software Engineer")
+    no = "Unfortunately we will not be moving forward with your application"
+    courier = _msg(key="c", sender_name="Wolt", sender_address="hr@wolt.com",
+                   subject="Your courier application", body=f"{no} as a courier. Our software helps.")  # fmt: skip
+    invite = _msg(key="i", sender_name="Wolt", sender_address="hr@wolt.com", subject="Interview",
+                  body="We invite you to an interview for the Software Engineer position.",
+                  day=date(2026, 12, 2))  # fmt: skip
+
+    def run(*mails: MailMessage) -> tuple[list[str], list[tuple[str, bool]]]:
+        res = scan(
+            settings, source=_FakeSource(list(mails)), today=date(2026, 12, 5), auto_apply=True
+        )
+        applied = [a.proposal.proposed_status for a in res.applied]
+        return applied, [(p.proposed_status, p.check_first) for p in res.proposals]
+
+    assert run(courier) == ([], [("rejected", True)])
+    assert repo.get(app.id).status == "applied"  # type: ignore[arg-type,union-attr]
+    # The wrong rejection does not hide the real invitation that came after it.
+    assert run(courier, invite) == (["interview"], [("rejected", True)])
+    assert repo.get(app.id).status == "interview"  # type: ignore[arg-type,union-attr]

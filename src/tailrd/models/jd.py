@@ -2,14 +2,26 @@
 
 from __future__ import annotations
 
+import re
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, ValidationInfo, field_validator
 
 from tailrd.models.base import TailrdModel
 
 Seniority = Literal["intern", "junior", "mid", "senior", "lead", "unknown"]
 RequirementKind = Literal["tool", "cert", "language", "permit", "years", "domain", "soft"]
+_LEGAL_FORM = re.compile(
+    r"\b(?:[Gg]?[Gg]mb[Hh]|mbH|GMBH|AG|SE|KG|KGaA|UG|OHG|GbR|Ltd|Limited|Inc|LLC|Corp|plc|PLC)\b"
+)
+
+
+def names_company(contact: str, company: str = "") -> bool:
+    """Whether a "contact" is really a company: it has a legal form or only words of the name."""
+    words = set(re.findall(r"\w+", contact.casefold()))
+    return bool(_LEGAL_FORM.search(contact)) or (
+        bool(words) and words <= set(re.findall(r"\w+", company.casefold()))
+    )
 
 
 class Requirement(TailrdModel):
@@ -35,3 +47,9 @@ class JobDescription(TailrdModel):
     no_photo_requested: bool = False
     raw_text: str = ""
     source_url: str | None = None
+
+    @field_validator("contact_person")
+    @classmethod
+    def _contact_is_a_person(cls, value: str | None, info: ValidationInfo) -> str | None:
+        """Also cleans jobs saved before the posting reader checked this."""
+        return None if value and names_company(value, info.data.get("company", "")) else value

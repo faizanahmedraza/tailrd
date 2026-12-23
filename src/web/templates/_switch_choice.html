@@ -1,0 +1,9 @@
+{# The two ways to switch profile: used by the header dialog and by the /profiles/switch page. #}
+{% macro switch_choice(name, separate, focus=false) %}
+<h3 class="switch-kind">Complete switch{% if separate %} (used now){% endif %}</h3>
+<p>"<span data-switch-name>{{ name }}</span>" gets its own applications, unfinished jobs, search preferences, job folders and Gmail account. Those of your other profiles are hidden, not deleted.</p>
+<div class="actions"><button type="submit" name="mode" value="complete" class="primary"{% if focus and separate %} autofocus{% endif %}>Switch everything</button></div>
+<h3 class="switch-kind">Profile only{% if not separate %} (used now){% endif %}</h3>
+<p>All profiles share one list of applications, unfinished jobs and search preferences.</p>
+<div class="actions"><button type="submit" name="mode" value="profile_only"{% if focus and not separate %} autofocus{% endif %}>Switch only the profile</button>{{ caller() }}</div>
+{% endmacro %}

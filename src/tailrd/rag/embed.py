@@ -9,7 +9,7 @@ import httpx
 
 from tailrd.config import Settings
 from tailrd.extras import install_hint, is_installed
-from tailrd.llm.ollama import is_loopback, list_models
+from tailrd.llm.ollama import DEFAULT_BASE, is_loopback, list_models
 
 EMBED_BATCH = 32
 
@@ -24,7 +24,7 @@ class OllamaEmbedder:
     def __init__(self, model: str, base_url: str = "", http: httpx.Client | None = None) -> None:
         self.model = model
         self.name = f"ollama:{model}"
-        self._base = (base_url or "http://localhost:11434").rstrip("/")
+        self._base = (base_url or DEFAULT_BASE).rstrip("/")
         self._http = http
 
     def embed(self, texts: list[str]) -> list[list[float]]:

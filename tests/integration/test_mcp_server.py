@@ -22,7 +22,14 @@ from mcp import Client, types
 from privacy_guard import assert_no_personal_data
 from tailrd.config import Settings
 from tailrd.mcp_server.server import build_server
-from tailrd.mcp_server.service import McpContext, guard_output, profile_summary
+from tailrd.mcp_server.service import (
+    LIST_PAGE,
+    McpContext,
+    guard_output,
+    profile_summary,
+    tracker_list,
+)
+from tailrd.models.application import Application
 from tailrd.models.profile import Profile
 from tailrd.profile.edit import set_value
 from tailrd.profile.registry import ProfileRegistry
@@ -151,7 +158,7 @@ def test_full_flow_and_no_personal_data_in_any_result(tmp_path: Path, engine: st
     assert (ctx.settings.output_dir / gen["output_folder"]).is_dir()
     assert gen["ats_score"]["en"] >= 0
     assert "ATS score" in out["report"]["text"]
-    assert [a["id"] for a in out["listed"]] == [gen["application_id"]]
+    assert [a["id"] for a in out["listed"]["applications"]] == [gen["application_id"]]
     hit, miss = out["checked"]
     assert hit["already_applied"] and [a["id"] for a in hit["applications"]] == [
         gen["application_id"]
@@ -166,6 +173,20 @@ def test_full_flow_and_no_personal_data_in_any_result(tmp_path: Path, engine: st
     for r in results:
         assert_no_personal_data(all_text(r), profile)
     assert profile.contact.full_name not in json.dumps(out, default=str)
+
+
+def test_application_list_comes_in_pages(tmp_path: Path) -> None:
+    ctx, _ = make_ctx(tmp_path, "classic")
+    ids = [
+        ctx.tracker.add(Application(company=f"C{i}", role="Dev", job_id=str(i), jd_hash=str(i))).id
+        for i in range(LIST_PAGE + 3)
+    ]
+    first, last = tracker_list(ctx), tracker_list(ctx, page=99)  # past the end: the last page
+    assert (first.total, first.pages, last.page) == (LIST_PAGE + 3, 2, 2)
+    assert [a.id for a in first.applications + last.applications] == ids[::-1]
+    assert tracker_list(ctx, "offer").model_dump() == {
+        "total": 0, "page": 1, "pages": 1, "applications": [],
+    }  # fmt: skip
 
 
 def _accept(confirm: bool) -> Elicit:

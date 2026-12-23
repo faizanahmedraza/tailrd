@@ -22,6 +22,13 @@ ALLOWED_DOC_SUFFIXES = frozenset(
 )
 DEFAULT_STAGE_DIR = Path(".playwright-mcp") / "upload"
 STAGE_MARKER = ".tailrd-staging"
+
+
+def default_stage_dir(own_id: str) -> Path:
+    """The upload folder; a profile that keeps its own things has its own (next to the main one)."""
+    return DEFAULT_STAGE_DIR.with_name(f"upload-{own_id}") if own_id else DEFAULT_STAGE_DIR
+
+
 _LANG_SUFFIX = re.compile(r"_(de|en)\.pdf$", re.IGNORECASE)
 
 

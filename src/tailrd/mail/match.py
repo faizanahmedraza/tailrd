@@ -171,6 +171,11 @@ class Match:
     score: int
     reasons: list[str] = field(default_factory=list)
 
+    @property
+    def job_fits(self) -> bool:
+        """The email fits the job itself (title or reference), not just the company."""
+        return any(r in ("role", "role in subject", "job reference") for r in self.reasons)
+
 
 def _company_score(app: Application, view: _View) -> tuple[int, str]:
     tokens, distinctive = _company_tokens(app.company)
@@ -273,7 +278,8 @@ def _score(app: Application, view: _View) -> Match:
         role = _role_score(app, view.text_words)
         if role:
             points += role
-            reasons.append("role")
+            # One shared word ("software") does not show that it is this job.
+            reasons.append("role" if role >= 2 else "part of the role")
     return Match(app, points, reasons)
 
 

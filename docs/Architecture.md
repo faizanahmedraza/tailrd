@@ -106,7 +106,7 @@ tailrd/
         parser.py            text -> Profile (LLM with rule-based fallback)
         rules.py  dateparse.py   rule-based CV reading and date parsing
         store.py             atomic JSON read/write, wipe
-        registry.py          several profiles, the active one, and what a complete switch separates
+        registry.py          several profiles, the active one, what a complete switch separates, TAILRD_PROFILE
         service.py           profile use cases shared by API and CLI
         diff.py              structural diff for the review screen
         edit.py              edit single fields by path
@@ -135,7 +135,7 @@ tailrd/
       essays/                answers to open application questions, saved in the job's folder
         service.py  store.py
       mail/                  read-only Gmail check for the tracker (rules, no AI)
-        gmail.py  classify.py  match.py  models.py  service.py
+        gmail.py  classify.py  match.py  models.py  service.py  accounts.py (own account per profile)
       gaps/
         detector.py          deterministic requirement vs profile comparison
         service.py           records the answers to a question batch
@@ -149,7 +149,7 @@ tailrd/
         verifier.py          fact check against the ledger and answers
         fitter.py            page-fit loop
       lang/
-        detect.py  labels.py  dates.py  closings.py  names.py
+        detect.py  labels.py  dates.py  closings.py  names.py  places.py
       llm/
         base.py              LlmClient protocol, request/response types
         factory.py           builds the configured client
@@ -186,8 +186,9 @@ tailrd/
         mirror.py            optional copy of the output folder (link folder)
       tracker/
         db.py  repo.py  export.py (CSV)  compare.py (CV diff)  lookup.py (by company)
+        shared.py            one application per job for profiles that share a mailbox
       api/
-        main.py              app factory, security middleware
+        main.py              app factory, security middleware, browser caching (versioned static files kept, pages no-store)
         routes_profile.py  routes_profiles.py  routes_assets.py  routes_jobs.py  routes_generate.py
         routes_layouts.py  routes_answers.py  routes_roles.py  routes_search.py  routes_tracker.py
         routes_mail.py  routes_settings.py
@@ -657,7 +658,7 @@ Tests for all four use `tests/privacy_guard.py`: `no_network` (loopback only, DN
 Lets an MCP client (Claude Desktop, Claude Code, Cursor, VS Code) drive Tailrd: "tailor my CV for this posting". Stdio only, so there is no open port; local HTTP is a backlog item.
 
 - `mcp_server/service.py`: each tool is a plain function over the services the CLI uses; `server.py` registers them on the MCP SDK 2.x `MCPServer` with annotations (no destructive tools: no wipe, no delete).
-- Tools: `profile_summary`, `list_profiles`, `use_profile`, `check_job` (go or no-go, no AI), `analyse_job`, `complete_job`, `answer_gaps`, `preview_payload`, `generate_application` (optional `review`), `rewrite_cover_letter`, `record_sent_answers`, `draft_email` (never sends), `fit_report`, `tracker_list`, `tracker_check_companies`, `tracker_due`, `tracker_set_status`, `list_layouts`, `search_jobs` (only when remote-AI job search is enabled). Resources `tailrd://layouts` and `tailrd://applications/{id}/report`; prompt `tailor_for_job`.
+- Tools: `profile_summary`, `list_profiles`, `use_profile`, `check_job` (go or no-go, no AI), `analyse_job`, `complete_job`, `answer_gaps`, `preview_payload`, `generate_application` (optional `review`), `rewrite_cover_letter`, `record_sent_answers`, `draft_email` (never sends), `fit_report`, `tracker_list` (50 per page), `tracker_check_companies`, `tracker_due`, `tracker_set_status`, `list_layouts`, `search_jobs` (only when remote-AI job search is enabled). Resources `tailrd://layouts` and `tailrd://applications/{id}/report`; prompt `tailor_for_job`.
 - **Tool results go into the host's model context**, so they follow the same allow-list as a payload: `guard_output()` redacts every forbidden value (and phone digits) to "[kept private]" and re-checks. Output folders are relative (file names contain the candidate's name); no PDF bytes are returned.
 - Tailrd's own configured provider writes the documents by default, and the host model only orchestrates. With `TAILRD_MCP_WRITER=agent` or `use_writer("agent")` the host writes instead (`llm/agent.py`): `AgentLlmClient` stops the run with `TextNeeded` at the first text it lacks, the tool returns a request id, the host calls `writing_task` and `submit_text` and repeats the tool call, and the run replays with the replies it has. Requests still pass `GuardedLlmClient`, replies pass the same verifier and humanizer. Such runs use the classic engine. Replies live in memory and are dropped when the run ends. MCP sampling is not used, and Tailrd never uses a subscription login.
 - Saving an answer to the profile needs the user's consent through elicitation (a `Resolve(...)` dependency returning `Elicit`). A client without elicitation, or a decline, keeps the answer for this job only.

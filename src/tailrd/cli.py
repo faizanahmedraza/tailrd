@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from datetime import datetime
 from pathlib import Path
 
@@ -20,6 +21,7 @@ from tailrd.config import get_settings
 from tailrd.doctor import run_checks
 from tailrd.errors import ProfileValidationError, TailrdError, format_error_detail_terminal
 from tailrd.logging_setup import setup_logging
+from tailrd.profile.registry import PIN_ENV
 
 app = typer.Typer(help="Tailrd: your application, fitted to every job.", no_args_is_help=True)
 app.add_typer(profile_app, name="profile")
@@ -52,6 +54,7 @@ def serve(
 
     from tailrd.api.main import create_app
 
+    os.environ.pop(PIN_ENV, None)  # only agent sessions are fixed; the page switches freely
     if host not in ("127.0.0.1", "localhost", "::1"):
         typer.secho(
             "Warning: binding to a non-local address exposes your profile to the network.",
@@ -146,6 +149,7 @@ def restore(
 
 
 @app.command()
+@handle_errors
 def doctor() -> None:
     """Check that Python, fonts, the PDF renderer and the LLM settings are ready."""
     checks = run_checks(get_settings())

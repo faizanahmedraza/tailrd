@@ -18,7 +18,11 @@ The details behind the short [README](../README.md). Start there if you are new.
 
 **Backup:** **Settings → Backup and restore** (or `tailrd backup E:\` and `tailrd restore <file>`) saves your profiles, tracker, answers, documents, and settings in one ZIP file so you can move or restore them safely. It leaves out API keys, your Gmail app password, and your extra documents folder (the ZIP is not encrypted).
 
-**Switching profiles:** Tailrd asks what to switch. A **complete switch** gives the profile its own applications, unfinished jobs, search preferences and job folders (in `output/_Profiles/`); those of your other profiles are hidden, not deleted. **Profile only** keeps one shared list for all profiles. Saved answers, photo, signature and documents always follow the profile. Best-fit roles do too: a copied profile starts without the suggestions of the old one. After a complete switch, **Check Gmail** only looks for replies to the selected profile's applications.
+**Switching profiles:** pick a profile in the top bar and a small window asks what to switch; Cancel or Esc keeps the profile in use. A **complete switch** gives the profile its own applications, unfinished jobs, search preferences and job folders (in `output/_Profiles/`); those of your other profiles are hidden, not deleted. **Profile only** keeps one shared list for all profiles. Saved answers, photo, signature and documents always follow the profile. Best-fit roles do too: a copied profile starts without the suggestions of the old one. After a complete switch, **Check Gmail** only looks for replies to the selected profile's applications, in that profile's own Gmail account: add it under **Settings → Gmail replies** while the profile is selected. The first profile keeps the account you already set up; a profile without its own account has none. If two profiles use the same Gmail account, a reply about the other profile's application is only listed with the profile to switch to, and when both had already applied for the same job Tailrd asks you to check first.
+
+**Comparing two CVs:** open **Compare two CVs** at the bottom of **Apply → Applications**. On each side, type at least 2 letters of the company or role, or a number such as `#12`, and pick an application from the list. Only applications with documents are listed, 20 at most. **Compare** then shows line by line what differs.
+
+**Same job in two profiles:** after a complete switch, profiles with the same Gmail account or the same contact email count as one applicant. Only one of them can apply for a job. If you withdraw that application (status **Withdrawn**), another profile may apply; from then on the job is locked in the first profile. Profiles with different addresses are not limited. The AI provider, fonts, default layouts and the extra documents folder are shared by all profiles.
 
 ## Command line
 
@@ -94,7 +98,7 @@ Cover letters have four layouts: `din5008_de` (German, with fold marks), `standa
 
 Install [Ollama](https://ollama.com), run `ollama pull qwen3:14b`, then set `TAILRD_LLM_PROVIDER=ollama` in `.env` (or on the Settings page, which lists the installed models). `tailrd doctor` checks that Ollama is running and the models exist. Everything then runs on this computer, including PDF rendering. A remote Ollama server (`TAILRD_LLM_BASE_URL` not pointing at localhost) is shown as remote.
 
-Scanned CVs: install [Tesseract](https://github.com/tesseract-ocr/tesseract) with German and English data and tick "My PDF is a scan" (or use `--ocr`). The page images stay on this computer.
+Scanned CVs: install [Tesseract](https://github.com/tesseract-ocr/tesseract) with German and English data and tick "My PDF is a scan" (or use `--ocr`). On Windows: `winget install UB-Mannheim.TesseractOCR`; this adds English only, so also put [`deu.traineddata`](https://github.com/tesseract-ocr/tessdata_fast) into `C:\Program Files\Tesseract-OCR\tessdata`. The page images stay on this computer.
 
 ## Optional AI integrations
 
@@ -231,11 +235,28 @@ Set fixed choices (search engine, search criteria, review panel, submission mode
 
 To customize allowed commands or post-edit checks locally without modifying tracked files, add overrides in git-ignored `.agents/policy.local.json` (or `.claude/settings.local.json` for Claude Code).
 
+### Several agents at once, one profile each
+
+By default an agent works with the active profile, so when one session switches, all of them do. To let agents work side by side, fix each session to one profile: open one terminal per profile in the Tailrd folder and set `TAILRD_PROFILE` (ids: `tailrd profile list`) before you start the agent.
+
+```powershell
+$env:TAILRD_PROFILE = "data-roles"; claude     # Windows PowerShell
+```
+```bash
+TAILRD_PROFILE=data-roles claude               # Linux, macOS, WSL
+```
+
+- **What it does:** the session always works as after a complete switch to that profile, with its own applications, unfinished jobs, answers, search preferences, job folders and upload folder. It cannot switch or change profiles, or open another profile's jobs. A wrong id gives an error, never another profile.
+- **What it leaves alone:** the web page and sessions without `TAILRD_PROFILE` keep using the active profile and can switch at any time. Do not put `TAILRD_PROFILE` in `.env`; it is ignored there.
+- **Own browser logins:** the Playwright browser of such a session keeps its logins in `~/.cache/tailrd-browser/<id>/`, so log in to each job portal once per profile. The agent does not use your own Chrome there, because its logins are shared. Deleting a profile does not delete this folder; remove it yourself.
+- **One session per profile:** two sessions fixed to the same profile cannot open its browser at the same time.
+- **Your own MCP registration wins:** if you registered `playwright` yourself (`claude mcp list` shows the command), it replaces the one from this project. Let it start `node /path/to/tailrd/scripts/hooks/run_browser.mjs`, otherwise all sessions share one browser.
+
 ### Browser automation with Playwright MCP
 
 **Claude in Chrome first:** if Claude Code runs on native Windows, macOS or Linux with the [Claude in Chrome](https://code.claude.com/docs/en/chrome) extension (`claude --chrome`, or `/chrome` → "Enabled by default"), the agent uses your own Chrome and its saved logins instead of Playwright. Chrome integration is not supported when Claude Code runs in WSL, so on WSL the agent uses Playwright, whose window appears on your Windows desktop.
 
-Tailrd intentionally never submits forms on its own. The project MCP configs for Claude Code, Codex, Cursor and VS Code already start Microsoft's official local `@playwright/mcp` as `playwright` (needs Node.js; uploads stay limited to the project folder, where `tailrd tracker stage-files` puts the files). For Antigravity, or to keep portal logins in a dedicated browser profile, register it yourself:
+Tailrd intentionally never submits forms on its own. The project MCP configs for Claude Code, Codex, Cursor and VS Code already start Microsoft's official local `@playwright/mcp` as `playwright` (needs Node.js; uploads stay limited to the project folder, where `tailrd tracker stage-files` puts the files). For Antigravity, register it yourself:
 
 ```json
 {
@@ -245,26 +266,17 @@ Tailrd intentionally never submits forms on its own. The project MCP configs for
       "args": []
     },
     "playwright": {
-      "command": "npx",
-      "args": [
-        "-y",
-        "@playwright/mcp@latest",
-        "--browser",
-        "chromium",
-        "--user-data-dir",
-        "/home/you/.cache/tailrd-playwright-profile",
-        "--config",
-        "/path/to/tailrd/.agents/playwright-mcp.json"
-      ]
+      "command": "node",
+      "args": ["/path/to/tailrd/scripts/hooks/run_browser.mjs"]
     }
   }
 }
 ```
 
-- **Why this setup:** 100% local (matches Tailrd's privacy-first architecture), uses Playwright's bundled Chromium (`--browser chromium`, no system Chrome or `DevToolsActivePort` required), and isolates job-portal logins in a dedicated `--user-data-dir` separate from your personal browser cookies.
-- **For Antigravity IDE / `agy`:** Place this in `~/.gemini/config/mcp_config.json` (or **Additional Options `...` → MCP Servers**). If you install Node via `nvm`, use the full path to `npx` (e.g. `~/.nvm/versions/node/<ver>/bin/npx`) and include its `bin` folder in `env.PATH`.
+- **Why this setup:** 100% local (matches Tailrd's privacy-first architecture), uses Playwright's bundled Chromium (`--browser chromium`, no system Chrome or `DevToolsActivePort` required), and keeps job-portal logins separate from your personal browser.
+- **For Antigravity IDE / `agy`:** Place this in `~/.gemini/config/mcp_config.json` (or **Additional Options `...` → MCP Servers**). If you install Node via `nvm`, use the full path to `node` (e.g. `~/.nvm/versions/node/<ver>/bin/node`) and include its `bin` folder in `env.PATH`.
 - **Watch the browser live on WSL2:** WSLg shows Linux windows on the Windows desktop only when the MCP process gets the display variables. Add `"DISPLAY": ":0"` and `"WAYLAND_DISPLAY": "wayland-0"` to the `playwright` server's `env` (check that `/mnt/wslg` exists; run `wsl --update` on Windows if not). Without them Chromium runs headless; ask the agent for `browser_take_screenshot` before Submit to see the form.
-- **Tabs or buttons not clickable on WSLg:** Chromium's native Wayland window often ignores clicks on its tab strip and toolbar under WSLg. `--config .agents/playwright-mcp.json` (already in the project MCP configs) starts it with `--ozone-platform=x11`, which fixes this. Add it to your own MCP config too, then restart the MCP server (close the old browser window first).
+- **Tabs or buttons not clickable on WSLg:** Chromium's native Wayland window often ignores clicks on its tab strip and toolbar under WSLg. `--config .agents/playwright-mcp.json` (already in `run_browser.mjs`) starts it with `--ozone-platform=x11`, which fixes this. Add it to your own MCP config too, then restart the MCP server (close the old browser window first).
 
 ## Check Gmail for employer replies
 
@@ -272,6 +284,7 @@ Tailrd can scan your Gmail **Primary**, **Updates**, **Spam**, and **Trash** fol
 
 - **Setup:** Open **Settings** in the Web UI (or edit `.env`) and set `TAILRD_GMAIL_ADDRESS` and `TAILRD_GMAIL_APP_PASSWORD` (create an App Password under Google Account → Security → 2-Step Verification → App passwords). Optional: `TAILRD_MAIL_SCAN_DAYS` (default `10`) and `TAILRD_MAIL_FOLDERS` (default `primary,updates,spam,trash`, also supports `all_mail`).
 - **Web UI:** Go to **Applications → Check Gmail** (`/tracker/mail`), click **Scan Gmail now**, review proposed updates (with a warning if an interview or offer landed in Spam or Trash), then apply or dismiss.
+- **When it only asks:** a status changes by itself only when the email fits the company **and** the job (most words of the title, or the reference number). If only the company fits, for example a courier job at a company where you applied for a software job, the update is marked **Check first**, is not ticked, and nothing changes until you confirm it. `--apply` skips these too.
 - **CLI:**
   ```bash
   tailrd tracker scan-mail                              # scan default folders and preview proposals

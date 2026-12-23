@@ -13,6 +13,7 @@ SAFE_KEY_VALUE = re.compile(r"^[A-Za-z0-9._:/\-+=]{0,256}$")
 SAFE_FONT_VALUE = re.compile(r"^[A-Za-z0-9 ]{0,50}$")
 SAFE_PATH_VALUE = re.compile(r"""^[^\x00-\x1f"'#`$=]{0,260}$""")
 SAFE_EMAIL_VALUE = re.compile(r"^[A-Za-z0-9._%+\-@]{0,254}$")
+SAFE_ACCOUNTS_VALUE = re.compile(r"^[A-Za-z0-9._%:/@,\-+=]{0,8000}$")
 SAFE_CSV_VALUE = re.compile(r"^[A-Za-z0-9_,]{0,100}$")
 
 
@@ -31,6 +32,8 @@ def check_env_values(values: dict[str, str]) -> None:
         elif key == "TAILRD_GMAIL_ADDRESS":
             pattern = SAFE_EMAIL_VALUE
             hint = "Enter a valid Gmail address (for example you@gmail.com)."
+        elif key == "TAILRD_GMAIL_ACCOUNTS":
+            pattern = SAFE_ACCOUNTS_VALUE
         elif key == "TAILRD_MAIL_FOLDERS":
             pattern = SAFE_CSV_VALUE
         else:

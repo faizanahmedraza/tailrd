@@ -916,6 +916,17 @@ details.question > :not(summary) { margin-left: 26px; }
 .confirm-dialog::backdrop { background: var(--scrim); }
 .confirm-title { margin: 0; font: 600 var(--fs-md)/1.35 var(--font-head); }
 .confirm-dialog .actions { justify-content: flex-end; }
+.choice-list { max-height: 14.5rem; margin-top: var(--s2); overflow-y: auto; border: 1px solid var(--border-strong, var(--border)); border-radius: var(--radius); background: var(--surface); }
+.choice-list[hidden] { display: none; }
+.choice-list button { display: block; width: 100%; min-height: 36px; padding: var(--s1) var(--s3); border: 0; border-radius: 0; background: none; color: var(--text); font-weight: 400; text-align: left; white-space: normal; }
+.choice-list button:hover { background: var(--surface-2); }
+.choice-list button:focus-visible { outline-offset: -2px; }
+@media (pointer: coarse) { .choice-list button { min-height: 44px; } }
+.switch-dialog { width: min(34rem, calc(100% - 32px)); }
+.switch-dialog[open] { animation: dialog-in 0.14s ease-out; }
+.switch-kind { margin: var(--s4) 0 var(--s1); font: 600 var(--fs-md)/1.35 var(--font-head); }
+@keyframes dialog-in { from { opacity: 0; transform: translateY(-6px); } }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.16s; }
 
 /* ---------- Guided tour ---------- */
 .tour-backdrop { position: fixed; inset: 0; z-index: 60; background: transparent; }

@@ -76,6 +76,7 @@ from tailrd.search.service import ensure_job_search_ready, run_job_search
 from tailrd.search.store import SearchPreferencesStore
 from tailrd.tracker.lookup import check_companies
 from tailrd.tracker.repo import TrackerRepo
+from tailrd.tracker.shared import blocked_reason, check_may_apply, job_of
 
 if TYPE_CHECKING:
     from tailrd.graph.flow import JobFlow
@@ -91,6 +92,8 @@ NO_BUDGET = 10**9
 
 # ---- output models ---------------------------------------------------------------------------
 
+LIST_PAGE = 50  # agents refuse a result that is too long, as hundreds of applications are
+
 
 class LedgerItem(BaseModel):
     id: str
@@ -103,6 +106,11 @@ class ProfileSummary(BaseModel):
     has_photo: bool = Field(False, description="A photo is stored (the image is never shared)")
     has_signature: bool = Field(
         False, description="A signature is stored (the image is never shared)"
+    )
+    fixed: bool = Field(
+        False,
+        description="This session is fixed to this profile: it cannot switch, and fills portals "
+        "in the playwright browser, never in the user's own Chrome",
     )
     note: str = "Name, contact details, photo, signature and personal fields are never shared."
 
@@ -185,6 +193,13 @@ class ApplicationOut(BaseModel):
     salary_given: str = ""
     files_sent: int = Field(0, description="Number of files recorded as sent (names stay local)")
     cv_version: str = ""
+
+
+class ApplicationPage(BaseModel):
+    total: int = Field(description="All applications that match, on every page")
+    page: int
+    pages: int
+    applications: list[ApplicationOut]
 
 
 class CompanyCheckOut(BaseModel):
@@ -421,6 +436,7 @@ def profile_summary(ctx: McpContext) -> ProfileSummary:
         facts=[LedgerItem(id=e.id, text=e.text) for e in ledger.entries],
         has_photo=assets.photo is not None,
         has_signature=assets.signature is not None,
+        fixed=bool(ProfileRegistry(ctx.settings.data_dir).pinned),
     )
     return guard_output(out, profile)
 
@@ -428,7 +444,8 @@ def profile_summary(ctx: McpContext) -> ProfileSummary:
 def list_profiles(ctx: McpContext) -> list[ProfileItem]:
     reg = ProfileRegistry(ctx.settings.data_dir)
     active = reg.active_id
-    return [ProfileItem(id=p.id, name=p.name, active=p.id == active) for p in reg.list()]
+    shown = [reg.active()] if reg.pinned else reg.list()
+    return [ProfileItem(id=p.id, name=p.name, active=p.id == active) for p in shown]
 
 
 def use_profile(ctx: McpContext, profile_id: str, switch: SwitchMode) -> ProfileItem:
@@ -457,7 +474,10 @@ def check_job(
     known = {"company": company.strip(), "role_title": role_title.strip()}
     jd = jd.model_copy(update={k: v for k, v in known.items() if v})
     profile = ctx.profile_or_none()
-    done = run_job_check(jd, profile, ctx.tracker, ctx.today(), proxy=ctx.settings.http_proxy)
+    done = run_job_check(
+        jd, profile, ctx.tracker, ctx.today(), proxy=ctx.settings.http_proxy,
+        blocked=blocked_reason(ctx.settings, job_of(jd)),
+    )  # fmt: skip
     lines = [CheckLineOut(question=x.question, state=x.state, note=x.note) for x in done.lines]
     return guard_output(JobCheckOut(go=done.go, verdict=done.verdict, lines=lines), profile)
 
@@ -692,9 +712,15 @@ def open_jobs(ctx: McpContext) -> list[JobAnalysis]:
     return [guard_output(_analysis_out(ctx, r, profile), profile) for r in reversed(records)]
 
 
-def tracker_list(ctx: McpContext, status: Status | None = None) -> list[ApplicationOut]:
-    profile = ctx.profile_or_none()
-    return [guard_output(_app_out(a), profile) for a in ctx.tracker.list_all(status)]
+def tracker_list(ctx: McpContext, status: Status | None = None, page: int = 1) -> ApplicationPage:
+    found = ctx.tracker.list_all(status)
+    pages = max(1, -(-len(found) // LIST_PAGE))
+    page = min(max(page, 1), pages)
+    shown = found[(page - 1) * LIST_PAGE : page * LIST_PAGE]
+    out = ApplicationPage(
+        total=len(found), page=page, pages=pages, applications=[_app_out(a) for a in shown]
+    )
+    return guard_output(out, ctx.profile_or_none())
 
 
 def tracker_check_companies(ctx: McpContext, companies: list[str]) -> list[CompanyCheckOut]:
@@ -732,6 +758,8 @@ def tracker_set_status(
     salary_given: str | None = None,
     files_sent: list[str] | None = None,
 ) -> ApplicationOut:
+    if current := ctx.tracker.get(application_id):
+        check_may_apply(ctx.settings, current, status)
     ctx.tracker.set_details(
         application_id, job_url=job_url, source=found_on, salary=salary_given,
         files_sent=None if files_sent is None else ", ".join(Path(f).name for f in files_sent),

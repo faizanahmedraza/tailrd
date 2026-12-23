@@ -62,6 +62,7 @@ from tailrd.review.panel import render_markdown as review_markdown
 from tailrd.scoring.report import ReportInput, build_analysis, render_markdown
 from tailrd.tracker.replies import PastResults, past_results
 from tailrd.tracker.repo import TrackerRepo
+from tailrd.tracker.shared import check_may_apply, job_of
 
 DEFAULT_CV_LAYOUT = {"de": "lebenslauf_de", "en": "international_en"}
 DEFAULT_LETTER_LAYOUT = {"de": "din5008_de", "en": "standard_en"}
@@ -221,6 +222,7 @@ def run_setup(
     now: Callable[[], datetime] = datetime.now,
     on_progress: Callable[[str], None] | None = None,
 ) -> RunSetup:
+    check_may_apply(settings, job_of(jd))
     store = ProfileStore(settings.profile_dir)
     assets = assets_for(profile, store)
     setup = RunSetup(

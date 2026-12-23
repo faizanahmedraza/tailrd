@@ -152,9 +152,16 @@ class TrackerRepo:
     def get(self, app_id: int) -> Application | None:
         with connect(self.db_path) as conn:
             r = conn.execute("SELECT * FROM applications WHERE id = ?", (app_id,)).fetchone()
-        return _row(r) if r else None
+        app = _row(r) if r else None
+        return None if app and self._foreign(app.profile) else app
+
+    def _foreign(self, owner: str) -> bool:
+        """A session fixed to one profile cannot reach the others' jobs, not even by number."""
+        return bool(self.profiles.pinned) and not self.profiles.visible()(owner)
 
     def delete(self, app_id: int) -> bool:
+        if self.get(app_id) is None:
+            return False
         with connect(self.db_path) as conn:
             conn.execute("DELETE FROM status_history WHERE application_id = ?", (app_id,))
             return conn.execute("DELETE FROM applications WHERE id = ?", (app_id,)).rowcount > 0
@@ -208,7 +215,7 @@ class TrackerRepo:
             if value is not None:
                 sets.append(f"{column} = ?")
                 values.append(value)
-        if not sets:
+        if not sets or self.get(app_id) is None:
             return
         sets.append("updated_at = ?")
         now = datetime.now(UTC)

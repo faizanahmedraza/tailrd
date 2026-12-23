@@ -179,6 +179,21 @@ def test_trim_mode_falls_back_to_the_template_when_nothing_is_left() -> None:
     assert r.source == "template" and any("template" in w for w in r.warnings)
 
 
+@pytest.mark.parametrize(
+    ("company", "written"),
+    [
+        ("DO & CO Airline Catering", "DO & CO Airline Catering"),
+        ("DO & CO AG", "DO & CO"),
+        ("Muster GmbH & Co. KG", "Muster"),
+        ("Muster & Co. KG", "Muster"),
+        ("Acme Co.", "Acme"),
+    ],
+)
+def test_and_co_is_part_of_the_name_unless_it_is_a_legal_form(company: str, written: str) -> None:
+    jd = EN_JD.model_copy(update={"company": company, "role_title": "Kitchen Help"})
+    assert check_constraints([f"I am applying to {written} as Kitchen Help."], jd) == []
+
+
 def test_company_and_role_must_be_named() -> None:
     assert check_constraints(GOOD, EN_JD) == []
     problems = check_constraints(["Some text about analytics."], EN_JD)

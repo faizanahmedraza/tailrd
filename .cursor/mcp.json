@@ -5,15 +5,8 @@
       "args": []
     },
     "playwright": {
-      "command": "npx",
-      "args": [
-        "-y",
-        "@playwright/mcp@latest",
-        "--browser",
-        "chromium",
-        "--config",
-        "${workspaceFolder}/.agents/playwright-mcp.json"
-      ]
+      "command": "node",
+      "args": ["${workspaceFolder}/scripts/hooks/run_browser.mjs"]
     }
   }
 }

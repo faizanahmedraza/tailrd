@@ -13,6 +13,7 @@ from tailrd.config import get_settings
 from tailrd.errors import ProfileValidationError
 from tailrd.llm.base import LlmRequest
 from tailrd.llm.payload import build_ledger, check_request, redact_personal
+from tailrd.mail.accounts import delete_with_account
 from tailrd.models.profile import Profile
 from tailrd.pipeline import assets_for
 from tailrd.profile.answers import AnswersLog
@@ -24,7 +25,7 @@ from tailrd.profile.documents import (
 )
 from tailrd.profile.edit import add_item, delete_value, set_value
 from tailrd.profile.extract_text import normalize_text
-from tailrd.profile.registry import ProfileRegistry, clean_name
+from tailrd.profile.registry import PIN_ENV, ProfileRegistry, clean_name
 from tailrd.profile.service import ProfileService
 
 profile_app = typer.Typer(help="View and edit your stored profile.", no_args_is_help=True)
@@ -53,6 +54,7 @@ def _save_with_confirmation(new: Profile, yes: bool) -> None:
 
 
 def _ask_separate(name: str) -> bool:
+    ProfileRegistry(get_settings().data_dir).check_free()
     typer.echo(
         "Complete switch: this profile has its own applications, unfinished jobs and search\n"
         "preferences; those of the other profiles are hidden, not deleted.\n"
@@ -177,13 +179,15 @@ def summary(
         for r in AnswersLog(service.store.answers_path).answered_records(only_saved=True)
     ]
     ledger = build_ledger(profile, saved)
-    info = ProfileRegistry(get_settings().data_dir).active()
+    registry = ProfileRegistry(get_settings().data_dir)
+    info = registry.active()
     safe_entries = [{"id": e.id, "text": redact_personal(e.text, profile)} for e in ledger.entries]
     assets = assets_for(profile, service.store)
     payload_text = json.dumps(
         {
             "profile_id": info.id,
             "profile": info.name,
+            "fixed": bool(registry.pinned),
             "facts": safe_entries,
             "has_photo": assets.photo is not None,
             "has_signature": assets.signature is not None,
@@ -391,6 +395,10 @@ def list_profiles() -> None:
     """List your profiles. The active one is marked with *."""
     registry = ProfileRegistry(get_settings().data_dir)
     active = registry.active_id
+    if registry.pinned:
+        typer.echo(f"* {active:<20} {registry.active().name}")
+        typer.echo(f"This session is fixed to this profile ({PIN_ENV}).")
+        return
     for p in registry.list():
         typer.echo(f"{'*' if p.id == active else ' '} {p.id:<20} {p.name}")
     if len(registry.list()) > 1:
@@ -445,9 +453,10 @@ def delete_profile(
     yes: bool = typer.Option(False, "--yes", "-y", help="Do not ask for confirmation."),
 ) -> None:
     """Delete a profile and its files."""
-    registry = ProfileRegistry(get_settings().data_dir)
+    settings = get_settings()
+    registry = ProfileRegistry(settings.data_dir)
     info = registry.get(profile_id)
     if not yes and not typer.confirm(f"Delete '{info.name}' and all its files?"):
         raise typer.Exit(0)
-    registry.delete(profile_id)
+    delete_with_account(settings, Path(".env"), profile_id)
     typer.echo(f"Deleted '{info.name}'.")

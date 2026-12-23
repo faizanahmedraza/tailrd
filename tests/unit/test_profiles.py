@@ -1,4 +1,5 @@
 import json
+import re
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -142,7 +143,7 @@ def test_single_profile_by_default_then_add_switch_rename_delete(client: TestCli
     )  # no header switcher with one profile
 
     added = client.post("/profiles/new", data={"name": "Data roles"})
-    assert "Created" in added.text and "Switch everything" in added.text  # it asks first
+    assert "Created" in added.text and added.url.path == "/profiles/switch"  # it asks first
     client.post("/profiles/switch", data={"id": "data-roles", "mode": "profile_only"})
     page = client.get("/profile").text
     header = page.split("</header>")[0]
@@ -181,11 +182,34 @@ def test_bad_input_is_explained(client: TestClient) -> None:
     assert client.post("/profiles/rename", data={"id": "default", "name": " "}).status_code == 400
 
 
+def test_header_picker_asks_in_place_and_files_are_kept_by_the_browser(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client.post("/profiles/new", data={"name": "Second"})
+    page = client.get("/tracker").text
+    header = page.split("</header>")[0]
+    assert "<dialog" in header and header.count('name="mode"') == 2  # no page in between
+
+    script = re.search(r'src="(/static/app\.js\?v=\w+)"', page)
+    assert script and "immutable" in client.get(script[1]).headers["cache-control"]
+    assert client.get("/static/app.js").headers["cache-control"] == "no-cache"
+    assert client.get("/tracker").headers["cache-control"] == "no-store"  # personal data
+
+    asked: list[str] = []
+    monkeypatch.setattr(ai_module, "is_ollama_reachable", lambda url: bool(asked.append(url)))
+    client.app.state.settings = client.app.state.settings.model_copy(  # type: ignore[attr-defined]
+        update={"llm_provider": "ollama"}
+    )
+    for _ in range(3):
+        client.get("/")
+    assert len(asked) == 1  # a stopped Ollama no longer slows down every page
+
+
 def test_switching_asks_first_and_then_goes_on(client: TestClient, tmp_path: Path) -> None:
     reg = ProfileRegistry(tmp_path / "data")
     reg.create("Second")
     asked = client.post("/profiles/switch", data={"id": "second", "back": "/tracker"})
-    assert "Switch everything" in asked.text and 'value="/tracker"' in asked.text
+    assert asked.url.path == "/profiles/switch" and 'value="/tracker"' in asked.text
     assert reg.active_id == "default"  # nothing happens before the answer
 
     repo = TrackerRepo(tmp_path / "data" / "tailrd.db")

@@ -7,6 +7,7 @@ from tailrd.jd.extractor import complete_jd, extract_jd, scan_injection
 from tailrd.jd.rules import detect_seniority, find_contact
 from tailrd.llm.base import LlmRequest
 from tailrd.llm.fake import FakeLlmClient
+from tailrd.models.jd import JobDescription
 
 SAMPLES = Path(__file__).parent.parent.parent / "samples"
 EN = (SAMPLES / "jd_en.txt").read_text(encoding="utf-8")
@@ -64,6 +65,19 @@ def test_contact_name_ends_at_the_line_and_before_a_team_label() -> None:
     assert find_contact("Contact\nJonas Tillges\nHiring team") == "Jonas Tillges"
     assert find_contact("Contact: Jonas Tillges\nMunich") == "Jonas Tillges"
     assert find_contact("Contact: Jonas Tillges Hiring team") == "Jonas Tillges"
+
+
+def test_a_company_is_not_a_contact_person() -> None:
+    assert find_contact("Kontakt: BÄCKEREI MUSTER GmbH") is None
+    assert find_contact("Kontakt: Bäckerei Muster\nMünchen", "Bäckerei Muster GmbH") is None
+    both = "Kontakt: Bäckerei Muster GmbH\nAnsprechpartnerin: Frau Anna Muster"
+    assert find_contact(both, "Bäckerei Muster GmbH") == "Frau Anna Muster"
+    # a job saved with the wrong contact is cleaned when it is opened again
+    saved = {"company": "Bäckerei Muster GmbH", "role_title": "Verkauf", "job_id": "1"}
+    jd = JobDescription.model_validate({**saved, "contact_person": "BÄCKEREI MUSTER GmbH"})
+    assert jd.contact_person is None
+    kept = JobDescription.model_validate({**saved, "contact_person": "Frau Muster"})
+    assert kept.contact_person == "Frau Muster"
 
 
 @pytest.mark.parametrize(

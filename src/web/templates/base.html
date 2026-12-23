@@ -1,4 +1,4 @@
-<!doctype html>
+{% from "_switch_choice.html" import switch_choice %}<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -9,11 +9,11 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%231A5A46'/%3E%3Cpath d='M8 9h16M16 9v15' stroke='white' stroke-width='4'/%3E%3C/svg%3E">
   <link rel="preload" href="/fonts/Barlow-Regular.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/BarlowSemiCondensed-SemiBold.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/static/app.css?v=38">
-  <script src="/static/theme.js?v=6"></script>
-  <script src="/static/notify.js?v=1" defer></script>
-  <script src="/static/app.js?v=31" defer></script>
-  <script src="/static/tour.js?v=8" defer></script>
+  <link rel="stylesheet" href="{{ static_url('app.css') }}">
+  <script src="{{ static_url('theme.js') }}"></script>
+  <script src="{{ static_url('notify.js') }}" defer></script>
+  <script src="{{ static_url('app.js') }}" defer></script>
+  <script src="{{ static_url('tour.js') }}" defer></script>
   {% block head %}{% endblock %}
 </head>
 <body>
@@ -60,14 +60,19 @@
     <div class="header-right">
       {% set pinfo = profile_info() %}
       {% if pinfo.all | length > 1 %}
-      <form method="post" action="/profiles/switch" class="header-profile-switch" aria-label="Switch active profile">
+      <form method="post" action="/profiles/switch" class="header-profile-switch" data-in-dialog aria-label="Switch active profile">
         <input type="hidden" name="back" value="{{ current_path or '/profile' }}">
         <label for="header-profile-select" class="header-profile-label">Profile</label>
-        <select id="header-profile-select" name="id" class="header-profile-select" title="Active profile: {{ pinfo.active.name }}. Switch profile." onchange="this.form.requestSubmit()">
+        <select id="header-profile-select" name="id" class="header-profile-select" title="Active profile: {{ pinfo.active.name }}. Switch profile." autocomplete="off">
           {% for p in pinfo.all %}
           <option value="{{ p.id }}"{% if p.id == pinfo.active.id %} selected{% endif %}>{{ p.name }}</option>
           {% endfor %}
         </select>
+        <dialog class="confirm-dialog switch-dialog" aria-labelledby="switch-title">
+          <h2 class="confirm-title" id="switch-title">Switch to "<span data-switch-name></span>"</h2>
+          {% call switch_choice("", pinfo.separate, focus=true) %}
+          <button type="button" data-close-dialog>Cancel</button>{% endcall %}
+        </dialog>
       </form>
       {% endif %}
       <a class="header-model" href="/settings" title="AI model: {{ provider }} ({% if is_local %}local, runs on this computer{% else %}cloud API{% endif %}). Open settings.">{{ provider }}{% if is_local %}, local{% endif %}</a>

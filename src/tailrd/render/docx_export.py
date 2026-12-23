@@ -155,7 +155,7 @@ class _CvWriter:
         self.lang = cv.language
         self.lab = labels(self.lang)
         self.fmt = Formatter(self.lang)
-        self.contact = contact_view(profile)
+        self.contact = contact_view(profile, cv.language)
         self.size = size
         self.css = line
         self.line = round(size * line, 2)  # exact line height in pt, as the PDF's line-height
@@ -700,7 +700,7 @@ def letter_to_docx(
     """The cover letter as a Word file in the chosen layout, with the signature when the PDF has one."""
     st = LETTER_STYLES.get(manifest.id, LETTER_STYLES["standard_en"])
     lab = labels(letter.language)
-    contact = contact_view(profile)
+    contact = contact_view(profile, letter.language)
     m = manifest.page.margin_mm
     width = 210.0 - m.left - m.right
     font = k.active_font(manifest, options.font_family)

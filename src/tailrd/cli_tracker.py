@@ -23,8 +23,8 @@ from tailrd.models.application import Application, Status
 from tailrd.output.mirror import resolve_run_dir
 from tailrd.profile.answers import AnswersLog
 from tailrd.profile.documents import (
-    DEFAULT_STAGE_DIR,
     clean_staged_files,
+    default_stage_dir,
     list_additional_docs,
     stage_upload_files,
 )
@@ -35,6 +35,7 @@ from tailrd.tracker.export import to_csv
 from tailrd.tracker.lookup import check_companies, tracked_companies
 from tailrd.tracker.replies import by_cv_version, by_source
 from tailrd.tracker.repo import TrackerRepo
+from tailrd.tracker.shared import check_may_apply
 
 tracker_app = typer.Typer(help="Track the jobs you applied for.", no_args_is_help=True)
 STATUSES: tuple[str, ...] = get_args(Status)
@@ -140,8 +141,11 @@ def set_status(
     ),
 ) -> None:
     """Change the status of one application, and record how it was sent."""
-    repo = TrackerRepo(get_settings().data_dir / "tailrd.db")
+    settings = get_settings()
+    repo = TrackerRepo(settings.data_dir / "tailrd.db")
     chosen, day = _check_status(status), _parse_day(follow_up)
+    if current := repo.get(app_id):
+        check_may_apply(settings, current, chosen)
     repo.set_details(
         app_id, job_url=link, source=found_on, salary=salary,
         files_sent=", ".join(Path(f).name for f in sent_file) if sent_file else None,
@@ -360,13 +364,25 @@ def scan_mail(
             f"{p.current_status} -> {p.proposed_status} ({day}, {p.kind_label}: {p.evidence!r})"
         )
         typer.echo(f"             from={p.sender!r} subject={p.subject!r}")
+        if p.other_profile:
+            typer.secho(
+                f"    CHECK: your profile '{p.other_profile}' has the same job. Not applied with "
+                "--apply; decide in the web UI at /tracker/mail.",
+                fg=typer.colors.YELLOW,
+            )
+        if not p.job_fits:
+            typer.secho(
+                "    CHECK: the email does not name this job, so it may be about another one. Not "
+                "applied with --apply; decide in the web UI at /tracker/mail.",
+                fg=typer.colors.YELLOW,
+            )
         if p.misfiled:
             typer.secho(
                 f"    WARNING: {p.kind_label} found in {p.folder_label} folder!",
                 fg=typer.colors.YELLOW,
             )
     if apply:
-        outcomes = apply_proposals(settings, result.proposals)
+        outcomes = apply_proposals(settings, [p for p in result.proposals if not p.check_first])
         done = sum(1 for o in outcomes if o.done)
         typer.echo(f"Applied {done} update(s).")
     else:
@@ -388,10 +404,11 @@ def stage_files(
     all_docs: bool = typer.Option(
         False, "--all-docs", help="Also stage all additional documents from profile / extra folder."
     ),
-    dest: Path = typer.Option(
-        DEFAULT_STAGE_DIR,
+    dest: Path | None = typer.Option(
+        None,
         "--dest",
-        help="Workspace-local staging folder (default: .playwright-mcp/upload).",
+        help="Workspace-local staging folder (default: .playwright-mcp/upload, or "
+        ".playwright-mcp/upload-<profile> after a complete switch).",
     ),
     clean: bool = typer.Option(
         False, "--clean", help="Delete all temporarily staged files and exit."
@@ -401,6 +418,8 @@ def stage_files(
     ),
 ) -> None:
     """Stage an application's PDFs (and optional extra docs) inside the workspace for browser upload."""
+    settings = get_settings()
+    dest = dest or default_stage_dir(ProfileRegistry(settings.data_dir).own_id)
     if clean:
         removed = clean_staged_files(dest)
         if as_json:
@@ -410,7 +429,6 @@ def stage_files(
         return
     if app_id is None:
         raise ProfileValidationError("Pass an application id, or use --clean.")
-    settings = get_settings()
     repo = TrackerRepo(settings.data_dir / "tailrd.db")
     app = repo.get(app_id)
     if app is None:
