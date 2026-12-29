@@ -63,6 +63,19 @@ def test_sentences_the_facts_do_not_back_are_left_out() -> None:
     assert any("left out" in w and "400" in w for w in r.warnings)
 
 
+def test_a_sentence_the_model_marks_as_unconfirmed_is_shown_to_the_user() -> None:
+    guess = "I found the slow step by reading the logs first."
+    marked = {"source_ids": SOURCES, "unconfirmed": [guess, "A sentence that is not in the text."]}
+    llm = FakeLlmClient(lambda _r: json.dumps({"text": f"{FACT} {guess}", **marked}))
+    (warning,) = write_answer(PROFILE, JD, llm, Q, 400).warnings
+    assert guess in warning and "Confirm" in warning and "not in the text" not in warning
+    items = [{"index": 1, "text": FACT, "source_ids": SOURCES}]
+    items.append({"index": 2, "text": f"{FACT} {guess}", **marked})  # type: ignore[dict-item]
+    llm = FakeLlmClient(lambda _r: json.dumps({"answers": items}))
+    first, second = write_answers_batch(PROFILE, JD, llm, [QuestionSpec(Q), QuestionSpec("Why?")])
+    assert first.warnings == [] and guess in second.warnings[0]
+
+
 def test_nothing_is_returned_when_nothing_can_be_backed() -> None:
     llm = FakeLlmClient(lambda _r: reply("I run 400 deployments every month."))
     with pytest.raises(VerificationError, match="none was written"):

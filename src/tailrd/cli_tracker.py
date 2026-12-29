@@ -190,7 +190,7 @@ def show(app_id: int = typer.Argument(..., help="Number shown by `tracker list`.
 @tracker_app.command("replies")
 @handle_errors
 def replies() -> None:
-    """How many applications got a reply, per job board and per CV version."""
+    """How many applications led to an interview, per job board and per CV version."""
     repo = TrackerRepo(get_settings().data_dir / "tailrd.db")
     apps, histories = repo.list_all(), repo.histories()
     for title, rates in (
@@ -200,8 +200,8 @@ def replies() -> None:
         typer.echo(title)
         for r in rates:
             typer.echo(
-                f"  {r.name}: {r.sent} sent, {r.replies} replies ({r.percent}%), "
-                f"{r.interviews} interviews"
+                f"  {r.name}: {r.sent} sent, {r.interviews} interviews ({r.percent}), "
+                f"{r.rejected} rejected, {r.no_answer} no answer"
             )
         if not rates:
             typer.echo("  Nothing sent yet.")

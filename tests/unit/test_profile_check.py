@@ -2,9 +2,11 @@ from datetime import UTC, date, datetime
 
 from tailrd.llm.payload import build_ledger
 from tailrd.models.profile import (
+    AnswerRecord,
     Bullet,
     Experience,
     Extras,
+    LanguageSkill,
     PartialDate,
     Profile,
     Project,
@@ -57,6 +59,43 @@ def test_a_good_profile_has_no_findings() -> None:
         updated_at=datetime(2026, 12, 1, tzinfo=UTC),
     )
     assert check_profile(profile, TODAY) == []
+
+
+def saved(key: str, question: str, answer: str) -> AnswerRecord:
+    return AnswerRecord(
+        id="x", question_key=key, question=question, answer=answer, status="answered"
+    )
+
+
+def test_answers_that_disagree_with_the_profile_are_found() -> None:
+    profile = Profile(
+        summary="Engineer with 5 years of experience.",
+        experience=[job(1, 2022, None, "Served 20 teams with Docker and Python")],
+        skills=[Skill(name="Docker", years=4), Skill(name="Python", years=4)],
+        languages=[LanguageSkill(language="German", level="Intermediate / B1")],
+        updated_at=datetime(2026, 12, 1, tzinfo=UTC),
+    )
+    ml = "The job asks for Machine Learning. Have you used it?"
+    clash = [
+        saved("tool:machine-learning", ml, "Yes, 3 years, at Firm 1."),
+        saved("years:machine-learning", ml, "4"),
+        saved("tool:docker", "The job asks for Docker.", "Yes, 2 years."),
+        saved("language:german", "Is your level higher?", "Learning B1/B2"),
+        saved("domain:projects", "Complex projects?", "As a Senior Software Engineer I built it."),
+    ]
+    texts = [f.text for f in check_profile(profile, TODAY, clash) if f.kind == "conflict"]
+    assert texts == [
+        "German: saved answer ans-4 says B1/B2, your profile says B1.",
+        "Machine Learning: saved answer ans-1 says 3 years, saved answer ans-2 says 4 years.",
+        "Docker: saved answer ans-3 says 2 years, your skills list says 4 years.",
+        'Job title: saved answer ans-5 says "Senior Software Engineer", but no job in your CV has it.',
+    ]
+    fine = [
+        saved("tool:docker", "The job asks for Docker.", "4 years at Firm 1."),
+        saved("tool:python", "The job asks for Python.", "3 years at work and 1 years before."),
+        saved("language:german", "Is your level higher?", "B1"),
+    ]
+    assert check_profile(profile, TODAY, fine) == []
 
 
 def test_portal_only_fields_reach_the_portal_but_never_the_ai() -> None:

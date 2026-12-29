@@ -294,12 +294,19 @@
         <div class="actions" style="margin-top:var(--s3)">
           <button type="submit" form="edit-{{ a.id }}" class="sm">Save changes</button>
           <button type="button" class="sm" data-copy-target="ans-text-{{ a.id }}">Copy answer</button>
-          <form method="post" action="/answers/regenerate" class="inline" data-lock-page data-busy="Regenerating answer... Please wait." data-notify-title="Answer regenerated" data-notify-body="The saved answer was regenerated."{% if a.edited %} data-confirm="Regenerate this answer? Your manual edits will be replaced."{% endif %}>
+          <form method="post" action="/answers/regenerate" class="answer-regen-form" data-lock-page data-busy="Regenerating answer... Please wait." data-notify-title="Answer regenerated" data-notify-body="The saved answer was regenerated."{% if a.edited %} data-confirm="Regenerate this answer? Your manual edits will be replaced."{% endif %}>
             <input type="hidden" name="answer_id" value="{{ a.id }}">
             {% if target.application and target.application.id is not none %}
             <input type="hidden" name="app" value="{{ target.application.id }}">
             {% elif target.ref %}
             <input type="hidden" name="f" value="{{ target.ref }}">
+            {% endif %}
+            {% if a.email is none %}
+            <input type="hidden" name="limit_set" value="1">
+            <label for="ans-limit-{{ a.id }}" class="answer-regen-limit">
+              <span>Max chars</span>
+              <input id="ans-limit-{{ a.id }}" name="limit" type="number" min="50" max="10000" value="{{ a.limit or '' }}" placeholder="Open"{% if not ai_ready %} disabled{% endif %}>
+            </label>
             {% endif %}
             <button type="submit" class="sm" aria-label="Regenerate answer to: {{ a.question }}"{% if not ai_ready %} disabled{% endif %}>Regenerate</button>
           </form>

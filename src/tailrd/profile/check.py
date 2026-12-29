@@ -1,22 +1,25 @@
-"""Find weak spots in a profile: missing numbers, skills without proof, outdated facts."""
+"""Find weak spots in a profile: missing numbers, skills without proof, outdated facts and saved
+answers that disagree with it."""
 
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Literal
 
 from tailrd.gaps.detector import experience_years, profile_text
-from tailrd.models.profile import Profile
+from tailrd.models.profile import AnswerRecord, Profile
 from tailrd.profile.dateparse import DATE_RE, parse_partial_date
-from tailrd.skills import find_skills, mentions, similar_hit
+from tailrd.skills import canonical_skill, find_skills, mentions, similar_hit
 
-Kind = Literal["number", "skill", "outdated"]
+Kind = Literal["number", "skill", "outdated", "conflict"]
 KIND_LABELS: dict[Kind, str] = {
     "number": "Missing numbers",
     "skill": "Skills with no supporting experience",
     "outdated": "Outdated facts",
+    "conflict": "Facts that disagree with each other",
 }
 PERMIT_WARNING = timedelta(days=90)
 REVIEW_AFTER = timedelta(days=180)
@@ -96,5 +99,67 @@ def _outdated(profile: Profile, today: date) -> list[Finding]:
     return [Finding("outdated", t) for t in texts]
 
 
-def check_profile(profile: Profile, today: date) -> list[Finding]:
-    return [*_numbers(profile), *_unproven_skills(profile), *_outdated(profile, today)]
+_LEVEL = re.compile(r"\b[ABC][12]\b")
+_SENIOR_TITLE = re.compile(
+    r"\b(?:Senior|Lead|Principal|Staff)\s+(?:[A-Z][\w-]*\s+){0,2}"
+    r"(?:Engineer|Developer|Architect|Scientist|Entwickler(?:in)?)\b"
+)
+
+
+def _answer_years(answer: str) -> float | None:
+    """The one number of years an answer gives; None when it gives none or several."""
+    if answer.strip().isdigit():
+        return float(answer)
+    claims = {float(n) for n in _YEARS_CLAIM.findall(answer)}
+    return claims.pop() if len(claims) == 1 else None
+
+
+def _conflicts(profile: Profile, answers: Sequence[AnswerRecord]) -> list[Finding]:
+    texts: list[str] = []
+    years: dict[str, list[tuple[float, str]]] = {}
+    levels = {x.language.casefold(): x.level for x in profile.languages}
+    # Numbered as in `tailrd profile summary`, so the user can find the answer.
+    for i, record in enumerate(answers, 1):
+        where, answer = f"saved answer ans-{i}", record.answer or ""
+        kind, _, about = record.question_key.partition(":")
+        if kind in ("tool", "years"):
+            skills = find_skills(record.question)
+            count = _answer_years(answer)
+            if len(skills) == 1 and count is not None:
+                years.setdefault(skills[0], []).append((count, where))
+        elif kind == "language":
+            said = "/".join(dict.fromkeys(_LEVEL.findall(answer)))
+            mine = "/".join(dict.fromkeys(_LEVEL.findall(levels.get(about, ""))))
+            if said and mine and said != mine:
+                texts.append(
+                    f"{about.capitalize()}: {where} says {said}, your profile says {mine}."
+                )
+    for skill, claims in years.items():
+        own = next(
+            (s.years for s in profile.skills if canonical_skill(s.name.split("(")[0]) == skill),
+            None,
+        )
+        found = [*claims, *([(own, "your skills list")] if own is not None else [])]
+        if len({n for n, _ in found}) > 1:
+            said = ", ".join(f"{where} says {n:g} years" for n, where in found)
+            texts.append(f"{skill}: {said}.")
+    titles = " | ".join(j.title for j in profile.experience).casefold()
+    sources = [(profile.summary or "", "your summary")]
+    sources += [(r.answer or "", f"saved answer ans-{i}") for i, r in enumerate(answers, 1)]
+    for text, where in sources:
+        for title in dict.fromkeys(_SENIOR_TITLE.findall(text)):
+            if title.casefold() not in titles:
+                texts.append(f'Job title: {where} says "{title}", but no job in your CV has it.')
+    return [Finding("conflict", t) for t in texts]
+
+
+def check_profile(
+    profile: Profile, today: date, answers: Sequence[AnswerRecord] = ()
+) -> list[Finding]:
+    """answers: the saved ones, in the order of AnswersLog.answered_records(only_saved=True)."""
+    return [
+        *_numbers(profile),
+        *_unproven_skills(profile),
+        *_outdated(profile, today),
+        *_conflicts(profile, answers),
+    ]

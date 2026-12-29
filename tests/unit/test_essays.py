@@ -279,6 +279,31 @@ def test_regenerate_answers_single_and_all_in_place(tmp_path: Path) -> None:
     assert updated_one[0].notes == "Mention Power BI" and updated_one[0].limit == 400
     assert target.store.get(second.id).text == FACT
 
+    # Regenerating with a new character limit updates it; passing None with update_limit clears it.
+    limit_llm = FakeLlmClient(regen_handler)
+    resized = regenerate_answers(
+        target,
+        PROFILE,
+        limit_llm,
+        answer_id=first.id,
+        limit=650,
+        update_limit=True,
+        profile_name="Resized",
+    )
+    assert len(limit_llm.requests) == 1 and "650" in limit_llm.requests[0].user
+    assert resized[0].limit == 650 and target.store.get(first.id).limit == 650
+
+    cleared = regenerate_answers(
+        target,
+        PROFILE,
+        FakeLlmClient(regen_handler),
+        answer_id=first.id,
+        limit=None,
+        update_limit=True,
+        profile_name="Open",
+    )
+    assert cleared[0].limit is None and target.store.get(first.id).limit is None
+
     # Regenerating all answers batches both in 1 single AI call while keeping IDs and order.
     batch_llm = FakeLlmClient(regen_handler)
     updated_all = regenerate_answers(

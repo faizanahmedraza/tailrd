@@ -30,7 +30,7 @@ from tailrd.models.base import TailrdModel
 from tailrd.models.documents import Lang
 from tailrd.models.jd import JobDescription
 from tailrd.models.profile import Profile
-from tailrd.textutil import sentences
+from tailrd.textutil import norm, sentences
 
 MIN_LIMIT = 50
 MAX_LIMIT = 10_000
@@ -54,12 +54,14 @@ class QuestionSpec:
 class AnswerDraft(TailrdModel):
     text: str = ""
     source_ids: list[str] = Field(default_factory=list)
+    unconfirmed: list[str] = Field(default_factory=list)  # sentences of text no fact states
 
 
 class BatchAnswerItem(TailrdModel):
     index: int
     text: str = ""
     source_ids: list[str] = Field(default_factory=list)
+    unconfirmed: list[str] = Field(default_factory=list)
 
 
 class BatchAnswerDraft(TailrdModel):
@@ -155,6 +157,17 @@ def _paragraphs(text: str) -> list[str]:
     ]
 
 
+def _unconfirmed_warning(claims: list[str], text: str) -> list[str]:
+    """Ask the user to confirm the sentences the model itself marked as not stated in the facts.
+    The fact check finds wrong numbers and names, but not an invented reason or cause."""
+    flat = norm(text)
+    left = [c.strip() for c in dict.fromkeys(claims) if norm(c) and norm(c) in flat]
+    if not left:
+        return []
+    quoted = " ".join(f'"{c}"' for c in left)
+    return [f"Your facts do not say this. Confirm it or take it out before you send: {quoted}"]
+
+
 def fit_to_limit(text: str, limit: int) -> str:
     """The longest run of whole sentences within the limit, or a cut at a word boundary."""
     if len(text) <= limit:
@@ -230,6 +243,7 @@ def write_answer(
     draft = draft_for(None, None)
     text = clean(draft.text)
     sources = draft.source_ids
+    unconfirmed = draft.unconfirmed
     issues = check(text, sources) if text else []
     repaired = 0
 
@@ -249,6 +263,7 @@ def write_answer(
         retry = draft_for(problems or ["the answer was empty"], text or None)
         text = clean(retry.text)
         sources = retry.source_ids
+        unconfirmed = retry.unconfirmed
         issues = check(text, sources) if text else []
         problems = problems_of(text, issues)
 
@@ -277,6 +292,7 @@ def write_answer(
     if len(text) > cap:
         text = fit_to_limit(text, cap)
         warnings.append(f"The answer was shortened to fit the limit of {cap} characters.")
+    warnings += _unconfirmed_warning(unconfirmed, text)
     return AnswerResult(question, limit, text, lang, warnings)
 
 
@@ -420,10 +436,12 @@ def write_answers_batch(
     # 1 AI API call for the whole batch
     batch = llm.complete_json(batch_answer_request(jd, ledger, indexed), BatchAnswerDraft)
     by_idx: dict[int, tuple[str, list[str]]] = {}
+    unconfirmed: dict[int, list[str]] = {}
     for pos, item in enumerate(batch.answers, start=1):
         key = item.index if 1 <= item.index <= len(indexed) else pos
         if key not in by_idx:
             by_idx[key] = (clean_text(item.text), list(item.source_ids))
+            unconfirmed[key] = item.unconfirmed
 
     repaired = 0
     while repaired < max_repairs:
@@ -455,6 +473,7 @@ def write_answers_batch(
             )
             if key in valid_ids:
                 by_idx[key] = (clean_text(item.text), list(item.source_ids))
+                unconfirmed[key] = item.unconfirmed
 
     results: list[AnswerResult] = []
     for idx, spec, lang in indexed:
@@ -493,5 +512,6 @@ def write_answers_batch(
         if len(text) > cap:
             text = fit_to_limit(text, cap)
             warnings.append(f"The answer was shortened to fit the limit of {cap} characters.")
+        warnings += _unconfirmed_warning(unconfirmed.get(idx, []), text)
         results.append(AnswerResult(spec.question, spec.limit, text, lang, warnings))
     return results

@@ -428,13 +428,17 @@ def regenerate_answers(
     llm: LlmClient | None,
     *,
     answer_id: str | None = None,
+    limit: int | None = None,
+    update_limit: bool = False,
     answers: list[tuple[str, str]] | None = None,
     profile_name: str = "",
 ) -> list[SavedAnswer]:
     """Regenerate one saved answer or email (by `answer_id`), or all form answers, in place.
 
-    Regenerating multiple answers batches up to `MAX_BATCH_QUESTIONS` per AI call so a full
-    refresh uses the minimum number of API requests while keeping ids and order intact.
+    When `answer_id` is given and `update_limit` is True, `limit` replaces the saved character
+    limit (or clears it to open-ended when None). Regenerating multiple answers batches up to
+    `MAX_BATCH_QUESTIONS` per AI call so a full refresh uses the minimum number of API requests
+    while keeping ids and order intact.
     """
     sheet = target.store.load()
     if answer_id is not None:
@@ -452,12 +456,13 @@ def regenerate_answers(
         replacements[item.id] = fresh.model_copy(update={"question": item.question})
     elif len(chosen) == 1:
         item = chosen[0]
+        chosen_limit = limit if (answer_id is not None and update_limit) else item.limit
         res = write_answer(
             profile,
             target.jd,
             llm,
             item.question,
-            item.limit,
+            chosen_limit,
             answers=answers,
             notes=item.notes,
         )

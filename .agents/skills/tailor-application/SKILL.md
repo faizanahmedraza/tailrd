@@ -427,8 +427,8 @@ Right after a confirmed submission:
   the draft. **Never send it**: the user sends every email themselves.
 -   `tailrd tracker scan-mail` previews Gmail replies (never pass `--apply` before the user saw
   the proposed changes). `tailrd tracker show <id>` prints an application with its status history,
-  `tailrd job answers --app <id>` the answers sent, and `tailrd tracker replies` the reply
-  numbers per job board and CV version.
+  `tailrd job answers --app <id>` the answers sent, and `tailrd tracker replies` the interviews
+  and rejections per job board and CV version.
 
 ## Checklist before you finish
 

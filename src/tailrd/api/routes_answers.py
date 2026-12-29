@@ -375,6 +375,8 @@ def edit(
 def regenerate(
     request: Request,
     answer_id: str = Form(""),
+    limit: str = Form(""),
+    limit_set: str = Form(""),
     app: str = Form(""),
     f: str = Form(""),
 ) -> Response:
@@ -392,6 +394,8 @@ def regenerate(
             raise ProfileValidationError(
                 "Create your profile first, then regenerate answers from it."
             )
+        update_limit = cleaned_id is not None and (bool(limit_set) or bool(limit.strip()))
+        parsed_limit = parse_limit(limit) if update_limit else None
         llm = llm_for(request)
         inputs = collect_answers(AnswersLog(store.answers_path))
         regenerated = regenerate_answers(
@@ -399,6 +403,8 @@ def regenerate(
             profile,
             GuardedLlmClient(llm, profile) if llm is not None else None,
             answer_id=cleaned_id,
+            limit=parsed_limit,
+            update_limit=update_limit,
             answers=inputs.answers,
             profile_name=ProfileRegistry(settings.data_dir).active().name,
         )

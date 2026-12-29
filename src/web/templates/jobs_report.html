@@ -212,8 +212,15 @@
       <div class="actions">
         <button type="submit" form="edit-qa-{{ q.id }}" class="sm">Save changes</button>
         <button type="button" class="sm" data-copy-target="qa-text-{{ q.id }}">Copy answer</button>
-        <form method="post" action="/jobs/{{ sid }}/report/question/regenerate" class="inline" data-lock-page data-busy="Regenerating answer... Please wait." data-notify-title="Answer regenerated" data-notify-body="Your application answer was regenerated."{% if q.edited %} data-confirm="Regenerate this answer? Your manual edits will be replaced."{% endif %}>
+        <form method="post" action="/jobs/{{ sid }}/report/question/regenerate" class="answer-regen-form" data-lock-page data-busy="Regenerating answer... Please wait." data-notify-title="Answer regenerated" data-notify-body="Your application answer was regenerated."{% if q.edited %} data-confirm="Regenerate this answer? Your manual edits will be replaced."{% endif %}>
           <input type="hidden" name="answer_id" value="{{ q.id }}">
+          {% if q.email is none %}
+          <input type="hidden" name="limit_set" value="1">
+          <label for="qa-limit-{{ q.id }}" class="answer-regen-limit">
+            <span>Max chars</span>
+            <input id="qa-limit-{{ q.id }}" name="limit" type="number" min="50" max="10000" value="{{ q.limit or '' }}" placeholder="Open"{% if not ai_ready %} disabled{% endif %}>
+          </label>
+          {% endif %}
           <button type="submit" class="sm" aria-label="Regenerate the answer to: {{ q.question }}"{% if not ai_ready %} disabled{% endif %}>Regenerate</button>
         </form>
         <form method="post" action="/jobs/{{ sid }}/report/question/{{ q.id }}/delete" class="inline">

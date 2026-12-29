@@ -12,12 +12,13 @@ from tailrd.api.main import create_app
 from tailrd.cli import app as cli
 from tailrd.config import Settings, get_settings
 from tailrd.errors import JdFetchError, PageStatusError
-from tailrd.jd.check import JobCheck, check_job, german_needed
+from tailrd.gaps.detector import experience_years
+from tailrd.jd.check import JobCheck, check_job, german_needed, salary_range, years_needed
 from tailrd.jd.fetcher import DownloadedPage
 from tailrd.llm.fake import FakeLlmClient
 from tailrd.models.application import Application, Status
-from tailrd.models.jd import JobDescription
-from tailrd.models.profile import LanguageSkill, Profile
+from tailrd.models.jd import JobDescription, Requirement
+from tailrd.models.profile import Extras, LanguageSkill, Profile
 from tailrd.profile.rules import parse_with_rules
 from tailrd.profile.store import ProfileStore
 from tailrd.tracker.repo import TrackerRepo
@@ -53,7 +54,7 @@ def run(tmp_path: Path, jd: JobDescription, german: str | None = "B1", body: str
 
 def test_a_clean_job_is_a_go(tmp_path: Path) -> None:
     check = run(tmp_path, job(url="https://x.example/1"))
-    assert [x.state for x in check.lines] == ["ok"] * 4
+    assert [x.state for x in check.lines] == ["ok"] * 7
     assert check.go and check.verdict == "Go"
 
 
@@ -123,6 +124,77 @@ def test_german_against_the_profile(
 ) -> None:
     check = run(tmp_path, job(f"{TEXT}\nGerman {needs}"), german=have)
     assert check.lines[2].state == state
+
+
+@pytest.mark.parametrize(
+    ("text", "years"),
+    [
+        ("5+ years of professional experience", 5),
+        ("3-5 years of experience with Python", 3),
+        ("Mindestens fünf Jahre Berufserfahrung", 5),
+        ("2 years of experience in Go\n8+ years of software experience", 8),
+        ("With over 100 years of experience we build pumps", None),
+        ("We have 10 years of experience in finance", None),
+        ("Ideally 6 years of experience", None),
+        ("Up to 3 years of experience", None),
+        ("The contract runs for 2 years", None),
+        ("6 years of Rust experience", None),  # listed as nice to have below
+    ],
+)
+def test_years_in_a_posting(text: str, years: int | None) -> None:
+    extra = [Requirement(text="6 years of Rust experience", kind="years")]
+    assert years_needed(job(text).model_copy(update={"nice_to_have": extra})) == years
+
+
+def test_years_against_the_profile(tmp_path: Path) -> None:
+    have = int(experience_years(BASE.experience, TODAY))
+    for need, state in ((have, "ok"), (have + 1, "check"), (have + 3, "stop")):
+        check = run(tmp_path, job(f"{TEXT}\n{need} years of experience"))
+        assert check.lines[4].state == state
+
+
+@pytest.mark.parametrize(
+    ("title", "text", "state"),
+    [
+        ("PhD Position in Robotics", TEXT, "check"),
+        ("Doktorand (m/w/d) KI", TEXT, "check"),
+        ("Research Engineer", "We offer a doctoral position in our lab.", "check"),
+        ("ML Engineer", "You have a Master's degree or PhD.", "ok"),
+        ("Promotion Manager", TEXT, "ok"),
+    ],
+)
+def test_phd_positions_are_pointed_out(tmp_path: Path, title: str, text: str, state: str) -> None:
+    jd = job(text).model_copy(update={"role_title": title})
+    assert run(tmp_path, jd).lines[5].state == state
+
+
+@pytest.mark.parametrize(
+    ("text", "pay"),
+    [
+        ("Salary: €60,000 - €80,000 per year", (60_000, 80_000)),
+        ("Gehalt\n60.000 bis 75.500 EUR", (60_000, 75_500)),
+        ("Compensation: 60-80k €", (60_000, 80_000)),
+        ("Annual salary from EUR 55k", (55_000, 55_000)),
+        ("Jahresgehalt ab 52.000,00 €", (52_000, 52_000)),
+        ("Salary: $120,000 - $150,000", None),
+        ("We raised €60,000 in funding and pay well", None),
+        ("Annual learning budget of €10,000", None),
+        ("Salary of 4.500 € a month", None),
+        ("Annual revenue of €1,060,000 and good pay", None),
+        ("Our 60,000 customers pay in EUR", None),
+    ],
+)
+def test_salary_in_a_posting(text: str, pay: tuple[int, int] | None) -> None:
+    assert salary_range(text) == pay
+
+
+def test_pay_below_the_expectation_is_pointed_out_without_the_amount(tmp_path: Path) -> None:
+    repo = TrackerRepo(tmp_path / "t.db")
+    jd = job(f"{TEXT}\nSalary: 40,000 - 45,000 EUR")
+    for wish, state in (("€50,000 gross per year", "check"), ("42.000 EUR", "ok"), (None, "ok")):
+        person = profile("B1").model_copy(update={"extras": Extras(salary_expectation=wish)})
+        line = check_job(jd, person, repo, TODAY).lines[6]
+        assert line.state == state and "50,000" not in line.note
 
 
 def test_a_german_posting_without_a_level_is_pointed_out(tmp_path: Path) -> None:

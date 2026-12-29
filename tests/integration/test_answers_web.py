@@ -260,6 +260,8 @@ def test_regenerate_single_and_all_saved_answers_via_web(
     assert r.status_code == 200
     assert "Regenerate all (2)" in r.text
     assert r.text.count('action="/answers/regenerate"') == 3  # 1 regenerate-all + 2 per-answer
+    assert "Mark as sent" in r.text and 'action="/answers/sent"' in r.text
+    assert 'id="ans-limit-q-1"' in r.text and 'id="ans-limit-q-2"' in r.text
 
     # Manually edit q-1 so we can verify regeneration clears the edited flag
     client.post(
@@ -269,17 +271,39 @@ def test_regenerate_single_and_all_saved_answers_via_web(
     folder = Path(app.run_dir)
     assert AnswerSheetStore(folder).get("q-1").edited is True
 
-    # Regenerate a single answer (q-1)
+    # Regenerate a single answer (q-1) with a new character limit
     single_llm = _answer_llm(FACT_2, "exp-1.b2")
     client.app.state.llm = single_llm  # type: ignore[attr-defined]
-    r = client.post("/answers/regenerate", data={"answer_id": "q-1", "app": str(app.id)})
+    r = client.post(
+        "/answers/regenerate",
+        data={"answer_id": "q-1", "app": str(app.id), "limit": "600"},
+    )
     assert r.status_code == 200
     assert "Answer regenerated and saved." in r.text
-    assert len(single_llm.requests) == 1
+    assert len(single_llm.requests) == 1 and "600" in single_llm.requests[0].user
     after_one = AnswerSheetStore(folder).load().answers
     assert [a.id for a in after_one] == ["q-1", "q-2"]
     assert after_one[0].text == FACT_2 and after_one[0].edited is False
-    assert after_one[1].text == FACT  # untouched
+    assert after_one[0].limit == 600 and "/ 600 characters" in r.text
+    assert after_one[1].text == FACT and after_one[1].limit == 300  # untouched
+
+    # Clearing the character limit on regenerate switches the answer back to open-ended
+    clear_llm = _answer_llm(FACT_2, "exp-1.b2")
+    client.app.state.llm = clear_llm  # type: ignore[attr-defined]
+    r = client.post(
+        "/answers/regenerate",
+        data={"answer_id": "q-2", "app": str(app.id), "limit": "", "limit_set": "1"},
+    )
+    assert r.status_code == 200
+    assert AnswerSheetStore(folder).get("q-2").limit is None
+
+    # Invalid character limit on regenerate is rejected cleanly
+    bad = client.post(
+        "/answers/regenerate",
+        data={"answer_id": "q-1", "app": str(app.id), "limit": "10"},
+    )
+    assert bad.status_code == 400 and "between 50 and 10000" in bad.text
+    assert AnswerSheetStore(folder).get("q-1").limit == 600
 
     # Regenerate all answers in one batched AI call
     all_llm = _answer_llm(FACT_2, "exp-1.b2")
@@ -306,6 +330,7 @@ def test_email_is_drafted_saved_and_can_be_written_again(
     form = {"app": str(app.id), "kind": "follow_up"}
     first = client.post("/answers/email", data=form)
     assert "Subject: Follow-up: Application for Data Analyst" in first.text and FACT in first.text
+    assert 'id="ans-limit-q-1"' not in first.text  # email drafts have no character limit input
     client.post("/answers/email", data=form)
     store = AnswerSheetStore(Path(app.run_dir))
     assert [a.question for a in store.load().answers] == ["Follow-up email", "Follow-up email (2)"]

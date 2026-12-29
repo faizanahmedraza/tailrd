@@ -43,6 +43,7 @@ from tailrd.llm.factory import try_create_client
 from tailrd.llm.ollama import is_ollama_reachable
 from tailrd.logging_setup import get_logger
 from tailrd.models.profile import Profile
+from tailrd.profile.answers import AnswersLog
 from tailrd.profile.assets import PHOTO_NAME, SIGNATURE_NAME
 from tailrd.profile.check import KIND_LABELS, check_profile
 from tailrd.profile.diff import Change
@@ -122,6 +123,7 @@ async def profile_page(request: Request) -> Response:
     service = profile_service(request)
     try:
         profile = service.store.load()
+        saved = AnswersLog(service.store.answers_path).answered_records(only_saved=True)
     except TailrdError as exc:
         return error_page(request, exc, "/")
     flash = getattr(request.app.state, "flash", None)
@@ -130,7 +132,7 @@ async def profile_page(request: Request) -> Response:
     ctx = {
         "profile": profile,
         "sections": build_sections(profile) if profile else [],
-        "findings": check_profile(profile, date.today()) if profile else [],
+        "findings": check_profile(profile, date.today(), saved) if profile else [],
         "finding_labels": KIND_LABELS,
         "flash": flash,
         "provider": settings.llm_provider,

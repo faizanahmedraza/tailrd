@@ -1,4 +1,4 @@
-"""Reply numbers per job board and per CV version, and how often similar jobs led to an interview,
+"""Interview and rejection numbers per job board and per CV version, and how often similar jobs led to an interview,
 from the status history."""
 
 from __future__ import annotations
@@ -17,12 +17,50 @@ NOT_RECORDED = "not recorded"
 class ReplyRate:
     name: str
     sent: int = 0
-    replies: int = 0  # any answer from the employer, a rejection included
     interviews: int = 0  # reached an interview or an offer
+    rejected: int = 0  # turned down without an interview
 
     @property
-    def percent(self) -> int:
-        return round(100 * self.replies / self.sent) if self.sent else 0
+    def no_answer(self) -> int:
+        return self.sent - self.interviews - self.rejected
+
+    @property
+    def percent(self) -> str:
+        """Share of applications that led to an interview."""
+        return f"{100 * self.interviews / self.sent:.1f}%" if self.sent else "0.0%"
+
+
+# The same place gets typed in many ways ("Ashby", "Company careers page (Ashby)"). The first match
+# wins, so a job board is found before the general "careers page". Only the numbers are grouped:
+# the tracker keeps what was typed.
+_SOURCES: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
+    (name, re.compile(pattern, re.IGNORECASE))
+    for name, pattern in (
+        ("LinkedIn", r"linked\s?in"),
+        ("Indeed", r"\bindeed\b"),
+        ("StepStone", r"step\s?stone"),
+        ("XING", r"\bxing\b"),
+        ("JOIN", r"\bjoin\b"),
+        ("Y Combinator", r"y\s?combinator|work\s?at\s?a\s?startup"),
+        ("Hacker News", r"hacker\s?news"),
+        ("Startup Insider", r"startup\s?insider"),
+        ("Arbeitnow", r"arbeitnow"),
+        ("Bundesagentur für Arbeit", r"arbeitsagentur|agentur für arbeit"),
+        ("Job list (spreadsheet)", r"\.(?:xlsx?|csv)\b|\bexcel\b|spreadsheet"),
+        (
+            "Company career page",
+            r"\b(?:careers?|jobs?|company|corporate)\s?(?:web)?\s?(?:page|site)|karriere|"
+            r"ashby|greenhouse|\blever\b|personio|bamboo\s?hr|smart\s?recruiters|softgarden|"
+            r"team\s?tailor|\bworkable\b|\bworkday\b|recruitee",
+        ),
+        ("Web search", r"web\s?search|\bgoogle\b"),
+    )
+)
+
+
+def source_group(source: str) -> str:
+    """One name for a place that was typed in several ways; an unknown place keeps its own."""
+    return next((name for name, pattern in _SOURCES if pattern.search(source)), source)
 
 
 def _reached(steps: list[StatusStep]) -> set[str]:
@@ -50,13 +88,14 @@ def _rates(
         name = name_of(app).strip() or NOT_RECORDED
         rate = rates.setdefault(name.casefold(), ReplyRate(name))
         rate.sent += 1
-        rate.replies += bool(stages & {"interview", "offer", "rejected"})
-        rate.interviews += bool(stages & {"interview", "offer"})
+        interview = bool(stages & {"interview", "offer"})
+        rate.interviews += interview
+        rate.rejected += "rejected" in stages and not interview
     return sorted(rates.values(), key=lambda r: (r.name == NOT_RECORDED, -r.sent, r.name))
 
 
 def by_source(apps: list[Application], histories: dict[int, list[StatusStep]]) -> list[ReplyRate]:
-    return _rates(apps, histories, lambda a: a.source)
+    return _rates(apps, histories, lambda a: source_group(a.source))
 
 
 def by_cv_version(

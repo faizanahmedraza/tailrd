@@ -43,9 +43,9 @@ tailrd tracker list                           # your applications
 tailrd tracker set 3 applied --note "sent by email" --follow-up 2026-11-20
 tailrd tracker set 3 applied --found-on LinkedIn --salary "52,000 EUR" --link https://example.com/job
 tailrd tracker show 3                         # everything about one application, with its status history
-tailrd tracker replies                        # reply numbers per job board and CV version
+tailrd tracker replies                        # interviews and rejections per job board and CV version
 tailrd job letter 3                           # write only the cover letter again
-tailrd profile check                          # missing numbers, unproven skills, outdated facts
+tailrd profile check                          # missing numbers, unproven skills, outdated or conflicting facts
 tailrd tracker due                            # follow-ups that are due
 tailrd tracker email 3 --kind follow-up       # draft an email (or thank-you, cold); you send it
 tailrd tracker export --out applications.csv

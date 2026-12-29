@@ -811,6 +811,10 @@ details.question > :not(summary) { margin-left: 26px; }
 .match-option input { margin-top: 3px; flex: none; }
 .answer-item { padding: var(--s4) 0; border-top: var(--rule); }
 .answer-item textarea { margin-top: var(--s2); }
+.answer-regen-form { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.answer-regen-limit { display: inline-flex; align-items: center; gap: var(--s2); margin: 0; font-size: var(--fs-sm); font-weight: 500; color: var(--text-muted); }
+.answer-regen-limit input[type=number] { width: 6.5rem; min-height: 36px; padding: var(--s1) var(--s2); font-size: var(--fs-sm); }
+@media (pointer: coarse) { .answer-regen-limit input[type=number] { min-height: 44px; } }
 
 /* Gmail folder picker */
 .folder-picker { display: flex; flex-direction: column; gap: var(--s3); }

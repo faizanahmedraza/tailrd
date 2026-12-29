@@ -11,6 +11,7 @@ from datetime import date
 from typing import Literal
 
 from tailrd.errors import JdFetchError, PageStatusError
+from tailrd.gaps.detector import experience_years
 from tailrd.jd.dupes import find_duplicate
 from tailrd.jd.fetcher import DownloadedPage, download_page
 from tailrd.lang.names import LANG_ALIASES
@@ -231,6 +232,133 @@ def _agency_line(jd: JobDescription) -> CheckLine:
     return CheckLine(question, "ok", f"No sign of an agency; {jd.company} is named as employer.")
 
 
+_COUNT_WORDS = {
+    "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "ten": 10,
+    "zwei": 2, "drei": 3, "vier": 4, "fünf": 5, "sechs": 6, "sieben": 7, "acht": 8, "zehn": 10,
+}  # fmt: skip
+_YEARS = re.compile(
+    rf"(?<![\w.,-])(\d{{1,2}}|{'|'.join(_COUNT_WORDS)})\s*\+?\s*"
+    r"(?:(?:-|–|—|to|bis|or more|oder mehr)\s*(?:\d{1,2}\s*)?)?\+?\s*(?:years?|yrs?|jahren?)\b",
+    re.IGNORECASE,
+)
+_ABOUT_EXPERIENCE = re.compile(r"experience|erfahrung|berufspraxis", re.IGNORECASE)
+_NOT_A_MINIMUM = re.compile(
+    r"\bup to\b|\bbis zu\b|\b(?:we|wir) (?:have|haben|bring|look|blicken|verfügen)\b|\bfounded\b|"
+    r"gegründet|\bleading\b|führend",
+    re.IGNORECASE,
+)
+MAX_YEARS_ASKED = 15  # more than this is the company talking about itself
+
+
+def years_needed(jd: JobDescription) -> int | None:
+    """The most years of experience the posting requires ("3-5 years" asks for 3), or None."""
+    optional = [r.text for r in jd.nice_to_have]
+    needed: list[int] = []
+    for part in re.split(r"(?<=[.!?;])\s+|\n", jd.raw_text):
+        if (
+            not _ABOUT_EXPERIENCE.search(part)
+            or _NOT_A_MINIMUM.search(part)
+            or _OPTIONAL.search(part)
+            or any(text in part for text in optional)
+        ):
+            continue
+        for found in _YEARS.findall(part):
+            years = _COUNT_WORDS.get(found.lower()) or int(found)
+            if years <= MAX_YEARS_ASKED:
+                needed.append(years)
+    return max(needed, default=None)
+
+
+def _years_line(profile: Profile | None, jd: JobDescription, today: date) -> CheckLine:
+    question = "Does it ask for more experience than you have?"
+    need = years_needed(jd)
+    if need is None:
+        return CheckLine(question, "ok", "The posting names no number of years.")
+    if profile is None:
+        return CheckLine(question, "check", f"It asks for {need} years. There is no profile yet.")
+    have = experience_years(profile.experience, today)
+    said = f"It asks for {need} years; your jobs add up to about {have:g}."
+    return CheckLine(
+        question, "ok" if need <= have else "check" if need <= have + 1 else "stop", said
+    )
+
+
+_PHD_TITLE = re.compile(r"\bph\.?\s?d\b|\bdoctoral\b|doktorand|promotionsstelle", re.IGNORECASE)
+_PHD_TEXT = re.compile(
+    r"\b(?:ph\.?\s?d\.?|doctoral)[ -](?:position|project|studentship|program(?:me)?)\b|"
+    r"doktorand(?:en|innen)?stelle|promotionsstelle|(?:ziel|möglichkeit|gelegenheit) (?:der|zur) promotion",
+    re.IGNORECASE,
+)
+
+
+def _phd_line(jd: JobDescription) -> CheckLine:
+    question = "Is it a normal job, not a PhD position?"
+    found = _PHD_TITLE.search(jd.role_title) or _PHD_TEXT.search(jd.raw_text)
+    if found:
+        return CheckLine(
+            question, "check", f'It says "{found.group(0)}", so it may be a PhD position.'
+        )
+    return CheckLine(question, "ok", "No sign of a PhD position.")
+
+
+_EURO = r"(?:€|eur(?:os?)?\b)"
+_PAY = re.compile(
+    rf"(?:{_EURO}\s*)?(?<![\d.,])(\d{{2,3}})([.,' ]?\d{{3}}|\s?k)?(?![\d]|[.,]\d{{3}})(?:[.,]00)?\s*{_EURO}?"
+    rf"(?:\s*(?:-|–|—|to|bis|and|und)\s*(?:{_EURO}\s*)?(\d{{2,3}})([.,' ]?\d{{3}}|\s?k)"
+    rf"(?![\d]|[.,]\d{{3}})(?:[.,]00)?\s*{_EURO}?)?",
+    re.IGNORECASE,
+)
+_ABOUT_PAY = re.compile(
+    r"salary|gehalt|compensation|vergütung|verdienst|\bpay\b|\bgross\b|brutto|per year|pro jahr|"
+    r"annual|jährlich|\bp\.\s?a\b",
+    re.IGNORECASE,
+)
+_OTHER_MONEY = re.compile(r"funding|budget|revenue|umsatz|raised|referral|finanzierung", re.IGNORECASE)  # fmt: skip
+
+
+def _yearly_pay(text: str) -> tuple[int, int] | None:
+    """Lowest and highest yearly amount in euros in a line of text."""
+    for m in _PAY.finditer(text):
+        low, low_rest, high, high_rest = m.groups()
+        if not re.search(_EURO, m.group(0), re.IGNORECASE) or not (low_rest or high_rest):
+            continue
+        amounts = (int(low) * 1000, int(high or low) * 1000)
+        exact = [
+            a + (int(digits) if (digits := re.sub(r"\D", "", rest or "")) else 0)
+            for a, rest in zip(amounts, (low_rest, high_rest if high else low_rest), strict=True)
+        ]
+        if 20_000 <= exact[0] <= exact[1] <= 400_000:
+            return exact[0], exact[1]
+    return None
+
+
+def salary_range(text: str) -> tuple[int, int] | None:
+    """The yearly salary range in euros a posting names, or None."""
+    before = ""
+    for line in (x for x in text.splitlines() if x.strip()):
+        about_pay = _ABOUT_PAY.search(f"{before} {line}") and not _OTHER_MONEY.search(line)
+        if about_pay and (found := _yearly_pay(line)):
+            return found
+        before = line
+    return None
+
+
+def _pay_line(profile: Profile | None, jd: JobDescription) -> CheckLine:
+    question = "Does the pay fit?"
+    found = salary_range(jd.raw_text)
+    if found is None:
+        return CheckLine(question, "ok", "The posting names no yearly salary in euros.")
+    low, high = found
+    said = (
+        f"It pays {low:,} EUR a year" if low == high else f"It pays {low:,} to {high:,} EUR a year"
+    )
+    wanted = _yearly_pay(profile.extras.salary_expectation or "") if profile else None
+    # The amount itself stays out: these lines also go to a connected agent.
+    if wanted and high < wanted[0]:
+        return CheckLine(question, "check", f"{said}, less than the salary in your profile.")
+    return CheckLine(question, "ok", f"{said}.")
+
+
 def check_job(
     jd: JobDescription,
     profile: Profile | None,
@@ -241,10 +369,19 @@ def check_job(
     downloader: Callable[[str], DownloadedPage] | None = None,
     blocked: str = "",
 ) -> JobCheck:
-    """The four questions to settle before documents are written. Uses no AI; when the job has a
+    """The questions to settle before documents are written. Uses no AI; when the job has a
     link, its page is opened once. blocked: why this profile may not apply (tracker/shared.py)."""
     fetch = downloader or (lambda url: download_page(url, proxy=proxy))
     applied, seen = _applied_line(repo, jd, blocked)
     return JobCheck(
-        [applied, _open_line(jd, today, fetch), _german_line(profile, jd), _agency_line(jd)], seen
+        [
+            applied,
+            _open_line(jd, today, fetch),
+            _german_line(profile, jd),
+            _agency_line(jd),
+            _years_line(profile, jd, today),
+            _phd_line(jd),
+            _pay_line(profile, jd),
+        ],
+        seen,
     )

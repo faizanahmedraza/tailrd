@@ -151,8 +151,8 @@ def build_server(ctx: McpContext) -> MCPServer:
         text: str = "", url: str = "", company: str = "", role_title: str = ""
     ) -> JobCheckOut:
         """Go or no-go before spending AI credits on a job (uses none itself): already applied
-        there, still open, more German than the user has, agency or real employer. Call it before
-        analyse_job. Pass the text and the url together when you have both."""
+        there, still open, more German or experience than the user has, agency, PhD position,
+        pay. Call it before analyse_job. Pass the text and the url together when you have both."""
         return service.check_job(ctx, text, url, company, role_title)
 
     @server.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False))

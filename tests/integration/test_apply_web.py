@@ -467,17 +467,26 @@ def test_a_question_is_answered_within_the_limit_on_the_report(client: TestClien
     assert "Erzählen Sie mehr über sich." in r.text
     assert "Regenerate all (2)" in r.text
 
-    # Regenerate a single saved answer on the report page
+    # Regenerate a single saved answer on the report page with an updated character limit
     active_answer = refreshed
     active_src = SRC[2]
     calls_before = answer_calls
+    assert 'id="qa-limit-q-1"' in r.text
     r = client.post(
         f"/jobs/{sid}/report/question/regenerate",
-        data={"answer_id": "q-1"},
+        data={"answer_id": "q-1", "limit": "550"},
     )
     assert r.status_code == 200
     assert answer_calls == calls_before + 1
     assert refreshed in r.text and answer in r.text  # q-1 updated, q-2 still original
+    assert "/ 550 characters" in r.text
+
+    # Clearing the limit on the report page makes it open-ended again
+    r = client.post(
+        f"/jobs/{sid}/report/question/regenerate",
+        data={"answer_id": "q-1", "limit": "", "limit_set": "1"},
+    )
+    assert r.status_code == 200 and "/ 550 characters" not in r.text
 
     # Regenerate all saved answers on the report page in 1 batched AI call
     calls_before = answer_calls

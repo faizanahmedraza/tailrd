@@ -236,18 +236,18 @@
 
 <datalist id="tracker-sources">{% for s in sources %}<option value="{{ s }}">{% endfor %}</datalist>
 {% if reply_tables[0][1] %}
-{% call fold("tracker-replies", "Replies by job board and CV", now="What gets answers, from your status history", pic="chart") %}
+{% call fold("tracker-replies", "Results by job board and CV", now="What leads to interviews, from your status history", pic="chart") %}
   {% for title, rates in reply_tables %}
   <table class="compact-table">
-    <thead><tr><th scope="col">{{ title }}</th><th scope="col">Sent</th><th scope="col">Replies</th><th scope="col">Interviews</th></tr></thead>
+    <thead><tr><th scope="col">{{ title }}</th><th scope="col">Sent</th><th scope="col">Interviews</th><th scope="col">Rejected</th><th scope="col">No answer</th></tr></thead>
     <tbody>
       {% for r in rates %}
-      <tr><th scope="row">{{ r.name | capitalize if r.name == "not recorded" else r.name }}</th><td data-label="Sent">{{ r.sent }}</td><td data-label="Replies">{{ r.replies }} ({{ r.percent }}%)</td><td data-label="Interviews">{{ r.interviews }}</td></tr>
+      <tr><th scope="row">{{ r.name | capitalize if r.name == "not recorded" else r.name }}</th><td data-label="Sent">{{ r.sent }}</td><td data-label="Interviews">{{ r.interviews }} ({{ r.percent }})</td><td data-label="Rejected">{{ r.rejected }}</td><td data-label="No answer">{{ r.no_answer }}</td></tr>
       {% endfor %}
     </tbody>
   </table>
   {% endfor %}
-  <p class="hint">A rejection counts as a reply. An interview or offer counts as both.</p>
+  <p class="hint">An offer counts as an interview. Rejected means turned down without an interview. Different spellings of the same place are counted together.</p>
 {% endcall %}
 {% endif %}
 {% if can_compare %}

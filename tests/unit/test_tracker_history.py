@@ -16,7 +16,7 @@ from tailrd.errors import ProfileValidationError
 from tailrd.essays.store import AnswerSheetStore, SavedAnswer
 from tailrd.models.application import Application, Status
 from tailrd.tracker.export import from_csv, to_csv
-from tailrd.tracker.replies import by_cv_version, by_source, past_results
+from tailrd.tracker.replies import by_cv_version, by_source, past_results, source_group
 from tailrd.tracker.repo import TrackerRepo
 
 
@@ -93,10 +93,33 @@ def test_reply_numbers_per_board_and_cv_version(tmp_path: Path) -> None:
     make(repo, "F", "rejected")
     apps, histories = repo.list_all(), repo.histories()
     rows = {
-        r.name.casefold(): (r.sent, r.replies, r.interviews) for r in by_source(apps, histories)
+        r.name.casefold(): (r.sent, r.interviews, r.rejected, r.no_answer)
+        for r in by_source(apps, histories)
     }
-    assert rows == {"linkedin": (2, 1, 1), "stepstone": (1, 0, 0), "not recorded": (1, 1, 0)}
-    assert {r.name: r.percent for r in by_cv_version(apps, histories)}["one page"] == 50
+    assert rows == {
+        "linkedin": (2, 1, 0, 1),
+        "stepstone": (1, 0, 0, 1),
+        "not recorded": (1, 0, 1, 0),
+    }
+    assert {r.name: r.percent for r in by_cv_version(apps, histories)}["one page"] == "50.0%"
+
+
+def test_one_place_typed_in_many_ways_is_one_row() -> None:
+    groups = {
+        "Company career page": (
+            "Ashby", "Company careers page (Ashby)", "Corporate website", "Nopex careers page",
+            "Company career site", "Company careers page (web search)", "Karriereseite",
+        ),
+        "LinkedIn": ("linkedin", "LinkedIn post by a founder"),
+        "JOIN": ("JOIN", "Web search (JOIN)"),
+        "Y Combinator": ("Work at a Startup", "Y Combinator jobs"),
+        "Job list (spreadsheet)": ("Startup_Jobs.xlsx", "Startup job list (Excel)"),
+        "Web search": ("Web search",),
+        "Referral from Kim": ("Referral from Kim",),
+        "": ("",),
+    }  # fmt: skip
+    for name, typed in groups.items():
+        assert {source_group(t) for t in typed} == {name}
 
 
 def test_details_are_kept_checked_and_exported(tmp_path: Path) -> None:
@@ -150,7 +173,10 @@ def test_cli_and_page_record_and_show_the_details(
     shown = run(cli, ["tracker", "show", str(app_id)]).output
     for text in ("https://jobs.example/1", "LinkedIn", "52000", "cv.pdf", "applied"):
         assert text in shown
-    assert "LinkedIn: 1 sent, 0 replies (0%)" in run(cli, ["tracker", "replies"]).output
+    assert (
+        "LinkedIn: 1 sent, 0 interviews (0.0%), 0 rejected, 1 no answer"
+        in run(cli, ["tracker", "replies"]).output
+    )
     assert "The data." in run(cli, ["job", "answers", "--app", str(app_id)]).output
 
     settings = Settings(  # type: ignore[call-arg]
@@ -161,7 +187,7 @@ def test_cli_and_page_record_and_show_the_details(
     with TestClient(create_app(settings)) as client:
         client.headers["x-tailrd-token"] = client.app.state.token  # type: ignore[attr-defined]
         page = client.get("/tracker").text
-        assert 'href="https://jobs.example/1"' in page and "Replies by job board" in page
+        assert 'href="https://jobs.example/1"' in page and "Results by job board" in page
         assert "The data." in client.get(f"/answers/export.md?app={app_id}").text
         client.post(f"/tracker/{app_id}", data={"status": "applied"})  # without the boxes: kept
         kept = repo.get(app_id)

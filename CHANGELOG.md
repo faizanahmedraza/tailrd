@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0 (2026-12-29)
+
+- **Change character limit when regenerating an answer:** each saved form answer on the Application answers page and on the job report now has a **Max chars** input next to **Regenerate** (pre-filled with its current limit; leave blank for open-ended) so you can fix a wrong limit without deleting and re-entering the question (`essays/service.py`, `routes_answers.py`, `routes_generate.py`, `answers.html`, `jobs_report.html`).
+- **Interviews instead of "replies":** `tailrd tracker replies` and the tracker page show interviews, rejections and unanswered applications apart. Before, a rejection counted as a reply and made the numbers look good. The same place typed in several ways ("Ashby", "Company careers page (Ashby)") is one row; the tracker keeps what you typed (`tracker/replies.py`).
+- **Stricter quick job check:** it also says when a posting asks for more years than you have, looks like a PhD position, or names a yearly salary in euros, and points out pay below your expectation (`jd/check.py`).
+- **Invented reasons in form answers:** the AI may no longer fill gaps in your story (how, why, in which order) and has to name any such sentence it still wrote, which Tailrd shows as "Confirm it or take it out" (`answer_writer.py`, prompts `answer_write` v6 and `answer_write_batch` v4).
+- **Answers that disagree with your CV:** the profile check finds different years for one skill, another language level, and a senior job title no job in your CV has (`profile/check.py`).
+
 ## 1.0.0 (2026-12-23)
 
 - **Smooth profile switch:** choosing a profile in the header opens a small window at once with "Switch everything" and "Switch only the profile". Before, it showed "Processing..." and then jumped to another page. Cancel or Esc keeps the profile in use.

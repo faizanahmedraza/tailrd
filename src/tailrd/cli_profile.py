@@ -212,9 +212,10 @@ def summary(
 @profile_app.command("check")
 @handle_errors
 def check() -> None:
-    """Find missing numbers, skills without supporting experience and outdated facts."""
-    profile, _ = _require_profile()
-    findings = check_profile(profile, date.today())
+    """Find missing numbers, unproven skills, outdated facts and answers that disagree with them."""
+    profile, service = _require_profile()
+    saved = AnswersLog(service.store.answers_path).answered_records(only_saved=True)
+    findings = check_profile(profile, date.today(), saved)
     if not findings:
         typer.echo("Nothing to improve was found.")
         return

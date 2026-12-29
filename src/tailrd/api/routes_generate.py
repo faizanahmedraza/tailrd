@@ -423,7 +423,13 @@ def add_question(
 
 
 @router.post("/jobs/{sid}/report/question/regenerate")
-def regenerate_question(request: Request, sid: str, answer_id: str = Form("")) -> Response:
+def regenerate_question(
+    request: Request,
+    sid: str,
+    answer_id: str = Form(""),
+    limit: str = Form(""),
+    limit_set: str = Form(""),
+) -> Response:
     """Regenerate one saved question answer or all saved answers for this job in place."""
     session = get_session(request, sid)
     settings = request.app.state.settings
@@ -442,6 +448,8 @@ def regenerate_question(request: Request, sid: str, answer_id: str = Form("")) -
             jd=session.jd,
             application=session.run.application,
         )
+        update_limit = cleaned_id is not None and (bool(limit_set) or bool(limit.strip()))
+        parsed_limit = parse_limit(limit) if update_limit else None
         llm = llm_for(request)
         inputs = collect_answers(AnswersLog(store.answers_path), session.answers)
         regenerate_answers(
@@ -449,6 +457,8 @@ def regenerate_question(request: Request, sid: str, answer_id: str = Form("")) -
             _with_session_skills(profile, session),
             GuardedLlmClient(llm, profile) if llm is not None else None,
             answer_id=cleaned_id,
+            limit=parsed_limit,
+            update_limit=update_limit,
             answers=inputs.answers,
             profile_name=ProfileRegistry(settings.data_dir).active().name,
         )
