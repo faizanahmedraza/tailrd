@@ -178,9 +178,10 @@ def test_short_text_rejected() -> None:
         extract_jd("Data Analyst wanted", None)
 
 
-def test_register_number_from_the_model_is_not_a_job_reference() -> None:
-    text = EN.replace("NA-2026-0417", "HRB 14720")
-    llm = FakeLlmClient(lambda _r: LLM_REPLY.replace("ZZ-999", "HRB 14720"))
+@pytest.mark.parametrize("value", ["HRB 14720", "https://acme.example.com/job/68322003"])
+def test_register_number_or_link_from_the_model_is_not_a_job_reference(value: str) -> None:
+    text = EN.replace("NA-2026-0417", value)
+    llm = FakeLlmClient(lambda _r: LLM_REPLY.replace("ZZ-999", value))
     r = extract_jd(text, llm)
-    assert r.source == "llm" and "HRB 14720" in text
+    assert r.source == "llm" and value in text
     assert r.jd.job_id_generated and r.jd.job_id.startswith("ref-")

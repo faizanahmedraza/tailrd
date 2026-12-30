@@ -55,6 +55,9 @@ def test_find_job_id() -> None:
     assert find_job_id("Job ID: HRB 14720\nEmployment type: FULL_TIME") is None
     assert find_job_id("Job ID: HRB14720\nReference: AB-12") == "AB-12"
     assert find_job_id("Reference: HRB-2026-118") == "HRB-2026-118"
+    # a link is not a job reference
+    assert find_job_id("Job ID: https://acme.example.com/job/68322003") is None
+    assert find_job_id("Ref: www.acme.example.com/1\nJob ID: R-4711") == "R-4711"
 
 
 def test_make_job_id() -> None:

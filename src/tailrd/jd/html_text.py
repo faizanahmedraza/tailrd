@@ -93,13 +93,13 @@ def find_jobposting(html: str) -> dict[str, Any] | None:
 
 def _job_reference(identifier: Any) -> str:
     """The employer's reference number. A PropertyValue's `name` is the company, not the number,
-    and a UUID is the job board's internal id, which means nothing in a letter."""
+    and a UUID or a link is the job board's internal id, which means nothing in a letter."""
     if isinstance(identifier, list):
         identifier = identifier[0] if identifier else None
     if isinstance(identifier, dict):
         identifier = identifier.get("value")
     ref = flatten_ld(identifier)
-    return "" if _UUID.fullmatch(ref) else ref
+    return "" if _UUID.fullmatch(ref) or "://" in ref else ref
 
 
 def extract_jobposting(html: str) -> str:

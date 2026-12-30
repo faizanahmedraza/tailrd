@@ -10,7 +10,7 @@ from tailrd.output.naming import sanitize_component
 _ID_LABEL = re.compile(
     r"\b(?:kennziffer|referenznummer|referenz|reference(?:\s+number)?|ref\.?|job[\s-]?id|"
     r"req(?:uisition)?[\s-]?(?:id|no\.?|number)|stellen-?id|stellennummer)"
-    r"\s*([:#])?\s*([A-Za-z0-9][A-Za-z0-9\-_/.]{2,29})",
+    r"\s*([:#])?\s*(?!https?:|www\.)([A-Za-z0-9][A-Za-z0-9\-_/.]{2,29})",
     re.IGNORECASE,
 )
 # "HRB 14720" is the company's number in the German commercial register, the same for every job.

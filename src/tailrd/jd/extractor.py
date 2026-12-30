@@ -146,8 +146,15 @@ def _build(text: str, parsed: ParsedJd | None, source_url: str | None) -> JobDes
         contact = p.contact_person.strip()
 
     explicit = find_job_id(text)
-    if not explicit and p.job_id and p.job_id.strip() in text and not is_register_number(p.job_id):
-        explicit = p.job_id.strip()
+    model_id = (p.job_id or "").strip()
+    if (
+        not explicit
+        and model_id
+        and model_id in text
+        and "://" not in model_id
+        and not is_register_number(model_id)
+    ):
+        explicit = model_id
     job_id, generated = make_job_id(explicit, company, title)
 
     seniority = detect_seniority(title, must)

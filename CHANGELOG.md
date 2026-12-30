@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.1 (2026-12-30)
+
+- **Link as job reference:** a posting whose reference is a web link no longer gives a letter with "Ref. https"; the link is ignored (`jd/slug.py`, `jd/html_text.py`, `jd/extractor.py`).
+
 ## 1.1.0 (2026-12-29)
 
 - **Change character limit when regenerating an answer:** each saved form answer on the Application answers page and on the job report now has a **Max chars** input next to **Regenerate** (pre-filled with its current limit; leave blank for open-ended) so you can fix a wrong limit without deleting and re-entering the question (`essays/service.py`, `routes_answers.py`, `routes_generate.py`, `answers.html`, `jobs_report.html`).

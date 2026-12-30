@@ -167,6 +167,8 @@ def test_jobposting_structured_data_is_used() -> None:
     [
         # Ashby: the name is the company and the value is the board's internal id.
         ('{"name":"Acme GmbH","value":"985f7efd-db1c-42ff-8e89-2cd8bec74586"}', None),
+        # softgarden: the value is a link to the posting.
+        ('{"name":"Acme GmbH","value":"https://acme.example.com/job/68322003"}', None),
         ('{"name":"Acme GmbH"}', None),
         ("[]", None),
         ('{"name":"Acme GmbH","value":"R-4711"}', "Job ID: R-4711"),
