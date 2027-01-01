@@ -1,6 +1,6 @@
 # Tailrd: Architecture
 
-Status: v2 (2026-12-14), file tree and adapters brought in line with the code (0.34.4).
+Status: v3 (2027-01-01), aligned with `1.2.0` (multi-profile isolation, MCP agent writer, Gmail per profile, quick go/no-go checks, and hidden-text / copied-passage guards).
 
 ## 1. System architecture
 
@@ -634,7 +634,7 @@ Per application: `output/<Company>/<Role>[_<JobID>]/{CV_..., CoverLetter_..., an
 | Formatting | 15 | text extractable, single column or safe table use, consistent dates, no images in ATS-Safe, page count within target |
 | Seniority and experience fit | 20 | JD seniority and years vs profile years, relevance of recent roles |
 
-Recommendation from score plus must-have coverage and hard blockers (work permit, mandatory language level, mandatory certification): Strong Yes, Yes, Maybe, No, with 3-5 reasons generated from the factors. Keyword match is a banded estimate (Low / Medium / High with a % range) derived from the same factors; it is not a chance. Interview chance comes from the user's own tracker (`tracker/replies.py` `past_results`): interviews per finished application, for jobs with a similar title when there are at least 50 of them, else for all jobs, and "not enough results yet" below 20. Constants live in one config module and are covered by unit tests.
+Recommendation from score plus must-have coverage and hard blockers (work permit, mandatory language level, mandatory certification): Strong Yes, Yes, Maybe, No, with 3-5 reasons generated from the factors. A job one level above the candidate's experience is at most Yes, two levels above at most Maybe, and Strong Yes needs the years the posting asks for; student jobs, internships and thesis work count up to junior level only (`regular_years`). Keyword match is a banded estimate (Low / Medium / High with a % range) derived from the same factors; it is not a chance. Interview chance comes from the user's own tracker (`tracker/replies.py` `past_results`): interviews per finished application, for jobs with a similar title when there are at least 50 of them, else for all jobs, and "not enough results yet" below 20. Constants live in one config module and are covered by unit tests.
 
 ## 14. Security and privacy summary
 

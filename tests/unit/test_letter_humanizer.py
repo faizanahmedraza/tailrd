@@ -8,8 +8,10 @@ from tailrd.generate.humanizer import (
     MAX_WORDS,
     MIN_WORDS,
     fix_dashes,
+    posting_phrases,
     rewrite_flagged_sentences,
     scan,
+    scan_copied,
     scan_phrases,
     words,
 )
@@ -27,7 +29,7 @@ EN_JD = extract_jd((ROOT / "samples/jd_en.txt").read_text(encoding="utf-8"), Non
 DE_JD = extract_jd((ROOT / "samples/jd_de.txt").read_text(encoding="utf-8"), None).jd
 
 GOOD = [
-    "Northwind Analytics helps retailers understand what their customers buy and why, and the Senior Data "
+    "Northwind Analytics gives retail chains a clear view of shopper behaviour, and the Senior Data "
     "Analyst role puts that work in front of grocery clients. That is close to what I have done for the last "
     "four years in retail analytics, first at Northfield Logistics and now at BrightMart Ltd, where I turn "
     "sales data into reports that store managers actually use. I would like to bring that experience to your "
@@ -343,3 +345,32 @@ def test_trim_mode_finds_a_sentence_with_a_grouped_number_or_a_skill_alias() -> 
         EN_PROFILE, EN_JD, FakeLlmClient(lambda _r: reply(bad)), "en", on_unresolved="trim"
     )
     assert r.source == "llm" and r.letter.paragraphs == GOOD
+
+
+COPIED = "I build and maintain dashboards in Power BI for store and regional managers."
+
+
+def test_a_passage_copied_from_the_posting_is_flagged_once() -> None:
+    posting = posting_phrases(EN_JD, "")
+    flags = scan_copied(["I like SQL. " + COPIED], posting)
+    assert [f.text for f in flags] == [
+        "build and maintain dashboards in Power BI for store and regional managers"
+    ]
+    # The company, the job title and small words are no copy, and neither is the own CV.
+    assert scan_copied(["The Senior Data Analyst role at Northwind Analytics Ltd."], posting) == []
+    assert scan_copied([COPIED], posting_phrases(EN_JD, COPIED)) == []
+    assert scan_copied(GOOD, posting) == []
+
+
+def test_a_copied_passage_is_written_again_and_named_when_it_stays() -> None:
+    bad = [GOOD[0], GOOD[1] + " " + COPIED, *GOOD[2:]]
+    replies = iter([reply(bad), reply(GOOD)])
+    llm = FakeLlmClient(lambda _r: next(replies))
+    r = write_letter(EN_PROFILE, EN_JD, llm, "en")
+    assert r.repaired == 1 and r.flags == [] and "copied from the posting" in llm.requests[1].user
+
+    def stubborn(req: LlmRequest) -> str:
+        return '{"items": []}' if "rewrite single sentences" in req.system else reply(bad)
+
+    r = write_letter(EN_PROFILE, EN_JD, FakeLlmClient(stubborn), "en", max_repairs=0)
+    assert any("copied from the posting" in w for w in r.warnings)

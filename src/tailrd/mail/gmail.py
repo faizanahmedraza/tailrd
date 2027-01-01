@@ -24,6 +24,7 @@ from tailrd.errors import MailError
 from tailrd.jd.html_text import html_to_text
 from tailrd.logging_setup import get_logger
 from tailrd.mail.models import Folder, MailMessage
+from tailrd.textutil import strip_invisible
 
 log = get_logger("mail.gmail")
 
@@ -131,11 +132,8 @@ def _received(msg: EmailMessage) -> datetime | None:
     return dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt.astimezone(UTC)
 
 
-_INVISIBLE = re.compile(r"[\u200b-\u200f\u00ad\ufeff]+")
-
-
 def _clean_text(text: str) -> str:
-    return _INVISIBLE.sub("", text).strip()
+    return strip_invisible(text).strip()
 
 
 def _part_text(part: MIMEPart | None) -> str:
@@ -147,7 +145,9 @@ def _part_text(part: MIMEPart | None) -> str:
         return ""
     if not isinstance(content, str):
         return ""
-    raw = html_to_text(content) if part.get_content_subtype() == "html" else content
+    raw = (
+        html_to_text(content, keep_hidden=True) if part.get_content_subtype() == "html" else content
+    )
     return _clean_text(raw)
 
 

@@ -59,7 +59,7 @@ This prints the merged defaults from `.agents/policy.json` and the user's git-ig
 | `job_search` | `agent_web` (default): your own web search, zero `.env` credits. `tailrd`: the user allows Tailrd's built-in search. |
 | `search_criteria` | `ask` (default): ask once which criteria to search with (Step 3). `saved`: the user's saved search preferences. `profile`: work them out from the profile. |
 | `review_panel` | `ask` (default): ask once this session. `on` / `off`: don't ask. |
-| `submission_mode` | `ask` (default): ask once before the first portal. `review`: wait for approval before Submit. `autopilot`: submit without waiting. |
+| `submission_mode` | `ask` (default): ask once before the first portal. `review`: wait for approval before Submit. `autopilot`: submit without waiting, except when the form has newly written open answers (Step 5). |
 | `allow_file_uploads` | `true` (default): upload CV, letter and matching documents automatically. |
 | `auto_upload_additional_docs` | `when_requested` (default): only when the portal has a slot for them. `always` / `never`. |
 | `cv_format` | `ask` (default): ask at the start of every apply request (Step 4, "Document choices"). `resume`: one-page resume. `cv`: full CV. |
@@ -368,13 +368,39 @@ an upload at `output/` or `data/` directly.
    6. **Report every attachment** (review and autopilot): which document went into which slot,
       and anything requested that the user does not have (never fake or rename a document to
       fit a slot; ask the user to add it with `tailrd profile docs --add <file>`).
-4. **Screening questions:** answer from the profile and saved answers only. Free-text questions
-   ("Why us?") get short, specific, truthful answers built from the profile and the job. A
-   required question you cannot answer truthfully is a hard stop.
+4. **Questions on the form.** Short ones (yes/no, years, notice period) come from the profile and
+   saved answers. Every open question ("Why us?", "What have you built and what did you learn?",
+   "Which problem in our field is worth working on?", "Why should we consider you?") goes through
+   Tailrd's application answers, **optional ones included. Never leave one empty or skip it
+   without telling the user, and never write it yourself outside Tailrd.**
+   1. **Collect** all open questions from every page of the form, with their character limits.
+   2. **Look for saved answers:** `list_application_answers(application_id)` for this job, then
+      without arguments for the other job folders; open one with `folder_ref` when it may hold a
+      similar question (`tailrd job answers`, `--app <id>`). Reuse its facts, never its sentences
+      about another company.
+   3. **Ask for what is missing.** If the profile, the saved answers and the posting do not hold
+      what a question needs (the user's own opinion, motivation, a story or a number), quote the
+      question and ask in chat, all missing ones in one message. Fill the rest of the form
+      meanwhile. Only ask; never guess an opinion or a reason.
+   4. **Write** them in one call: `write_application_answer(application_id, questions=[{question,
+      limit, notes}])`. Put the user's reply and the reusable facts into `notes`. CLI:
+      `tailrd job answer --app <id> -q "..." -q "..." --limit <n> --notes "..."`, where limit and
+      notes count for every `-q`, so run it once per different limit or note.
+   5. **Check the `warnings`.** A sentence marked as unconfirmed is confirmed by the user or taken
+      out (`update_application_answer`) before it goes into the form.
+   6. **Fill** the answers into the form, then wait for the user's review (item 5 below). Save their
+      changes with `update_application_answer` and put the same text into the form.
+
+   If the form asks for answers written without AI, still fill the drafts, but tell the user about
+   that request and do not submit: they put the text into their own words first. A required
+   question still without a truthful answer is a hard stop.
 5. **Submit:**
    - `review`: show a compact summary (every filled field, uploaded files per slot, free-text answers) and
      wait for an explicit "yes" before clicking Submit.
    - `autopilot`: click Submit when everything required is filled and no hard stop occurred.
+     **Exception:** a form with open answers written for it waits for the user's review like in
+     `review`. Park the tab, go on with the next application and show the answers of all waiting
+     forms together.
    - Confirm the portal's success message; if it shows an error, fix it or hand over.
 6. **Hand-over** (login/2FA, CAPTCHA/anti-bot, or a required question you cannot answer):
    - Fill and upload everything you can first. A login wall comes before the form: stop on the
@@ -443,6 +469,8 @@ Right after a confirmed submission:
 - [ ] CV and letter read from start to end before sending; no `needs_edit` letter was sent.
 - [ ] Review panel used only after the user said yes.
 - [ ] Nothing invented; new answers saved only with consent.
+- [ ] Every open question on the form, optional ones too, answered with Tailrd's application
+      answers or asked in chat; the user reviewed the answers before Submit.
 - [ ] Submission mode respected; every hard stop handed over with the tab left open and
       everything else filled, then resumed after the user's "done".
 - [ ] Every submitted application marked `applied` with a follow-up date, link, where it was found,

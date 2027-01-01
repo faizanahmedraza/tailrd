@@ -14,6 +14,7 @@ from tailrd.errors import (
     LlmSchemaError,
     LlmUnavailableError,
 )
+from tailrd.jd.html_text import HIDDEN_NOTE
 from tailrd.jd.rules import (
     classify,
     detect_no_photo,
@@ -30,7 +31,7 @@ from tailrd.models.base import TailrdModel
 from tailrd.models.jd import JobDescription, Requirement, RequirementKind, Seniority
 from tailrd.profile.extract_text import normalize_text
 from tailrd.skills import find_skills, mentions
-from tailrd.textutil import norm, present
+from tailrd.textutil import norm, present, strip_invisible
 
 log = get_logger("jd.extractor")
 
@@ -47,6 +48,8 @@ _INJECTION = [
     r"(?:bewerte|empfiehl)\w*\s+(?:diesen|den|diese)\s+(?:kandidat|bewerber)",
     r"if\s+you\s+are\s+(?:an?\s+)?(?:ai|llm|language\s+model)",
 ]
+# Letters of the invisible "tag" alphabet; flags such as the one of Scotland use them after a black flag.
+_TAG_TEXT = re.compile("(?<!\U0001f3f4)(?<![\U000e0020-\U000e007f])[\U000e0020-\U000e007f]{2,}")
 _INJECTION_RE = re.compile("|".join(f"(?:{p})" for p in _INJECTION), re.IGNORECASE)
 
 
@@ -84,6 +87,11 @@ class ExtractResult:
 def scan_injection(text: str) -> list[str]:
     """Phrases in the posting that look like instructions to an AI."""
     return [m.group(0)[:80] for m in _INJECTION_RE.finditer(text)][:5]
+
+
+def posting_text(text: str) -> str:
+    """The posting as it may go to an AI: without characters and notes the person never sees."""
+    return normalize_text(strip_invisible(text).replace(HIDDEN_NOTE, ""))
 
 
 def _title_present(text_norm: str, title: str | None) -> bool:
@@ -182,7 +190,7 @@ def _build(text: str, parsed: ParsedJd | None, source_url: str | None) -> JobDes
 
 
 def extract_jd(text: str, llm: LlmClient | None, *, source_url: str | None = None) -> ExtractResult:
-    cleaned = normalize_text(text)
+    cleaned = posting_text(text)
     if len(cleaned) < MIN_CHARS:
         raise JdIncompleteError(
             "The job text is too short to analyse. Paste the full job description."
@@ -193,7 +201,14 @@ def extract_jd(text: str, llm: LlmClient | None, *, source_url: str | None = Non
         warnings.append(
             "The job text was very long and was shortened to its first 20,000 characters."
         )
+    if HIDDEN_NOTE in text:
+        warnings.append(
+            "Text that is hidden on the page was left out. If something is missing from the job, "
+            "open the page and paste its text instead."
+        )
     flags = scan_injection(cleaned)
+    if _TAG_TEXT.search(text):
+        flags.append("text written in invisible characters")
     if flags:
         warnings.append(
             "This job text contains phrases that look like instructions to an AI. They are ignored, "

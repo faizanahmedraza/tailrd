@@ -25,7 +25,7 @@ from tailrd.generate.answer_writer import (
     write_answers_batch,
 )
 from tailrd.generate.email_writer import EMAIL_LABELS, sent_letter, write_email
-from tailrd.jd.extractor import extract_jd
+from tailrd.jd.extractor import extract_jd, posting_text
 from tailrd.jd.slug import make_job_id, role_key
 from tailrd.llm.base import LlmClient
 from tailrd.models.application import Application
@@ -193,7 +193,7 @@ def _jd_from_text(
         jd = extract_jd(text, None, source_url=source_url).jd
     except JdIncompleteError:
         return _minimal_jd(company, role).model_copy(
-            update={"raw_text": text, "source_url": source_url}
+            update={"raw_text": posting_text(text), "source_url": source_url}
         )
     update: dict[str, object] = {}
     if company:
@@ -282,7 +282,7 @@ def target_for_job(
         role=role,
         jd=jd,
         application=application_for_folder(settings, folder) if folder.is_dir() else None,
-        job_text=job_text.strip(),
+        job_text=posting_text(job_text),
         ref=folder_ref(settings, folder),
     )
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
+from contextlib import suppress
 from datetime import date
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
@@ -13,6 +14,7 @@ from tailrd.jd.html_text import find_jobposting, flatten_ld
 from tailrd.jd.slug import role_key
 from tailrd.lang.detect import detect_language
 from tailrd.models.application import Application
+from tailrd.profile.dateparse import MONTHS
 from tailrd.search.models import (
     COMPANY_SITE_ATTRIBUTION,
     COUNTRY_NAMES,
@@ -99,11 +101,46 @@ def _parse_iso_date(value: object) -> date | None:
     return None
 
 
+_MONTH = "|".join(sorted(MONTHS, key=len, reverse=True))
+_DEADLINE = re.compile(
+    r"(?:\bdeadline\b|closing date|\bapply (?:by|before|until)|applications? (?:close|due|until)|"
+    r"bewerbungsfrist|bewerbungsschluss|\bbewerb(?:en sie sich|ungen|ung)? bis|bewirb dich bis)"
+    r"[^\w.!?]{0,5}(?:[^\W\d]+[^\w.!?]+){0,3}?"
+    r"(?:(?P<iso>\d{4}-\d\d-\d\d)|(?P<d1>\d{1,2})[./](?P<m1>\d{1,2})[./](?P<y1>20\d\d|\d\d)\b|"
+    rf"(?P<d2>\d{{1,2}})(?:\.|st|nd|rd|th)?\s+(?P<m2>{_MONTH})\.?,?\s+(?P<y2>20\d\d)|"
+    rf"(?P<m3>{_MONTH})\.?\s+(?P<d3>\d{{1,2}})(?:st|nd|rd|th)?,?\s+(?P<y3>20\d\d))"
+)
+
+
+def last_deadline(text: str) -> date | None:
+    """The latest application deadline a posting names with its year, or None. The latest, because
+    a page can list other jobs too."""
+    found: list[date] = []
+    for m in _DEADLINE.finditer(text.casefold()):
+        if m["iso"]:
+            options = [m["iso"].split("-")]
+        elif m["d1"]:
+            year = m["y1"] if len(m["y1"]) == 4 else f"20{m['y1']}"
+            # "03/04/2026" can be March or April: both are tried and the later one counts.
+            options = [[year, m["m1"], m["d1"]], [year, m["d1"], m["m1"]]]
+            options = options if "/" in m[0] else options[:1]
+        else:
+            n = "2" if m["d2"] else "3"
+            options = [[m[f"y{n}"], str(MONTHS[m[f"m{n}"]]), m[f"d{n}"]]]
+        for year, month, day in options:
+            with suppress(ValueError):  # "31.02.2026" is no date
+                found.append(date(int(year), int(month), int(day)))
+    return max(found, default=None)
+
+
 def closed_reason(page: DownloadedPage, today: date) -> str | None:
     """Why the posting on this page is closed, or None when nothing says so."""
     lowered = page.to_text().casefold()
     if any(phrase in lowered for phrase in _CLOSED_PHRASES):
         return "Job posting is closed"
+    deadline = last_deadline(lowered)
+    if deadline is not None and deadline < today:
+        return f"The application deadline was {deadline.isoformat()}"
     posting = find_jobposting(page.body) if page.content_type != "text/plain" else None
     valid_through = _parse_iso_date(posting.get("validThrough")) if posting else None
     if valid_through is not None and valid_through < today:

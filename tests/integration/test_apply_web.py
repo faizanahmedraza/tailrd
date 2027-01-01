@@ -140,7 +140,7 @@ CV_REPLY = {
     "education": [{"id": "edu-1"}], "projects": [], "skills": ["Python", "FastAPI", "PostgreSQL"], "certifications": ["cert-1"],
 }  # fmt: skip
 LETTER_DE = [
-    "Die Isarwerk Software GmbH entwickelt Software für Speditionen und Lagerbetriebe, und die Stelle als Backend-Entwickler (m/w/d) Logistiksoftware setzt genau dort an, wo ich seit fünf Jahren arbeite. Bei der Rheinwerk Logistik GmbH in München entwickle ich Schnittstellen für die Sendungsverfolgung, und diese Erfahrung möchte ich in Ihr Team einbringen.",
+    "Die Isarwerk Software GmbH baut Programme für Lager und Transport, und die Stelle als Backend-Entwickler (m/w/d) Logistiksoftware setzt genau dort an, wo ich seit fünf Jahren arbeite. Bei der Rheinwerk Logistik GmbH in München entwickle ich Schnittstellen für die Sendungsverfolgung, und diese Erfahrung möchte ich in Ihr Team einbringen.",
     "Dort habe ich mit Python und FastAPI REST-Schnittstellen für die Sendungsverfolgung gebaut. Besonders wichtig war mir, dass die Abfragen schnell bleiben: Die Antwortzeit einer Kernabfrage sank von 1,8 s auf 0,4 s, nachdem ich die Indexierung in PostgreSQL überarbeitet hatte. Ihre Ausschreibung nennt Python und PostgreSQL, und beides nutze ich jeden Tag.",
     "Für das Team habe ich auch automatisierte Tests mit pytest und GitLab CI eingeführt. Seitdem fallen Fehler auf, bevor sie in Produktion gehen, und das Team kann Änderungen ruhiger ausliefern. Als Werkstudentin bei der Alpenbyte Software habe ich zuvor ein internes Verwaltungswerkzeug in Java gepflegt und dabei gelernt, fremden Code zu lesen.",
     "Ich spreche gern mit Ihnen darüber, wie ich Ihre Schnittstellen und Ihr Testkonzept weiterentwickeln kann.",

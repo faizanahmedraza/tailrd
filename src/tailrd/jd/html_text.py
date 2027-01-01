@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections import Counter
 from html.parser import HTMLParser
 from typing import Any
 
@@ -12,6 +13,21 @@ _BLOCK = {
     "p", "div", "br", "li", "h1", "h2", "h3", "h4", "h5", "h6", "tr", "section", "article",
     "ul", "ol", "table", "header", "main",
 }  # fmt: skip
+_VOID = {
+    "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track",
+    "wbr",
+}  # fmt: skip
+# shortcut: inline styles only, text hidden by a stylesheet stays. opacity:0 stays too: many career
+# pages fade their real text in. Extend when a trap of that kind turns up.
+_HIDDEN_STYLE = re.compile(
+    r"(?:^|;)(?:display:none|visibility:hidden|color:transparent|"
+    r"(?:left|top|text-indent|margin-left):-\d{4,})"
+)
+_FONT_SIZE = re.compile(r"(?:^|;)font-size:([\d.]+)")
+_COLOR = re.compile(r"(?:^|;)color:([^;!]+)")
+_BACKGROUND = re.compile(r"(?:^|;)background(?:-color)?:([^;!]+)")
+MIN_HIDDEN_CHARS = 200  # less is usually a label for screen readers or a "Loading" line
+HIDDEN_NOTE = "[Tailrd: text that is hidden on the page was left out]"
 _UUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", re.IGNORECASE)
 _LD_JSON = re.compile(
     r'<script[^>]*type=["\']application/ld\+json["\'][^>]*>(.*?)</script>',
@@ -23,27 +39,73 @@ class _TextParser(HTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.parts: list[str] = []
+        self.hidden: list[str] = []
         self._skip_depth = 0
+        # Open tags as (tag, hidden, tiny). Hidden and tiny text is inherited, and a tag inside can
+        # set a readable font size again.
+        self._open: list[tuple[str, bool, bool]] = []
+        self._count: Counter[str] = Counter()
+
+    def _pop(self) -> None:
+        self._count[self._open.pop()[0]] -= 1
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag in _SKIP:
             self._skip_depth += 1
         elif not self._skip_depth and tag in _BLOCK:
             self.parts.append("\n- " if tag == "li" else "\n")
+        if tag in _VOID:
+            return
+        # </p> and </li> may be left out; the next block or list item ends them.
+        top = self._open[-1][0] if self._open else ""
+        if (top == "p" and tag in _BLOCK) or top == tag == "li":
+            self._pop()
+        _, hidden, tiny = self._open[-1] if self._open else ("", False, False)
+        values = dict(attrs)
+        style = re.sub(r"/\*.*?\*/|\s", "", values.get("style") or "").lower()
+        if size := _FONT_SIZE.search(style):
+            tiny = size.group(1).strip("0.") == ""
+        if tag not in ("html", "body"):  # some pages hide the whole body until it has loaded
+            color, back = _COLOR.search(style), _BACKGROUND.search(style)
+            hidden = (
+                hidden
+                or "hidden" in values
+                or bool(_HIDDEN_STYLE.search(style))
+                or bool(color and back and color.group(1) == back.group(1))
+            )
+        self._open.append((tag, hidden, tiny))
+        self._count[tag] += 1
 
     def handle_endtag(self, tag: str) -> None:
         if tag in _SKIP:
             self._skip_depth = max(0, self._skip_depth - 1)
         elif not self._skip_depth and tag in _BLOCK:
             self.parts.append("\n")
+        if self._count[tag]:
+            while self._open[-1][0] != tag:
+                self._pop()
+            self._pop()
 
     def handle_data(self, data: str) -> None:
-        if not self._skip_depth:
-            self.parts.append(data)
+        if self._skip_depth:
+            return
+        unseen = bool(self._open) and (self._open[-1][1] or self._open[-1][2])
+        (self.hidden if unseen else self.parts).append(data)
 
 
-def html_to_text(html: str) -> str:
+def has_hidden_text(html: str) -> bool:
+    """Whether html_to_text leaves out enough hidden text that the person should know."""
     parser = _TextParser()
+    parser.feed(html)
+    return len(" ".join("".join(parser.hidden).split())) >= MIN_HIDDEN_CHARS
+
+
+def html_to_text(html: str, *, keep_hidden: bool = False) -> str:
+    """Readable text. What a visitor cannot see is left out, because in a posting it can be a trap
+    for AI tools; `keep_hidden` is for mail, which never goes to an AI."""
+    parser = _TextParser()
+    if keep_hidden:
+        parser.hidden = parser.parts
     parser.feed(html)
     text = "".join(parser.parts)
     text = re.sub(r"[ \t\xa0]+", " ", text)

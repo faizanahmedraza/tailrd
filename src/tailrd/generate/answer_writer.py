@@ -14,7 +14,7 @@ from tailrd.errors import (
     ProfileValidationError,
     VerificationError,
 )
-from tailrd.generate.humanizer import fix_dashes, scan_phrases
+from tailrd.generate.humanizer import fix_dashes, posting_phrases, scan_copied, scan_phrases
 from tailrd.generate.letter_writer import (
     LetterDraft,
     LetterParagraph,
@@ -220,6 +220,7 @@ def write_answer(
     lang = lang or _lang_for(question, jd)
     facts = [*(answers or []), *([(NOTES_QUESTION, notes)] if notes else [])]
     ledger = build_ledger(profile, facts)
+    posting = posting_phrases(jd, ledger.text())
     cap = limit or OPEN_LIMIT
     warnings: list[str] = []
 
@@ -249,7 +250,8 @@ def write_answer(
 
     def problems_of(current: str, found: list[Issue]) -> list[str]:
         found_notes = [i.describe() for i in found]
-        found_notes += [f.describe() for f in scan_phrases(_paragraphs(current), lang)]
+        style = scan_phrases(_paragraphs(current), lang, posting=posting)
+        found_notes += [f.describe() for f in style]
         if len(current) > cap:
             found_notes.append(
                 f"it has {len(current)} characters; write at most {cap}, aim for about "
@@ -293,6 +295,7 @@ def write_answer(
         text = fit_to_limit(text, cap)
         warnings.append(f"The answer was shortened to fit the limit of {cap} characters.")
     warnings += _unconfirmed_warning(unconfirmed, text)
+    warnings += [f.message("Answer") for f in scan_copied(_paragraphs(text), posting)]
     return AnswerResult(question, limit, text, lang, warnings)
 
 
@@ -410,6 +413,7 @@ def write_answers_batch(
         if spec.notes:
             facts.append((f"{NOTES_QUESTION} #{i}", spec.notes))
     ledger = build_ledger(profile, facts)
+    posting = posting_phrases(jd, ledger.text())
 
     def clean_text(raw: str) -> str:
         paras = _paragraphs(raw)
@@ -426,7 +430,8 @@ def write_answers_batch(
         if not text:
             return ["the answer was empty or missing"]
         notes_list = [issue.describe() for issue in found]
-        notes_list += [f.describe() for f in scan_phrases(_paragraphs(text), lang)]
+        style = scan_phrases(_paragraphs(text), lang, posting=posting)
+        notes_list += [f.describe() for f in style]
         if len(text) > cap:
             notes_list.append(
                 f"it has {len(text)} characters; write at most {cap}, aim for about {int(cap * 0.9)}"
@@ -513,5 +518,6 @@ def write_answers_batch(
             text = fit_to_limit(text, cap)
             warnings.append(f"The answer was shortened to fit the limit of {cap} characters.")
         warnings += _unconfirmed_warning(unconfirmed.get(idx, []), text)
+        warnings += [f.message("Answer") for f in scan_copied(_paragraphs(text), posting)]
         results.append(AnswerResult(spec.question, spec.limit, text, lang, warnings))
     return results

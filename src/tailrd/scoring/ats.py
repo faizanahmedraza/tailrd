@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Literal
 
-from tailrd.gaps.detector import experience_years, profile_text
+from tailrd.gaps.detector import experience_years, profile_text, regular_years
 from tailrd.generate.fitter import SPILL_LINES
 from tailrd.lang.dates import has_foreign_date_format
 from tailrd.lang.labels import labels
@@ -98,7 +98,8 @@ class AtsDetail:
     matched_terms: list[Term]
     covered: list[tuple[str, str]] = field(default_factory=list)  # (term, what in the profile)
     years: float = 0.0  # years of experience the profile shows
-    level: str = ""  # what those years look like: entry, junior, mid, senior or lead
+    regular: float = 0.0  # the same without student jobs, internships and thesis work
+    level: str = ""  # what the experience looks like: entry, junior, mid, senior or lead
 
 
 def evidence_text(inp: AtsInputs) -> str:
@@ -226,8 +227,13 @@ def _format_points(inp: AtsInputs, notes: list[str]) -> int:
 LEVEL_NAMES = ["entry", "junior", "mid", "senior", "lead"]
 
 
-def _have_level(years: float) -> int:
+def _level_of(years: float) -> int:
     return 0 if years < 1 else 1 if years < 2 else 2 if years < 5 else 3 if years < 9 else 4
+
+
+def _have_level(years: float, regular: float) -> int:
+    """Employers read student work as a start, so it counts up to junior level only."""
+    return max(_level_of(regular), min(_level_of(years), 1))
 
 
 def _title_words(title: str) -> set[str]:
@@ -241,11 +247,11 @@ def _fit_points(inp: AtsInputs, matched: list[Term], terms: list[Term], notes: l
     if need:
         points += min(1.0, have / need) * 10
         if have < need:
-            notes.append(f"The job asks for {need:g}+ years; your profile shows about {have:g}.")
+            notes.insert(0, f"The job asks for {need:g}+ years; your profile shows about {have:g}.")
     else:
         points += 7
     jd_level = LEVELS.get(inp.jd.seniority)
-    have_level = _have_level(have)
+    have_level = _have_level(have, regular_years(inp.profile.experience, inp.today))
     if jd_level is None:
         points += 4
     else:
@@ -289,6 +295,6 @@ def score_ats(inp: AtsInputs) -> AtsDetail:
         covered=[t if t == w else f"{t} (as {w})" for t, w in covered],
     )
     years = experience_years(inp.profile.experience, inp.today)
-    return AtsDetail(
-        report, coverage, notes, terms, matched, covered, years, LEVEL_NAMES[_have_level(years)]
-    )
+    regular = regular_years(inp.profile.experience, inp.today)
+    level = LEVEL_NAMES[_have_level(years, regular)]
+    return AtsDetail(report, coverage, notes, terms, matched, covered, years, regular, level)

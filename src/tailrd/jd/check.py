@@ -11,7 +11,7 @@ from datetime import date
 from typing import Literal
 
 from tailrd.errors import JdFetchError, PageStatusError
-from tailrd.gaps.detector import experience_years
+from tailrd.gaps.detector import experience_years, regular_years
 from tailrd.jd.dupes import find_duplicate
 from tailrd.jd.fetcher import DownloadedPage, download_page
 from tailrd.lang.names import LANG_ALIASES
@@ -278,8 +278,11 @@ def _years_line(profile: Profile | None, jd: JobDescription, today: date) -> Che
         return CheckLine(question, "check", f"It asks for {need} years. There is no profile yet.")
     have = experience_years(profile.experience, today)
     said = f"It asks for {need} years; your jobs add up to about {have:g}."
+    regular = regular_years(profile.experience, today)
+    if regular < need <= have:
+        said += f" Without student jobs and thesis work it is about {regular:g}."
     return CheckLine(
-        question, "ok" if need <= have else "check" if need <= have + 1 else "stop", said
+        question, "ok" if need <= regular else "check" if need <= have + 1 else "stop", said
     )
 
 
@@ -359,6 +362,56 @@ def _pay_line(profile: Profile | None, jd: JobDescription) -> CheckLine:
     return CheckLine(question, "ok", f"{said}.")
 
 
+_CLEARANCE = re.compile(
+    r"security clearance|sicherheitsüberprüfung\b|sicherheitsfreigabe|verschlusssachen",
+    re.IGNORECASE,
+)
+_CITIZEN = re.compile(
+    r"\b(?P<place>EU|EEA|European|German|Swiss|US|U\.S\.|UK|British)[- ](?:\w+ )?citizen(?:s|ship)?\b|"
+    r"\bcitizenship (?:is )?required|\b(?P<ort>deutsche[rn]?|EU-?|europäische[rn]?) ?"
+    r"(?:staatsangehörig\w*|staatsbürger\w*)",
+    re.IGNORECASE,
+)
+_OR_A_PERMIT = re.compile(
+    r"permit|\bvisa\b|blue card|authori[sz]ation|right to work|aufenthalt|arbeitserlaubnis|visum|"
+    r"regardless|irrespective|unabhängig|ungeachtet",
+    re.IGNORECASE,
+)
+_NO_SPONSOR = re.compile(
+    r"\b(?:no|not|cannot|can't|don't|unable|without)\b[^.\n]{0,40}\b(?:visa |work permit )?sponsor\w*|"
+    r"\bsponsor\w*[^.\n]{0,20}\bnot (?:available|provided|offered|possible)|"
+    r"\bkeine?\b[^.\n]{0,30}\b(?:visa-?\s?sponsoring|visasponsoring|sponsoring)",
+    re.IGNORECASE,
+)
+
+
+def _permit_line(profile: Profile | None, jd: JobDescription) -> CheckLine:
+    """Quotes the posting only. What the profile says about sponsorship stays on the computer."""
+    question = "Does it only take some citizens or permits?"
+    x = profile.extras if profile else None
+    mine = f"{x.eu_work_permit or ''} {x.work_authorization or ''}" if x else ""
+    citizen = bool(re.search(r"\bcitizen|staatsbürger|staatsangehörig", mine, re.IGNORECASE)) and (
+        not re.search(r"\b(?:not|non|nicht|keine?)\b", mine, re.IGNORECASE)
+    )
+    found: list[CheckLine] = []
+    for part in re.split(r"(?<=[.!?;])\s+|\n", jd.raw_text):
+        if _OPTIONAL.search(part):
+            continue
+        if m := _CLEARANCE.search(part):
+            note = f'It says "{m.group(0)}", which many employers give to citizens only. Ask first.'
+            found.append(CheckLine(question, "check", note))
+        if (m := _CITIZEN.search(part)) and not _OR_A_PERMIT.search(part):
+            place = (m["place"] or m["ort"] or "").casefold()
+            if not (citizen and place.startswith(("eu", "eea"))):
+                state: State = "check" if citizen or profile is None or not mine.strip() else "stop"
+                found.append(CheckLine(question, state, f'It asks for "{m.group(0).strip()}".'))
+        if (m := _NO_SPONSOR.search(part)) and not citizen:
+            note = f'It says "{m.group(0)}". Compare that with your permit.'
+            found.append(CheckLine(question, "check", note))
+    found.sort(key=lambda line: line.state != "stop")
+    return found[0] if found else CheckLine(question, "ok", "The posting names no such rule.")
+
+
 def check_job(
     jd: JobDescription,
     profile: Profile | None,
@@ -382,6 +435,7 @@ def check_job(
             _years_line(profile, jd, today),
             _phd_line(jd),
             _pay_line(profile, jd),
+            _permit_line(profile, jd),
         ],
         seen,
     )

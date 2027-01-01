@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.0 (2027-01-01)
+
+- **Stricter recommendation:** a job one level above your experience is "Yes" at best, two levels above "Maybe", and "Strong Yes" also needs the years the posting asks for. Student jobs, internships and thesis work count up to junior level only and are named apart; the total years stay as they were. The quick check points out years you reach only with student work (`scoring/recommendation.py`, `scoring/ats.py`, `gaps/detector.py`, `jd/check.py`).
+- **Quick job check, two more stops:** a passed application deadline in the text ("Bewerbungsfrist: 01.11.2026") counts as closed, also in the job search, and a new line points out citizenship rules, security clearance and "no visa sponsorship" before AI credits are spent (`jd/check.py`, `search/verify.py`).
+- **Hidden text in job pages:** text a visitor cannot see (hidden blocks, zero font size, invisible characters) no longer reaches the AI. Employers use it as a trap for AI tools. Tailrd warns you when a larger hidden part was left out, for example a collapsed section (`jd/html_text.py`, `jd/extractor.py`).
+- **Copied passages:** a passage taken word for word from the posting in a CV, letter or form answer is written again, and named in a warning if it stays. Company, job title, skills and your own CV wording do not count (`generate/humanizer.py`).
+- **Open questions on application forms:** agents now answer every open question ("Why us?", "What have you built?"), optional ones too, with Tailrd's application answers and fill them in. They ask you for what is missing and wait for your review before Submit, in autopilot too (`SKILL.md`, `AGENTS.md`, MCP instructions in `mcp_server/server.py`).
+- **Updated project description & docs:** refreshed the project metadata (`pyproject.toml`, `tailrd/__init__.py`, `cli.py`), `README.md`, `docs/Guide.md`, `docs/Architecture.md`, and `docs/Memory.md` to reflect all v1.x capabilities.
+
 ## 1.1.1 (2026-12-30)
 
 - **Link as job reference:** a posting whose reference is a web link no longer gives a letter with "Ref. https"; the link is ignored (`jd/slug.py`, `jd/html_text.py`, `jd/extractor.py`).

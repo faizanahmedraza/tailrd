@@ -32,6 +32,7 @@ from tailrd.generate.answer_writer import (
     parse_limit,
 )
 from tailrd.generate.email_writer import EMAIL_LABELS, MAX_RECIPIENT
+from tailrd.jd.extractor import posting_text
 from tailrd.jd.intake import get_job_text
 from tailrd.llm.payload import GuardedLlmClient
 from tailrd.profile.answers import AnswersLog
@@ -275,7 +276,7 @@ def write(
             target = target_for_job(settings, company, role, text, source)
         elif not target.jd.raw_text.strip() and (job_text.strip() or job_url.strip()):
             text, source = get_job_text(job_text, job_url, proxy=settings.http_proxy)
-            target.job_text = text.strip()
+            text = target.job_text = posting_text(text)
             target.jd = target.jd.model_copy(
                 update={"raw_text": text, "source_url": source or target.jd.source_url}
             )

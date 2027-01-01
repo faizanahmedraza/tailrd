@@ -121,16 +121,26 @@ def find_unconfirmed(
     return list(dict.fromkeys(r.text for r in open_reqs))
 
 
+def _steps_above(detail: AtsDetail, jd: JobDescription) -> int:
+    """How many levels the job is above the experience. A junior job is never above it."""
+    level = LEVELS.get(jd.seniority)
+    if level is None or detail.level not in LEVEL_NAMES:
+        return 0
+    return max(0, level - max(1, LEVEL_NAMES.index(detail.level)))
+
+
 def recommend(
     detail: AtsDetail, blockers: list[str], jd: JobDescription, unconfirmed: Sequence[str] = ()
 ) -> tuple[Recommendation, list[str]]:
     score, coverage = detail.report.score, detail.coverage
+    above = _steps_above(detail, jd)
+    short = detail.years < max((r.min_years or 0 for r in jd.must_have), default=0)
     if blockers and (len(blockers) >= 2 or score < c.YES_SCORE):
         label: Recommendation = "No"
-    elif blockers:
+    elif blockers or (above >= 2 and score >= c.MAYBE_SCORE):
         label = "Maybe"
     elif score >= c.STRONG_YES_SCORE and coverage >= c.STRONG_YES_COVERAGE:
-        label = "Yes" if unconfirmed else "Strong Yes"
+        label = "Yes" if unconfirmed or above or short else "Strong Yes"
     elif score >= c.YES_SCORE and coverage >= c.YES_COVERAGE:
         label = "Yes"
     elif score >= c.MAYBE_SCORE:
@@ -151,9 +161,16 @@ def _fit_reason(detail: AtsDetail, jd: JobDescription, fit: int) -> str:
         else f"The level of the job and your experience are {gap} step{'s' if gap > 1 else ''} apart; "
         "the further apart, the lower the score, whether you have more or less experience than the job asks for."
     )
+    student = round(detail.years - detail.regular, 1)
+    less = f" ({student:g} of them student jobs or thesis work)" if student > 0 else ""
+    above = _steps_above(detail, jd)
+    limit = (
+        f" This keeps the result at {'Maybe' if above > 1 else 'Yes'} or lower." if above else ""
+    )
     return (
         f"Experience and seniority fit is {fit} of 20. The job reads as {_MEANING[jd.seniority]}; "
-        f"your profile shows about {detail.years:g} years, which looks {detail.level}-level. {close}"
+        f"your profile shows about {detail.years:g} years{less}, which looks {detail.level}-level. "
+        f"{close}{limit}"
     )
 
 

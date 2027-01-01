@@ -761,3 +761,12 @@ def test_the_model_is_asked_for_the_printed_labels() -> None:
     write_cv(EN_PROFILE, EN_JD, llm, "de", today=TODAY)
     asked = llm.requests[0].user.split("`label_translations`")[1]
     assert "- Data Analyst" in asked and "- Junior Analyst" in asked
+
+
+def test_a_bullet_copied_from_the_posting_is_written_again() -> None:
+    copied = "Build and maintain dashboards in Power BI for store and regional managers."
+    replies = iter([draft_json(copied), draft_json()])
+    llm = FakeLlmClient(lambda _r: next(replies))
+    r = write_cv(EN_PROFILE, EN_JD, llm, "en", today=TODAY)
+    assert r.repaired == 1 and r.warnings == []
+    assert "copied from the posting" in llm.requests[1].user

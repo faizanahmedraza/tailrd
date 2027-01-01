@@ -15,12 +15,14 @@ from tailrd.llm.base import LlmClient, LlmRequest
 from tailrd.llm.payload import Ledger
 from tailrd.models.base import TailrdModel
 from tailrd.models.documents import CvContent, Lang
+from tailrd.models.jd import JobDescription
 from tailrd.paths import HUMANIZER_DIR
 from tailrd.textutil import sentences
 
 MIN_WORDS = 250
 MAX_WORDS = 350
 MAX_DASHES = 2
+COPIED_WORDS = 5  # this many words in a row from the posting read as pasted back
 _BULLET_LINE = re.compile(r"^\s*(?:[-•*–▪·]|\d+[.)])\s+", re.MULTILINE)
 _EM_DASH = re.compile(r"\s*—\s*|\s+–\s+")
 
@@ -91,9 +93,76 @@ def fix_dashes(paragraphs: list[str]) -> list[str]:
     return out
 
 
-def scan_phrases(paragraphs: list[str], lang: Lang, *, cv: bool = False) -> list[Flag]:
-    """Stock phrases per paragraph. `cv` leaves out words with a plain technical meaning."""
+_WORD = re.compile(r"\w+(?:['’]\w+)*")
+
+
+def _runs(tokens: list[str]) -> list[tuple[str, ...]]:
+    return [tuple(tokens[i : i + COPIED_WORDS]) for i in range(len(tokens) - COPIED_WORDS + 1)]
+
+
+def _tokens(text: str) -> list[str]:
+    return [m.group(0).casefold().replace("’", "'") for m in _WORD.finditer(text)]
+
+
+@dataclass(frozen=True)
+class PostingPhrases:
+    """Word runs of a posting that the candidate should not hand back as their own words."""
+
+    runs: frozenset[tuple[str, ...]] = frozenset()
+    names: frozenset[str] = frozenset()  # company, job title and skills: meant to be repeated
+
+
+NO_POSTING = PostingPhrases()
+
+
+def posting_phrases(jd: JobDescription, own_facts: str) -> PostingPhrases:
+    """Left out: what the candidate's own facts say too, and runs of mostly small words ("work
+    closely with the team"), which are nobody's wording."""
+    named = [jd.company, jd.role_title, jd.location or "", jd.contact_person or "", *jd.keywords]
+    names = frozenset(_tokens(" ".join(named)))
+
+    def runs_of(text: str) -> set[tuple[str, ...]]:
+        return set(_runs([t for t in _tokens(text) if t not in names]))
+
+    runs = {r for r in runs_of(jd.raw_text) if sum(len(w) >= 5 for w in r) >= 3}
+    return PostingPhrases(frozenset(runs - runs_of(own_facts)), names)
+
+
+def scan_copied(paragraphs: list[str], posting: PostingPhrases) -> list[Flag]:
+    """Passages taken word for word from the posting, each as one flag."""
     flags = []
+    for i, p in enumerate(paragraphs):
+        for line in sentences(p):
+            words_at = [
+                m for m in _WORD.finditer(line) if _tokens(m.group(0))[0] not in posting.names
+            ]
+            spans: list[tuple[int, int]] = []
+            for n, run in enumerate(_runs([_tokens(m.group(0))[0] for m in words_at])):
+                if run not in posting.runs:
+                    continue
+                start, end = words_at[n].start(), words_at[n + COPIED_WORDS - 1].end()
+                if spans and start <= spans[-1][1]:
+                    start = spans.pop()[0]
+                spans.append((start, end))
+            flags += [
+                Flag(
+                    "phrase",
+                    line[a:b],
+                    "copied from the posting; say it in your own words",
+                    i,
+                    line=line,
+                )
+                for a, b in spans
+            ]
+    return flags
+
+
+def scan_phrases(
+    paragraphs: list[str], lang: Lang, *, cv: bool = False, posting: PostingPhrases = NO_POSTING
+) -> list[Flag]:
+    """Stock phrases, and passages copied from the posting, per paragraph. `cv` leaves out words
+    with a plain technical meaning."""
+    flags = scan_copied(paragraphs, posting)
     for i, p in enumerate(paragraphs):
         sents = sentences(p)
         for pattern, reason in _rules(lang, cv):
@@ -104,8 +173,8 @@ def scan_phrases(paragraphs: list[str], lang: Lang, *, cv: bool = False) -> list
     return flags
 
 
-def scan_cv(cv: CvContent, lang: Lang) -> list[Flag]:
-    """Stock phrases in the lines the model writes: the summary and the job and project bullets."""
+def scan_cv(cv: CvContent, lang: Lang, posting: PostingPhrases = NO_POSTING) -> list[Flag]:
+    """Stock and copied phrases in what the model writes: summary, job and project bullets."""
     lines: list[tuple[str, str]] = []
     if cv.summary:
         lines.append(("summary", cv.summary))
@@ -118,7 +187,7 @@ def scan_cv(cv: CvContent, lang: Lang) -> list[Flag]:
     return [
         Flag(f.rule, f.text, f.reason, where=label, line=line)
         for label, line in lines
-        for f in scan_phrases([line], lang, cv=True)
+        for f in scan_phrases([line], lang, cv=True, posting=posting)
     ]
 
 
@@ -151,8 +220,8 @@ def scan_structure(paragraphs: list[str], lang: Lang) -> list[Flag]:
     return flags
 
 
-def scan(paragraphs: list[str], lang: Lang) -> list[Flag]:
-    return [*scan_phrases(paragraphs, lang), *scan_structure(paragraphs, lang)]
+def scan(paragraphs: list[str], lang: Lang, posting: PostingPhrases = NO_POSTING) -> list[Flag]:
+    return [*scan_phrases(paragraphs, lang, posting=posting), *scan_structure(paragraphs, lang)]
 
 
 class _Rewrite(TailrdModel):
@@ -171,10 +240,14 @@ class HumanizeResult:
 
 
 def rewrite_flagged_sentences(
-    paragraphs: list[str], lang: Lang, llm: LlmClient | None, ledger: Ledger
+    paragraphs: list[str],
+    lang: Lang,
+    llm: LlmClient | None,
+    ledger: Ledger,
+    posting: PostingPhrases = NO_POSTING,
 ) -> HumanizeResult:
-    """Send only sentences with banned phrases for a rewrite; keep the rest untouched."""
-    flags = [f for f in scan_phrases(paragraphs, lang) if f.rule == "phrase"]
+    """Send only sentences with banned or copied phrases for a rewrite; keep the rest untouched."""
+    flags = scan_phrases(paragraphs, lang, posting=posting)
     if not flags or llm is None:
         return HumanizeResult(paragraphs, [])
     targets: list[tuple[int, int, str]] = []  # paragraph, sentence index, text
@@ -186,7 +259,7 @@ def rewrite_flagged_sentences(
         return HumanizeResult(paragraphs, [])
     language = "German" if lang == "de" else "English"
     listing = "\n".join(f"{n}: {s}" for n, (_, _, s) in enumerate(targets))
-    reasons = "; ".join(sorted({f.reason for f in flags}))
+    reasons = "; ".join(sorted({f.describe() for f in flags}))
     req = LlmRequest(
         system=(
             f"You rewrite single sentences of a cover letter in {language} so they sound like a real person "

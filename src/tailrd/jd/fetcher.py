@@ -11,7 +11,7 @@ from urllib.parse import urljoin, urlsplit
 import httpx
 
 from tailrd.errors import BadLinkError, JdFetchError, PageStatusError
-from tailrd.jd.html_text import extract_jobposting, html_to_text
+from tailrd.jd.html_text import HIDDEN_NOTE, extract_jobposting, has_hidden_text, html_to_text
 
 MAX_BYTES = 2 * 1024 * 1024
 MAX_REDIRECTS = 3
@@ -171,4 +171,6 @@ def fetch_page(
             "Not enough text could be read from that page. It may need a login or load "
             f"its content with JavaScript. {_PASTE}"
         )
+    if page.content_type != "text/plain" and has_hidden_text(page.body):
+        text = f"{text}\n\n{HIDDEN_NOTE}"  # extract_jd turns it into a warning
     return FetchedPage(text, page.final_url)

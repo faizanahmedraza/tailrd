@@ -41,7 +41,7 @@ from tailrd.generate.answer_writer import QuestionSpec, check_limit
 from tailrd.jd.check import check_job as run_job_check
 from tailrd.jd.drafts import DraftRecord, DraftStore
 from tailrd.jd.dupes import find_duplicate
-from tailrd.jd.extractor import ExtractResult, complete_jd, extract_jd
+from tailrd.jd.extractor import ExtractResult, complete_jd, extract_jd, posting_text
 from tailrd.jd.intake import get_job_text
 from tailrd.llm.agent import AgentDesk, AgentLlmClient, TextNeeded
 from tailrd.llm.base import LlmClient, LlmRequest, Task
@@ -997,7 +997,7 @@ def write_application_answer(
         target = target_for_job(ctx.settings, company, role, text, source)
     if not target.jd.raw_text.strip() and (job_text.strip() or job_url.strip()):
         text, source = _job_text(ctx, job_text, job_url)
-        target.job_text = text.strip()
+        text = target.job_text = posting_text(text)
         target.jd = target.jd.model_copy(
             update={"raw_text": text, "source_url": source or target.jd.source_url}
         )

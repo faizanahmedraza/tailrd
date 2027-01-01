@@ -22,6 +22,18 @@ _ABBREVIATION = re.compile(
 )
 
 
+# Characters nobody sees: soft hyphens, zero-width and direction marks, variation selectors, and
+# the "tag" alphabet that spells text only a machine reads.
+_INVISIBLE = re.compile(
+    "[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufe00-\ufe0f\ufeff"
+    "\U000e0000-\U000e007f\U000e0100-\U000e01ef]+"
+)
+
+
+def strip_invisible(text: str) -> str:
+    return _INVISIBLE.sub("", text)
+
+
 def norm(s: str) -> str:
     """Lowercase and collapse everything that is not a letter or digit."""
     return re.sub(r"\W+", " ", s.casefold()).strip()

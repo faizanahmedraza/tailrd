@@ -18,7 +18,7 @@ from tailrd.errors import (
     VerificationError,
 )
 from tailrd.gaps.detector import experience_years
-from tailrd.generate.humanizer import Flag, scan_cv
+from tailrd.generate.humanizer import Flag, posting_phrases, scan_cv
 from tailrd.generate.verifier import Issue, verify_cv
 from tailrd.lang.labels import labels, level_label
 from tailrd.lang.names import language_label
@@ -970,8 +970,12 @@ class CvRun:
             include_certifications=self.include_certifications,
         )
         self.issues = verify_cv(self.cv, self.ledger)
-        # Only the model's wording is checked for style; the candidate's own wording is left alone.
-        self.style = scan_cv(self.cv, self.lang) if self.source == "llm" else []
+        self.check_style(self.cv)
+
+    def check_style(self, cv: CvContent) -> None:
+        """Only the model's wording is checked; the candidate's own wording is left alone."""
+        posting = posting_phrases(self.jd, self.ledger.text())
+        self.style = scan_cv(cv, self.lang, posting) if self.source == "llm" else []
 
 
 def cv_start(
@@ -1059,7 +1063,7 @@ def cv_finish(run: CvRun) -> CvResult:
             f"{len(replaced)} generated lines were not supported by your facts and were replaced."
         )
         # Replaced lines are the candidate's own wording now; check what is left.
-        run.style = scan_cv(cv, run.lang) if run.source == "llm" else []
+        run.check_style(cv)
     # One note per phrase the model kept, so the person can find the line and change it.
     run.warnings += [f.message("CV") for f in run.style]
 

@@ -21,6 +21,7 @@ from tailrd.generate.humanizer import (
     MIN_WORDS,
     Flag,
     fix_dashes,
+    posting_phrases,
     rewrite_flagged_sentences,
     scan,
     words,
@@ -313,12 +314,13 @@ def write_letter(
 
     paragraphs = fix_dashes([p.text.strip() for p in draft.paragraphs if p.text.strip()])
     repaired = 0
+    posting = posting_phrases(jd, ledger.text())
 
     def problems_for(d: LetterDraft, paras: list[str]) -> tuple[list[Issue], list[str], list[Flag]]:
         return (
             _issues(d, paras, jd, ledger, lang),
             check_constraints(paras, jd, lang),
-            scan(paras, lang),
+            scan(paras, lang, posting),
         )
 
     issues, constraints, flags = problems_for(draft, paragraphs)
@@ -333,7 +335,7 @@ def write_letter(
         issues, constraints, flags = problems_for(draft, paragraphs)
 
     if any(f.rule == "phrase" for f in flags):
-        result = rewrite_flagged_sentences(paragraphs, lang, llm, sent)
+        result = rewrite_flagged_sentences(paragraphs, lang, llm, sent, posting)
         if result.changes:
             paragraphs = fix_dashes(result.paragraphs)
             changes.extend(result.changes)

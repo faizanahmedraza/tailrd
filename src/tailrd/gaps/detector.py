@@ -48,6 +48,20 @@ def experience_years(jobs: Iterable[Experience], today: date) -> float:
     return round(total / 12, 1)
 
 
+# shortcut: the profile has no job type, so only the title tells; add a field if titles miss too many.
+_STUDENT_JOB = re.compile(
+    r"\b(?:intern(?:ship)?|praktik\w+|werkstudent\w*|working student|student (?:assistant|worker)|"
+    r"studentische\w*|hiwi|thesis (?:candidate|student|project)|"
+    r"(?:master|bachelor|diploma)(?:['’]?s)? thesis|(?:master|bachelor|diplom|abschluss)arbeit)\b",
+    re.IGNORECASE,
+)
+
+
+def regular_years(jobs: Iterable[Experience], today: date) -> float:
+    """Years of work without student jobs, internships and thesis work."""
+    return experience_years((j for j in jobs if not _STUDENT_JOB.search(j.title)), today)
+
+
 def _skill_years(profile: Profile, skill: str, today: date) -> float:
     jobs = [
         j

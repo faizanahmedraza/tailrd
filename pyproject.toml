@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tailrd"
-version = "1.1.1"
-description = "Tailrd: your application, fitted to every job."
+version = "1.2.0"
+description = "Local-first, privacy-first job application studio: tailored DE/EN CVs & cover letters (PDF/DOCX), portal answers, quick go/no-go & ATS/fit scoring, Gmail reply tracking, and MCP agent automation."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [

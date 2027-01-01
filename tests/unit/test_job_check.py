@@ -19,8 +19,10 @@ from tailrd.llm.fake import FakeLlmClient
 from tailrd.models.application import Application, Status
 from tailrd.models.jd import JobDescription, Requirement
 from tailrd.models.profile import Extras, LanguageSkill, Profile
+from tailrd.profile.choices import WORK_PERMIT
 from tailrd.profile.rules import parse_with_rules
 from tailrd.profile.store import ProfileStore
+from tailrd.search.verify import last_deadline
 from tailrd.tracker.repo import TrackerRepo
 
 TODAY = date(2026, 12, 17)
@@ -54,7 +56,7 @@ def run(tmp_path: Path, jd: JobDescription, german: str | None = "B1", body: str
 
 def test_a_clean_job_is_a_go(tmp_path: Path) -> None:
     check = run(tmp_path, job(url="https://x.example/1"))
-    assert [x.state for x in check.lines] == ["ok"] * 7
+    assert [x.state for x in check.lines] == ["ok"] * 8
     assert check.go and check.verdict == "Go"
 
 
@@ -153,6 +155,15 @@ def test_years_against_the_profile(tmp_path: Path) -> None:
         assert check.lines[4].state == state
 
 
+def test_years_met_only_with_student_work_are_pointed_out(tmp_path: Path) -> None:
+    need = int(experience_years(BASE.experience, TODAY))
+    jobs = [j.model_copy(update={"title": "Working Student"}) for j in BASE.experience]
+    me = BASE.model_copy(update={"experience": jobs})
+    jd = job(f"{TEXT}\n{need} years of experience")
+    check = check_job(jd, me, TrackerRepo(tmp_path / "t.db"), TODAY)
+    assert check.lines[4].state == "check" and "Without student jobs" in check.lines[4].note
+
+
 @pytest.mark.parametrize(
     ("title", "text", "state"),
     [
@@ -195,6 +206,60 @@ def test_pay_below_the_expectation_is_pointed_out_without_the_amount(tmp_path: P
         person = profile("B1").model_copy(update={"extras": Extras(salary_expectation=wish)})
         line = check_job(jd, person, repo, TODAY).lines[6]
         assert line.state == state and "50,000" not in line.note
+
+
+@pytest.mark.parametrize(
+    ("text", "other", "eu"),
+    [
+        ("You need an active security clearance.", "check", "check"),
+        ("Sicherheitsüberprüfung (Ü2) erforderlich", "check", "check"),
+        ("You run Sicherheitsüberprüfungen of our software.", "ok", "ok"),
+        ("EU citizenship is a must.", "stop", "ok"),
+        ("Only for US citizens", "stop", "check"),
+        ("Deutsche Staatsangehörigkeit ist zwingend", "stop", "check"),
+        ("EU citizenship or a valid German residence permit", "ok", "ok"),
+        ("We hire regardless of German citizenship.", "ok", "ok"),
+        ("We are unable to offer visa sponsorship.", "check", "ok"),
+        ("Visa sponsorship is not available", "check", "ok"),
+        ("We sponsor your visa. No dress code.", "ok", "ok"),
+        ("EU citizenship. No sponsorship.", "stop", "ok"),
+    ],
+)
+def test_citizenship_and_permit_rules(tmp_path: Path, text: str, other: str, eu: str) -> None:
+    repo = TrackerRepo(tmp_path / "t.db")
+    permits = (("Residence permit with permission to work", other), (WORK_PERMIT[0], eu))
+    for permit, state in permits:
+        extras = Extras(eu_work_permit=permit, future_sponsorship="Yes, now")
+        person = profile("B1").model_copy(update={"extras": extras})
+        line = check_job(job(f"{TEXT}\n{text}"), person, repo, TODAY).lines[7]
+        assert line.state == state, line
+        assert "Yes, now" not in line.note
+
+
+@pytest.mark.parametrize(
+    ("text", "day"),
+    [
+        ("Application deadline: 2026-11-01", date(2026, 11, 1)),
+        ("Bewerbungsfrist: 01.11.2026", date(2026, 11, 1)),
+        ("Bewerbungsschluss ist der 1. März 2026", date(2026, 3, 1)),
+        ("Please apply by November 1st, 2026", date(2026, 11, 1)),
+        ("Closing date\n30 Sept 2026", date(2026, 9, 30)),
+        ("Deadline 03/04/2026", date(2026, 4, 3)),
+        ("Deadline 2026-11-01. Similar job, deadline 2027-02-01", date(2027, 2, 1)),
+        ("Bewerbungsfrist: 31.02.2026", None),
+        ("Apply by 1 November", None),
+        ("You meet deadlines. Start: 2026-11-01", None),
+        ("Founded 2020-01-01, apply now", None),
+    ],
+)
+def test_deadline_in_a_posting(text: str, day: date | None) -> None:
+    assert last_deadline(text) == day
+
+
+def test_a_passed_deadline_is_a_stop(tmp_path: Path) -> None:
+    for day, state in (("2026-12-16", "stop"), ("2026-12-17", "check")):  # no link: "check"
+        line = run(tmp_path, job(f"{TEXT}\nApplication deadline: {day}")).lines[1]
+        assert line.state == state
 
 
 def test_a_german_posting_without_a_level_is_pointed_out(tmp_path: Path) -> None:

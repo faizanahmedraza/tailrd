@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -8,7 +9,7 @@ from tailrd.jd.extractor import extract_jd
 from tailrd.models.analysis import AtsReport
 from tailrd.models.documents import CvContent
 from tailrd.models.jd import JobDescription, Requirement
-from tailrd.models.profile import LanguageSkill, Profile
+from tailrd.models.profile import Experience, LanguageSkill, PartialDate, Profile
 from tailrd.profile.edit import set_value
 from tailrd.profile.rules import parse_with_rules
 from tailrd.render.engine import TemplateRegistry
@@ -59,7 +60,7 @@ def fake_detail(score: int, coverage: float, fit: int = 15) -> AtsDetail:
         score=score,
         breakdown={"keywords": rest, "structure": 0, "formatting": 0, "experience_fit": fit},
     )
-    return AtsDetail(report, coverage, [], [], [])
+    return AtsDetail(report, coverage, [], [], [], years=10)
 
 
 def test_weights_add_up_and_breakdown_matches_total() -> None:
@@ -154,6 +155,55 @@ def test_blockers_force_maybe_or_no() -> None:
     assert recommend(fake_detail(95, 1.0), ["a", "b"], EN_JD)[0] == "No"
     reasons = recommend(fake_detail(90, 1.0), ["Work authorization: x"], EN_JD)[1]
     assert any("Possible blocker" in r for r in reasons)
+
+
+@pytest.mark.parametrize(
+    ("level", "seniority", "expected"),
+    [("mid", "mid", "Strong Yes"), ("mid", "senior", "Yes"), ("mid", "lead", "Maybe"), ("entry", "junior", "Strong Yes"),
+     ("senior", "junior", "Strong Yes"), ("mid", "unknown", "Strong Yes")],
+)  # fmt: skip
+def test_a_job_above_the_level_is_never_a_strong_yes(
+    level: str, seniority: str, expected: str
+) -> None:
+    jd = EN_JD.model_copy(update={"seniority": seniority, "must_have": []})
+    label, reasons = recommend(replace(fake_detail(95, 1.0), level=level), [], jd)
+    assert label == expected
+    assert any("keeps the result at" in r for r in reasons) == (expected != "Strong Yes")
+
+
+def test_strong_yes_needs_the_years_the_job_asks_for() -> None:
+    need = [Requirement(text="4 years of experience", kind="years", min_years=4)]
+    jd = EN_JD.model_copy(update={"seniority": "mid", "must_have": need})
+    for years, expected in ((3.0, "Yes"), (4.0, "Strong Yes")):
+        detail = replace(fake_detail(95, 1.0), level="mid", years=years)
+        assert recommend(detail, [], jd)[0] == expected
+
+
+def test_student_work_counts_up_to_junior_level_only() -> None:
+    def profile(*jobs: tuple[str, int, int]) -> Profile:
+        return Profile(
+            experience=[
+                Experience(
+                    id=f"exp-{n}", company="A", title=title,
+                    start=PartialDate(year=first, month=1), end=PartialDate(year=last, month=12),
+                )
+                for n, (title, first, last) in enumerate(jobs, 1)
+            ]
+        )  # fmt: skip
+
+    student = detail_for(
+        profile(("Working Student - Data", 2020, 2022), ("Master's Thesis Candidate", 2023, 2025)),
+        EN_JD, "x",
+    )  # fmt: skip
+    assert (student.years, student.regular, student.level) == (6.0, 0.0, "junior")
+    mixed = detail_for(
+        profile(("Software Engineer", 2020, 2022), ("Werkstudentin KI", 2023, 2025)), EN_JD, "x"
+    )
+    assert (mixed.years, mixed.regular, mixed.level) == (6.0, 3.0, "mid")
+    _, reasons = recommend(mixed, [], EN_JD.model_copy(update={"seniority": "senior"}))
+    assert any("3 of them student jobs" in r for r in reasons)
+    for title in ("Internal Tools Engineer", "International Sales Manager", "Student Advisor"):
+        assert detail_for(profile((title, 2020, 2022)), EN_JD, "x").regular == 3.0
 
 
 def test_strong_yes_needs_confirmed_personal_requirements() -> None:

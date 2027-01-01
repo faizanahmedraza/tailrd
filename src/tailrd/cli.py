@@ -23,7 +23,13 @@ from tailrd.errors import ProfileValidationError, TailrdError, format_error_deta
 from tailrd.logging_setup import setup_logging
 from tailrd.profile.registry import PIN_ENV
 
-app = typer.Typer(help="Tailrd: your application, fitted to every job.", no_args_is_help=True)
+app = typer.Typer(
+    help=(
+        "Tailrd: local-first job application studio - tailored DE/EN CVs, cover letters, "
+        "portal answers, ATS/fit scoring, Gmail tracking, and MCP automation."
+    ),
+    no_args_is_help=True,
+)
 app.add_typer(profile_app, name="profile")
 app.add_typer(job_app, name="job")
 app.add_typer(search_app, name="search")

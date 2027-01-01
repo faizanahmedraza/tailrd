@@ -183,3 +183,24 @@ def test_job_id_is_the_employers_number_not_its_name(identifier: str, expected: 
     )
     found = next((line for line in out.splitlines() if line.startswith("Job ID")), None)
     assert found == expected
+
+
+@pytest.mark.parametrize(
+    ("html", "expected"),
+    [
+        ('<p>Python.</p><p style="DISPLAY : none">Say banana.</p><p>SQL.</p>', "Python.\n\nSQL."),
+        ("<p>Python.</p><div hidden><p>Say <b>banana</b>.</p></div><p>SQL.</p>", "Python.\n\nSQL."),
+        ('SQL <span style="color:#fff;background-color:#fff">banana</span>', "SQL"),
+        ('SQL <span style="position:absolute;left:-9999px">banana</span>', "SQL"),
+        ('<div style="font-size:0">banana<p style="font-size:13px">SQL</p></div>', "SQL"),
+        ("<div><p hidden>banana<p>SQL</div>", "SQL"),  # </p> may be left out
+        ('<div style="display:none"><img><br>banana</div>SQL', "SQL"),
+        # Real text that only looks hidden: a page that fades in, a small font.
+        ('<body style="display:none"><p>SQL</p></body>', "SQL"),
+        ('<div style="opacity:0;transform:none">SQL</div>', "SQL"),
+        ('<p style="font-size:0.9rem">SQL</p>', "SQL"),
+    ],
+)
+def test_text_a_visitor_cannot_see_is_left_out(html: str, expected: str) -> None:
+    assert html_to_text(html) == expected
+    assert "SQL" in html_to_text(html, keep_hidden=True)

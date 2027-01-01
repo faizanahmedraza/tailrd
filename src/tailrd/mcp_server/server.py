@@ -70,6 +70,9 @@ ask the user the returned questions -> answer_gaps -> optionally preview_payload
 generate_application -> fit_report. Ask the user before saving any answer to their profile.
 Contact details, photo and signature are never returned. Documents are saved on the user's computer
 under the returned output folder.
+Filling a form: answer every open question ("Why us?"), optional ones too, with
+list_application_answers and write_application_answer; never leave one empty. Ask the user for what
+is missing, pass their reply in notes, and let them review the answers before the form is sent.
 Who writes: Tailrd's own model (API key or Ollama), or you after use_writer("agent"), which needs no
 API key. Then a tool that needs text stops with a request id: call writing_task(id), write the reply
 from its facts only, submit_text(id, reply), and call the same tool again with the same arguments.
@@ -152,7 +155,7 @@ def build_server(ctx: McpContext) -> MCPServer:
     ) -> JobCheckOut:
         """Go or no-go before spending AI credits on a job (uses none itself): already applied
         there, still open, more German or experience than the user has, agency, PhD position,
-        pay. Call it before analyse_job. Pass the text and the url together when you have both."""
+        pay, citizenship or permit rules. Call it before analyse_job. Pass the text and the url together when you have both."""
         return service.check_job(ctx, text, url, company, role_title)
 
     @server.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False))

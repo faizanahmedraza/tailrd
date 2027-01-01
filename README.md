@@ -1,9 +1,13 @@
 # Tailrd
 
-Tailrd turns your profile and a job ad into a tailored CV and cover letter (PDF and Word, German or English). It also shows how well you fit the job and keeps track of your applications.
+**Your application, fitted to every job.**
 
-- **It never makes things up.** If your profile doesn't cover something, it asks you.
-- **It runs on your computer.** Your name, contact details, photo and signature are never sent to an AI model.
+Tailrd is a local-first, privacy-first job application studio (Web UI, CLI, and MCP server for AI agents). It turns one or more master profiles and a job ad into tailored, fact-checked, human-sounding **DE/EN CVs and cover letters** (PDF & Word), **open-ended portal answers**, **email drafts**, **quick go/no-go and ATS/fit reports**, and an **application tracker** with read-only **Gmail reply scanning**.
+
+- **Zero fabrication.** Every claim traces back to your profile or confirmed answers; gaps are asked as short questions, unconfirmed reasons and copied posting text are flagged, and nothing is invented.
+- **Private and local-first.** Runs on your computer with readable files on disk. Your name, contact details, references, birth data, photo, and signature are never sent to an AI model (and hidden-text traps in fetched job pages are stripped before the AI sees them).
+- **Honest job screening & tracking.** Fast go/no-go checks (prior applications, passed deadlines, agencies, years of experience, PhD roles, German level, pay, and permit/citizenship rules) before spending AI credits, plus deterministic ATS/fit scoring, interview/rejection stats by board and CV version, CV diffing, and multi-profile isolation.
+- **Works with or without an API key.** Use Gemini, OpenAI, Anthropic, local Ollama, or let an AI coding agent write directly on your own Claude / Antigravity plan over MCP.
 
 [![Watch the Tailrd demo video](docs/assets/demo-preview.png)](https://www.faizanahmedraza.com/demos/tailrd_demo.mp4)
 
@@ -70,7 +74,7 @@ An agent such as Claude Code, Codex, Cursor or Antigravity can find jobs, write 
    - "Apply to this job: <link>. Let me review before you submit."
    - "Which applications need a follow-up?"
 
-The agent asks whether to wait for your OK before it submits. You handle logins and CAPTCHAs yourself.
+The agent asks whether to wait for your OK before it submits, answers open-ended form questions with Tailrd's verified application answers (always waiting for your review of new open answers), and hands over logins and CAPTCHAs to you. You can also run several agents side by side, each pinned to its own profile and browser logins with `TAILRD_PROFILE=<id>`.
 
 **Who writes the text?** You choose, and you can switch at any time:
 
@@ -86,7 +90,7 @@ Tailrd's own setup has two models. `TAILRD_LLM_WRITE_MODEL` **writes** your CV a
 - **Your files:** finished documents are in `output/`, your profile and tracker are in `data/`. Git ignores both.
 - **API keys:** keep them in `.env` only. Never share or commit that file.
 - **Backup:** go to **Settings → Backup and restore**. The ZIP file is not encrypted, so store it safely.
-- **Employer replies:** Tailrd can check your Gmail for replies, read-only. [Set it up](docs/Guide.md#check-gmail-for-employer-replies).
+- **Employer replies & multiple profiles:** Tailrd can check your Gmail for replies (read-only), with its own Gmail account, tracker, and upload folder per profile after a complete switch. [Set it up](docs/Guide.md#check-gmail-for-employer-replies).
 
 ## More help
 
