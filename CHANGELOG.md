@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.1 (2027-01-02)
 
 - **License updated (non-commercial, local-use only):** replaced the MIT license with the Tailrd Non-Commercial Local-Use License in `LICENSE` (personal local use only; no commercial use, hosted/multi-user deployment, or redistribution without written permission) and documented it in `README.md`.
 - **GitHub Sponsors:** added `.github/FUNDING.yml` (`faizanahmedraza`) and Sponsor badge/section in `README.md`.
