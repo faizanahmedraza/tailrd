@@ -1,5 +1,8 @@
 # Tailrd
 
+[![Sponsor](https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/faizanahmedraza)
+[![License](https://img.shields.io/badge/License-Non--Commercial%20Local%20Use%20Only-blue)](LICENSE)
+
 **Your application, fitted to every job.**
 
 Tailrd is a local-first, privacy-first job application studio (Web UI, CLI, and MCP server for AI agents). It turns one or more master profiles and a job ad into tailored, fact-checked, human-sounding **DE/EN CVs and cover letters** (PDF & Word), **open-ended portal answers**, **email drafts**, **quick go/no-go and ATS/fit reports**, and an **application tracker** with read-only **Gmail reply scanning**.
@@ -95,3 +98,11 @@ Tailrd's own setup has two models. `TAILRD_LLM_WRITE_MODEL` **writes** your CV a
 ## More help
 
 The [full guide](docs/Guide.md) covers all [commands](docs/Guide.md#command-line), [layouts](docs/Guide.md#layouts), [privacy](docs/Guide.md#privacy), [scanned CVs and Ollama](docs/Guide.md#working-offline-with-ollama), [Claude Desktop](docs/Guide.md#use-tailrd-from-an-mcp-client), [agent settings](docs/Guide.md#automate-with-ai-coding-agents) and [development](docs/Guide.md#develop).
+
+## Support
+
+If Tailrd helps you land interviews or saves you hours on applications, consider supporting its development on [GitHub Sponsors](https://github.com/sponsors/faizanahmedraza).
+
+## License
+
+Tailrd is licensed for **personal, non-commercial, local use only** — see [LICENSE](LICENSE) for full terms. Commercial use, hosted/SaaS deployments, and redistribution are not permitted without prior written permission from the author.

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **License updated (non-commercial, local-use only):** replaced the MIT license with the Tailrd Non-Commercial Local-Use License in `LICENSE` (personal local use only; no commercial use, hosted/multi-user deployment, or redistribution without written permission) and documented it in `README.md`.
+- **GitHub Sponsors:** added `.github/FUNDING.yml` (`faizanahmedraza`) and Sponsor badge/section in `README.md`.
+
 ## 1.2.0 (2027-01-01)
 
 - **Stricter recommendation:** a job one level above your experience is "Yes" at best, two levels above "Maybe", and "Strong Yes" also needs the years the posting asks for. Student jobs, internships and thesis work count up to junior level only and are named apart; the total years stay as they were. The quick check points out years you reach only with student work (`scoring/recommendation.py`, `scoring/ats.py`, `gaps/detector.py`, `jd/check.py`).
