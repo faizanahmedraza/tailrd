@@ -1,7 +1,6 @@
 """Phase 13 end to end: the review panel in a real run, on both run engines, and as a CrewAI crew.
 
-The CrewAI tests run only where `tailrd[crew]` is installed (a separate environment, because
-CrewAI cannot be installed together with `tailrd[mcp]`); elsewhere they are skipped.
+The CrewAI tests run only where `tailrd[crew]` is installed; elsewhere they are skipped.
 """
 
 from __future__ import annotations
@@ -80,6 +79,7 @@ needs_graph = pytest.mark.skipif(not is_installed("graph"), reason="tailrd[graph
         ("classic", "direct"),
         pytest.param("graph", "direct", marks=needs_graph),
         pytest.param("classic", "crew", marks=needs_crew),
+        pytest.param("graph", "crew", marks=[needs_graph, needs_crew]),  # the browser is open
     ],
 )
 def test_the_panel_adds_notes_but_never_changes_a_score(
@@ -139,7 +139,7 @@ def test_crew_run_goes_through_the_guard_with_sockets_blocked(
     from tailrd.review.panel import ReviewInput
 
     cv = CvContent(language="en", summary="Platform engineer who runs containerised services.")
-    inp = ReviewInput("en", cv, None, jd.raw_text)
+    inp = ReviewInput("en", cv, None, jd)
     result = run_panel(s, guarded, build_ledger(PROFILE), [inp])
 
     assert result.engine == "crew" and not result.warnings
@@ -165,7 +165,7 @@ def test_crew_never_sends_personal_data(tmp_path: Path, no_network: list[str]) -
     cv = CvContent(language="en", summary=f"Reach me at {PROFILE.contact.email}.")
     result = run_panel(
         s, GuardedLlmClient(inner, PROFILE), build_ledger(PROFILE),
-        [ReviewInput("en", cv, None, JOB)],
+        [ReviewInput("en", cv, None, extract_jd(JOB, None).jd)],
     )  # fmt: skip
     assert inner.requests == []
     assert result.notes == {} and result.warnings

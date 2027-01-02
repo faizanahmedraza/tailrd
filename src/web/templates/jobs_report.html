@@ -166,14 +166,23 @@
 {% if run.reviews %}
 <div data-second-opinions>
 {% call fold("second-opinions", "Second opinions", now="Three AI reviewers, not scored", pic="people") %}
-  <p class="muted" style="margin-top:0">Three AI reviewers read the finished documents. Their notes are opinions: they do not change any score, and nothing was changed in your documents. Proposed wording is shown only when it passed the same fact check as the documents.</p>
+  <p class="muted" style="margin-top:0">Three AI reviewers read the finished documents. Their notes are opinions: they do not change any score, and nothing changes in your documents unless you apply a wording here. Proposed wording is shown only when it passed the same fact check as the documents.</p>
   {% for lang, notes in run.reviews.items() %}
   {% if run.reviews | length > 1 %}<h3>{{ lang | upper }}</h3>{% endif %}
   {% if notes %}
   <ul>
     {% for n in notes %}
     <li><strong>{{ n.critic }}</strong> <span class="badge {% if n.severity == 'high' %}badge-danger{% elif n.severity == 'medium' %}badge-warning{% else %}badge-primary{% endif %}">{{ n.severity }}</span> {{ n.where }}: {{ n.issue }} {{ n.suggestion }}
+      {% if n.replaces and not n.applied %}<br><span class="muted">Now:</span> {{ n.replaces }}{% endif %}
       {% if n.rewrite %}<br><span class="muted">Proposed wording (fact-checked):</span> {{ n.rewrite }}{% endif %}
+      {% if n.applied %}<br><span class="badge badge-success">Now in your documents</span>
+      {% elif n.replaces %}
+      <form method="post" action="/jobs/{{ sid }}/report/note" data-lock-page data-busy="Updating your document... Please wait." style="margin:var(--s2) 0">
+        <input type="hidden" name="lang" value="{{ lang }}">
+        <input type="hidden" name="note" value="{{ loop.index0 }}">
+        <button type="submit" class="sm" aria-label="Use this wording: {{ n.rewrite }}">Use this wording</button>
+      </form>
+      {% endif %}
       {% if n.withheld %}<br><span class="muted">{{ n.withheld }}</span>{% endif %}
     </li>
     {% endfor %}

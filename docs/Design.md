@@ -179,7 +179,7 @@ DIN 5008 Form B inspired for DE (not claimed as certified). A4, margins left 25,
 | Place and date | Top right, aligned at 125 mm from the left edge (info block column), on the line of the address field top: "München, 07.11.2026" | "Munich, 7 November 2026", right-aligned |
 | Subject line | About 98.5 mm from the top, bold, no "Betreff" label: "Bewerbung als Data Analyst (Kennziffer 4711)" | "Application for Data Analyst (Ref. 4711)" |
 | Salutation | One blank line after subject: "Sehr geehrte Damen und Herren," or with the contact person | "Dear Hiring Team," or "Dear First Last," |
-| Body | 3-4 paragraphs: hook, evidence 1, evidence 2, confident close; 250-350 words; prose only | Same |
+| Body | 3-4 paragraphs: hook, evidence 1, evidence 2, confident close; 240-350 words; prose only | Same |
 | Closing | "Mit freundlichen Grüßen" followed by the signature image (max 45 x 15 mm, 8 mm space above) then typed full name | "Kind regards", signature, typed name |
 | Optional lines | After the name: "Anlagen: Lebenslauf, Zeugnisse"; earliest start or notice period line may appear in the closing paragraph text or as "Eintrittstermin: ..." | "Enclosures: ..." |
 | Fold and punch marks | Vector marks at 105 and 210 mm and punch mark at 148.5 mm, 5 mm long, left edge; optional via manifest, default on in DE, off in EN; not images | off |

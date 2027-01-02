@@ -316,6 +316,27 @@ def test_generate_can_ask_the_review_panel(tmp_path: Path) -> None:
     assert_no_personal_data(gen.model_dump_json(), profile)
 
 
+@pytest.mark.parametrize("engine", ["classic", "graph"])
+def test_a_question_left_out_stays_open_and_a_skip_does_not(tmp_path: Path, engine: str) -> None:
+    if engine == "graph":
+        pytest.importorskip("langgraph")
+    from tailrd.mcp_server.service import AnswerIn, analyse_job, answer_gaps, generate_application
+
+    ctx, _profile = make_ctx(tmp_path, engine)
+    text = JD_TEXT.replace("Must have:\n", "Must have:\n- Terraform\n- Kubernetes\n")
+    first = analyse_job(ctx, text, use_ai=False)
+    skipped, later = "tool:terraform", "tool:kubernetes"
+    assert {skipped, later} <= {q.key for q in first.questions}
+    answer_gaps(ctx, first.draft_id, [AnswerIn(key=skipped, skip=True)], set())
+    generate_application(ctx, first.draft_id, language="en", docx=False, use_ai=False)
+    other = analyse_job(
+        ctx, text.replace("Northwind", "Nordlicht").replace("0417", "0418"), use_ai=False
+    )
+    assert other.draft_id != first.draft_id
+    keys = {q.key for q in other.questions}
+    assert later in keys and skipped not in keys
+
+
 def test_open_jobs_lists_read_jobs_until_documents_exist(tmp_path: Path) -> None:
     from tailrd.mcp_server.service import analyse_job, generate_application, open_jobs
 

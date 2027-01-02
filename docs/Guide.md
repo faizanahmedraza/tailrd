@@ -109,13 +109,13 @@ Four optional parts, each a separate install. Without them Tailrd works as befor
 | `mcp` | `pip install -e ".[mcp]"` | Use Tailrd from Claude Desktop, Claude Code or another MCP client (below) |
 | `rag` | `pip install -e ".[rag]"` | Search over your own facts: a small local model gets the facts that matter for the job; earlier answers and similar applications are offered |
 | `graph` | `pip install -e ".[graph]"` | The run as a LangGraph graph; the job flow can be resumed from another process (`tailrd graph` shows it) |
-| `crew` | `pip install -e ".[crew]"` in a **separate** environment | The review panel runs as a CrewAI crew |
+| `crew` | `pip install -e ".[crew]"` (Python 3.11 to 3.13) | The review panel runs as a CrewAI crew |
 
-Several at once: `pip install -e ".[mcp,rag,graph]"`. `crew` cannot be installed together with `mcp` yet (CrewAI needs an older MCP library and an older pydantic), and CrewAI supports Python 3.10 to 3.13. The review panel does not need it: without CrewAI it uses a built-in engine with the same reviewers.
+Several at once: `pip install -e ".[mcp,rag,graph]"`. `crew` can be added to that list on Python 3.11 to 3.13, which CrewAI supports. The review panel does not need it: without CrewAI it uses a built-in engine with the same reviewers.
 
 **Search over your facts (`rag`).** Keyword search always works. With [Ollama](https://ollama.com) running, also run `ollama pull bge-m3` for meaning-based search (German and English). `tailrd rag status` shows the mode, `tailrd rag rebuild` rebuilds the index. When the model's context is small, the CV and letter get the most relevant facts; the report says how many detail lines were not sent, and "Show exactly what is sent" shows the same subset. Set `TAILRD_RAG_BUDGET_CHARS` to choose the size yourself.
 
-**Second opinions (review panel).** Tick "Also ask three AI reviewers" on the options page, or use `tailrd apply --review`. A recruiter, a hiring manager and an ATS reviewer comment on the finished documents (about 3 extra AI calls per language). Their notes appear under "Second opinions (AI, not scored)". They never change a score or your documents, and proposed wording is shown only if it passes the fact check. `TAILRD_REVIEW_PANEL=true` makes it the default.
+**Second opinions (review panel).** Tick "Also ask three AI reviewers" on the options page, or use `tailrd apply --review`. A recruiter, a hiring manager and an ATS reviewer comment on the finished documents (about 3 extra AI calls per language). Their notes appear under "Second opinions (AI, not scored)". Proposed wording is shown only if it passes the fact check. On the report page, **Use this wording** puts it into your CV or letter without another AI call: Tailrd checks facts, language and style again, writes the files new and works out the report again. Wording that fails a check is refused, and your files stay as they are. The reviewers themselves never change a score or a document. `TAILRD_REVIEW_PANEL=true` makes it the default.
 
 ### Use Tailrd from an MCP client
 
@@ -197,6 +197,10 @@ This repository ships ready-to-use agent instructions, skills, MCP configs and s
    your second language and the 3-reviewer panel, and once whether to submit or wait for you.
    Each time you ask it to apply (one job or a batch like "apply to 5 jobs"), it asks once:
    one-page resume or full CV, and, if your profile has them, photo and signature yes or no.
+   In the same message it asks about skills the jobs want and your profile doesn't show, for all
+   jobs together and each skill once. Reply for example `1a, 2b at Acme for server setup, 6 months,
+   3c`: a) its suggestion from your profile, b) yes, and where, c) not used (never asked again),
+   d) skip for now. No CV or letter is written before you have answered.
    For logins, CAPTCHAs and questions it can't answer truthfully, it fills everything else,
    leaves that tab open for you and moves on to the next job. At the end it lists the open
    tabs: do just those steps, reply "done", and it goes back, finishes and submits each one.

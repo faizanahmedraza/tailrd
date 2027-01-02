@@ -153,8 +153,8 @@ def _check_review(settings: Settings, version: tuple[int, int] | None = None) ->
         )
     else:
         hint = (
-            "uses the built-in engine. For CrewAI, install tailrd[crew] in a separate "
-            "environment: it cannot be installed together with tailrd[mcp]"
+            "uses the built-in engine, which needs nothing extra. To run it with CrewAI, "
+            'install it: pip install -e ".[crew]"'
         )
     return Check(name, True, f"{state}, {hint}")
 

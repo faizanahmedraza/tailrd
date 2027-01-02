@@ -85,7 +85,10 @@ def test_request_has_no_personal_data_and_asks_for_the_right_length() -> None:
     llm = FakeLlmClient(lambda _r: reply(GOOD))
     write_letter(EN_PROFILE, EN_JD, llm, "en", start_date="1 January 2027")
     req = llm.requests[0]
-    assert "250 to 350 words" in req.system and "Available from: 1 January 2027" in req.user
+    assert (
+        "at least 240 and at most 350 words" in req.system
+        and "Available from: 1 January 2027" in req.user
+    )
     assert "Company: Northwind Analytics Ltd" in req.user
     for secret in ("Alex Morgan", "alex.morgan@example.com", "7700"):
         assert secret not in req.user
@@ -143,6 +146,29 @@ def test_a_style_point_left_open_names_the_paragraph_and_the_sentence() -> None:
         f'Cover letter, paragraph 4: "{closing}" Replace "I look forward to hearing from you" '
         "(stock closing; end with a specific next step)." in r.warnings
     )
+
+
+SHORT = [GOOD[0], GOOD[1], GOOD[3]]
+
+
+def test_a_short_letter_is_lengthened_after_the_normal_repairs() -> None:
+    replies = iter([reply(SHORT)] * 3 + [reply(GOOD)])
+    llm = FakeLlmClient(lambda _r: next(replies))
+    r = write_letter(EN_PROFILE, EN_JD, llm, "en")
+    assert words(SHORT) < MIN_WORDS <= (r.letter.word_count or 0) and r.warnings == []
+    assert len(llm.requests) == 4
+    assert f"has only {words(SHORT)} words" in llm.requests[-1].user
+    assert f"add about {300 - words(SHORT)} words" in llm.requests[-1].user
+
+
+def test_a_longer_letter_with_an_invented_fact_is_not_taken() -> None:
+    padded = [GOOD[0], GOOD[1], GOOD[2] + " I also run 400 deployments every month.", GOOD[3]]
+    replies = iter([reply(SHORT)] * 3 + [reply(padded)] * 2)
+    llm = FakeLlmClient(lambda _r: next(replies))
+    r = write_letter(EN_PROFILE, EN_JD, llm, "en")
+    assert r.letter.paragraphs == SHORT
+    assert "leave this out, the facts do not back it: 400" in llm.requests[-1].user
+    assert any("too short, write 240 to 350 words" in w for w in r.warnings)
 
 
 def test_fabricated_number_stops_the_run() -> None:

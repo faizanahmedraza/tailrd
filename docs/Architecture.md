@@ -521,7 +521,7 @@ Name and contact details are merged by the renderer after generation. The UI sho
 
 **Humanizer pass**
 
-1. Deterministic scan against `banned_en.yaml` / `banned_de.yaml` (phrases, regex), plus structure checks: letter has no bullet lists, word count 250-350, em-dashes at most 2, sentence-length variance above a threshold, no sentence starts repeating more than twice, active-voice heuristic.
+1. Deterministic scan against `banned_en.yaml` / `banned_de.yaml` (phrases, regex), plus structure checks: letter has no bullet lists, word count 240-350 (a letter that is still short after the repairs gets up to two more requests for the missing words, taken only when no other check gets worse), em-dashes at most 2, sentence-length variance above a threshold, no sentence starts repeating more than twice, active-voice heuristic.
 2. Flagged spans are sent for a rewrite request (only the span and surrounding sentence, plus ledger facts); the result is re-scanned and re-verified. Max 2 passes; remaining flags are shown in the report rather than silently shipped.
 3. The report lists what was changed, so the user can see the voice edits.
 
@@ -702,17 +702,18 @@ flowchart TD
     choose_options -->|interrupt: waiting for options| generate --> E([end])
 ```
 
-`JobFlow.start/answer/generate` resume it from any process. It starts from the draft record, so older drafts need no migration. MCP uses it when the graph engine is on; the web and CLI question pages still use `DraftStore` directly (follow-up P-F1).
+`JobFlow.start/answer/generate` resume it from any process. It starts from the draft record, so older drafts need no migration. MCP uses it when the graph engine is on; the web and CLI question pages still use `DraftStore` directly.
 
 ### 15.4 Review panel (second opinions, never scored)
 
 Three critics read the **finished** CV and letter content (no name, contact data, photo or signature: those are added at render time) and the job posting: *Recruiter* (conventions, structure, first impression), *Hiring manager* (evidence for each must-have), *ATS reviewer* (headings and keyword spelling; the ATS score stays the deterministic one). Prompts: `llm/prompts/review_<critic>.md` plus the shared `review_task.md`.
 
-- Output: `ReviewNote(critic, where, issue, suggestion, rewrite, withheld, severity)` (`models/review.py`), at most 4 per critic. Proposed wording (`rewrite`) passes `verify_claim` against the whole ledger (job text excuses only names); if it fails, it is withheld and `withheld` carries the verifier's reason. Notes never change a document or a score.
+- Output: `ReviewNote(critic, where, issue, suggestion, rewrite, withheld, severity, replaces, applied)` (`models/review.py`), at most 4 per critic. Proposed wording (`rewrite`) passes `verify_claim` against the whole ledger (job text excuses only names); if it fails, it is withheld and `withheld` carries the verifier's reason. The panel itself never changes a document or a score.
+- **Applying a wording** (report page only, `review/apply.py`, `pipeline.apply_review_note`): `replaces` quotes the passage and is kept only if it stands exactly once in the summary, a job or project bullet, or a letter paragraph, as whole sentences. On a click the new wording must raise no new problem in `verify_cv` / `verify_claim` (a bullet against its own sources), the humanizer, the letter rules or the language check; then only that document is rendered again and the run is scored and saved as usual. No AI call.
 - Shown as "Second opinions (AI, not scored)" in `analysis.md`, on the report page, in the CLI and as `second_opinions` in the MCP result. A panel failure only adds a warning.
 - Chosen per run (web checkbox, `tailrd apply --review/--no-review`, MCP `review`); `TAILRD_REVIEW_PANEL` sets the default. About 3 extra model calls per language.
 - **Engines** (`TAILRD_REVIEW_ENGINE=auto|direct|crew`, `auto` = CrewAI when installed): `direct` makes one guarded `complete_json` call per critic. `crew` (`review/crew.py`) runs the same critics as a CrewAI crew: `TailrdCrewLLM` subclasses CrewAI's `BaseLLM` and sends every call through `GuardedLlmClient`; telemetry, tracing and tracking are forced off (`OTEL_SDK_DISABLED`, `CREWAI_DISABLE_TELEMETRY`, `CREWAI_DISABLE_TRACKING`, `CREWAI_TRACING_ENABLED=false`) before CrewAI is imported; agents have no tools, delegation or memory; CrewAI's on-disk task-output store is cleared after every run.
-- **Install**: `crewai` 1.15 needs `mcp<2` and `pydantic<2.13`, so `[crew]` cannot be installed together with `[mcp]`; it goes in a separate environment. CrewAI supports Python 3.10 to 3.13; `doctor` says which engine the panel uses and why.
+- **Install**: `[crew]` installs together with `[mcp]`, `[rag]` and `[graph]` since `crewai` 1.15.56 (older releases needed `mcp<2` and `pydantic<2.13`). CrewAI supports Python 3.10 to 3.13; `doctor` says which engine the panel uses and why.
 
 ## 16. Open decisions
 

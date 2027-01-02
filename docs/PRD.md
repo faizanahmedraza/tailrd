@@ -67,7 +67,7 @@ Letters map to the product brief.
 
 **C. Gap detection and questions.** Compares JD requirements with the profile and asks short, specific questions in one batch. Never invents facts. Answers saved with consent. "Skip" is recorded as a known gap. Personal-data fields in a CV always require an explicit ask.
 
-**D. Tailored CV and cover letter.** Rewrite and reorder per JD, truthful keyword mirroring, relevant experience first, quantified achievements only where the user supplied numbers, 1 page (2 for senior). Cover letter 250-350 words with a specific hook, two evidence paragraphs, a confident close, real company and role named. Human-voice rules plus a humanizer pass. ATS rules enforced.
+**D. Tailored CV and cover letter.** Rewrite and reorder per JD, truthful keyword mirroring, relevant experience first, quantified achievements only where the user supplied numbers, 1 page (2 for senior). Cover letter 240-350 words with a specific hook, two evidence paragraphs, a confident close, real company and role named. Human-voice rules plus a humanizer pass. ATS rules enforced.
 
 **E. Language and layout system.**
 - E1 Language: auto-detect DE/EN, override per application (DE, EN, both).
@@ -104,7 +104,7 @@ Application tracker (status, dates, notes), more templates, DOCX export, version
 | Profile parse field accuracy on fixture CVs | at least 90% of contact, experience, education, skills fields correct |
 | Text extractability of every generated PDF (incl. photo and signature on) | 100% |
 | ATS-Safe layout image count | 0 |
-| Cover letter constraints (250-350 words, no bullets, no banned phrases) | 100% pass |
+| Cover letter constraints (240-350 words, no bullets, no banned phrases) | 100% pass |
 | Humanizer: banned-phrase hits in final output | 0 |
 | Same run inputs produce identical file names and consistent content layout | 100% |
 | User-reported: "sounds like me" (qualitative, 5-point) | average 4 or higher |

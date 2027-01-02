@@ -26,7 +26,12 @@ from tailrd.generate.answer_writer import QuestionSpec, parse_limit, write_answe
 from tailrd.llm.payload import GuardedLlmClient
 from tailrd.models.analysis import Analysis
 from tailrd.models.profile import Profile, Skill
-from tailrd.pipeline import assets_for, rewrite_letters, run_application
+from tailrd.pipeline import (
+    apply_review_note,
+    assets_for,
+    rewrite_letters,
+    run_application,
+)
 from tailrd.profile import choices as ch
 from tailrd.profile.answers import AnswersLog
 from tailrd.profile.registry import ProfileRegistry
@@ -288,12 +293,43 @@ def rewrite_letter(request: Request, sid: str) -> Response:
     run.warnings = [*(kept_notes if run.runs else []), *done.warnings]
     for r in run.runs:
         r.letter = done.letters.get(r.lang, r.letter)
+        r.letter_fit = done.fits.get(r.lang, r.letter_fit)
     letters = [p for p in run.files.archive if p.suffix == ".pdf" and "CoverLetter" in p.name]
     kept = [p for p in run.files.archive if p not in letters or p.is_file()]
     run.files.archive = [*kept, *(p for p in done.files.archive if p not in kept)]
     fresh = [p for p in done.files.upload_ready if p not in run.files.upload_ready]
     run.files.upload_ready += fresh
     run.files.needs_edit = []
+    return RedirectResponse(f"/jobs/{sid}/report", status_code=303)
+
+
+@router.post("/jobs/{sid}/report/note")
+def apply_note(request: Request, sid: str, lang: str = Form(""), note: int = Form(-1)) -> Response:
+    """Put a reviewer's proposed wording into the documents, after the same checks they passed."""
+    session = get_session(request, sid)
+    settings = request.app.state.settings
+    store = ProfileStore(settings.profile_dir)
+    profile = store.load()
+    run = session.run if session is not None else None
+    if session is None or session.jd is None or run is None or session.options is None:
+        return RedirectResponse(f"/jobs/{sid}", status_code=303)
+    if profile is None:
+        return RedirectResponse(f"/jobs/{sid}/options", status_code=303)
+    try:
+        if lang not in ("de", "en"):
+            raise ProfileValidationError("That note is no longer there. Open the report again.")
+        inputs = collect_answers(AnswersLog(store.answers_path), session.answers)
+        session.progress = []
+        session.run = apply_review_note(
+            settings, _with_session_skills(profile, session), session.jd, session.options,
+            llm_for(request) if session.use_ai else None, run,
+            lang,  # type: ignore[arg-type]
+            note,
+            answers=inputs.answers, answer_keys=inputs.answer_keys, known_gaps=inputs.known_gaps,
+            registry=_registry(request), on_progress=session.progress.append,
+        )  # fmt: skip
+    except TailrdError as exc:
+        return job_error(request, exc, f"/jobs/{sid}/report")
     return RedirectResponse(f"/jobs/{sid}/report", status_code=303)
 
 

@@ -1,6 +1,7 @@
 """The review panel: three AI critics comment on a finished application.
 
-The panel only critiques. It never writes CV or letter text, and its notes never change a score.
+The panel only critiques. It never changes a CV, a letter or a score itself; the user can apply
+proposed wording from the report page (`review/apply.py`).
 Its input is the finished CV and letter content (no name, contact data, photo or signature: those
 are added at render time) and the job posting, and every model call goes through
 `GuardedLlmClient`. Proposed new wording (`rewrite`) is checked by the fact verifier; wording with
@@ -21,14 +22,18 @@ from typing import Literal, Protocol
 from pydantic import Field
 
 from tailrd.config import Settings
-from tailrd.errors import TailrdError
+from tailrd.errors import TailrdError, VerificationError
 from tailrd.generate.verifier import verify_claim
+from tailrd.lang.dates import format_period
+from tailrd.lang.labels import labels
 from tailrd.llm.base import LlmClient, LlmRequest
 from tailrd.llm.payload import Ledger
 from tailrd.llm.prompt_loader import load_prompt
 from tailrd.models.base import TailrdModel
 from tailrd.models.documents import CvContent, Lang, LetterContent
+from tailrd.models.jd import JobDescription
 from tailrd.models.review import ReviewNote, Severity
+from tailrd.review.apply import apply_wording
 
 MAX_NOTES = 4
 EngineName = Literal["direct", "crew"]
@@ -41,6 +46,7 @@ class NoteDraft(TailrdModel):
     issue: str = Field(max_length=600)
     suggestion: str = Field(max_length=600)
     rewrite: str = Field("", max_length=800)
+    replaces: str = Field("", max_length=800)
     severity: Severity = "medium"
 
 
@@ -77,25 +83,28 @@ class ReviewInput:
     lang: Lang
     cv: CvContent
     letter: LetterContent | None
-    job_text: str
+    jd: JobDescription
 
 
 def cv_text(cv: CvContent) -> str:
     """The CV content as plain text, the way a reader sees it (without the personal header)."""
+    lab = labels(cv.language)
     lines: list[str] = []
     if cv.summary:
-        lines += ["SUMMARY", cv.summary, ""]
+        lines += [lab["summary"].upper(), cv.summary, ""]
     for section in cv.sections:
-        lines.append(section.key.upper())
+        lines.append(lab[section.key].upper())
         for item in section.items:
+            if section.key == "languages":
+                lines.append(": ".join(p for p in (item.title, item.text) if p))
+                continue
             head = ", ".join(p for p in (item.title, item.subtitle, item.location) if p)
-            span = " to ".join(
-                p for p in (item.start, "present" if item.open_end else item.end) if p
-            )
+            span = format_period(item.start, item.end, cv.language, open_end=item.open_end)
             if head:
                 lines.append(f"{head} ({span})" if span else head)
             if item.text:
-                lines.append(item.text)
+                grade = f"{lab['grade']}: " if section.key == "education" else ""
+                lines.append(grade + item.text)
             lines += [f"- {b}" for b in item.bullets]
         lines.append("")
     return "\n".join(lines).strip()
@@ -110,7 +119,7 @@ def task_text(inp: ReviewInput) -> str:
     rules = load_prompt("review_task").text.replace("{max_notes}", str(MAX_NOTES))
     parts = [
         rules,
-        f"<job_posting>\n{inp.job_text.strip()}\n</job_posting>",
+        f"<job_posting>\n{inp.jd.raw_text.strip()}\n</job_posting>",
         f'<cv language="{inp.lang}">\n{cv_text(inp.cv)}\n</cv>',
     ]
     if inp.letter is not None:
@@ -160,14 +169,27 @@ def make_engine(settings: Settings, llm: LlmClient) -> PanelEngine:
     return DirectPanel(llm)
 
 
-def check_note(
-    critic: Critic, draft: NoteDraft, ledger: Ledger, lang: Lang, job_text: str
-) -> ReviewNote:
+def _applicable(draft: NoteDraft, inp: ReviewInput, ledger: Ledger) -> bool:
+    """Whether the wording would be accepted now, so the page offers no button that must fail."""
+    try:
+        apply_wording(inp.cv, inp.letter, draft.replaces, draft.rewrite, ledger, inp.jd)
+    except VerificationError:
+        return False
+    return True
+
+
+def check_note(critic: Critic, draft: NoteDraft, ledger: Ledger, inp: ReviewInput) -> ReviewNote:
     """Proposed wording must pass the same fact check as generated text, or it is withheld."""
     rewrite, withheld = draft.rewrite.strip(), ""
     if rewrite:
         issues = verify_claim(
-            rewrite, [], ledger, lang, critic.name, whole_ledger=True, name_evidence=job_text
+            rewrite,
+            [],
+            ledger,
+            inp.lang,
+            critic.name,
+            whole_ledger=True,
+            name_evidence=inp.jd.raw_text,
         )
         if issues:
             withheld = (
@@ -178,6 +200,7 @@ def check_note(
         critic=critic.name, where=draft.where.strip(), issue=draft.issue.strip(),
         suggestion=draft.suggestion.strip(), rewrite=rewrite, withheld=withheld,
         severity=draft.severity,
+        replaces=draft.replaces.strip() if rewrite and _applicable(draft, inp, ledger) else "",
     )  # fmt: skip
 
 
@@ -213,7 +236,7 @@ def run_panel(
             warnings.append(f"The review panel gave no answer{tag}: {exc.user_message}")
             continue
         notes[inp.lang] = [
-            check_note(critic, d, ledger, inp.lang, inp.job_text)
+            check_note(critic, d, ledger, inp)
             for critic, found in reviewed
             for d in found.notes[:MAX_NOTES]
         ]
@@ -226,7 +249,7 @@ def render_markdown(notes: list[ReviewNote]) -> str:
         "## Second opinions (AI, not scored)",
         "",
         "Three AI reviewers read the finished documents. Their notes are opinions: they do not "
-        "change any score, and nothing was changed in your documents.",
+        "change any score. Proposed wording is in your documents only where it says so.",
         "",
     ]
     if not notes:
@@ -234,7 +257,8 @@ def render_markdown(notes: list[ReviewNote]) -> str:
     for n in notes:
         lines.append(f"- **{n.critic}** ({n.severity}), {n.where}: {n.issue} {n.suggestion}")
         if n.rewrite:
-            lines.append(f"  - Proposed wording (fact-checked): {n.rewrite}")
+            done = ", now in your documents" if n.applied else ""
+            lines.append(f"  - Proposed wording (fact-checked{done}): {n.rewrite}")
         if n.withheld:
             lines.append(f"  - {n.withheld}")
     return "\n".join(lines) + "\n"

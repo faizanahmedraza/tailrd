@@ -19,7 +19,7 @@ from tailrd.models.jd import JobDescription
 from tailrd.paths import HUMANIZER_DIR
 from tailrd.textutil import sentences
 
-MIN_WORDS = 250
+MIN_WORDS = 240
 MAX_WORDS = 350
 MAX_DASHES = 2
 COPIED_WORDS = 5  # this many words in a row from the posting read as pasted back

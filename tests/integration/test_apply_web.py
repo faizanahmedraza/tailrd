@@ -271,6 +271,58 @@ def test_the_letter_alone_is_written_again_from_the_report(
     assert cv.read_bytes() == before[0] and letter.read_bytes() != before[1]
 
 
+def test_a_reviewers_wording_is_applied_from_the_report(client: TestClient, tmp_path: Path) -> None:
+    bullet = CV_REPLY["experience"][0]["bullets"][0]["text"]  # type: ignore[index]
+    better = "REST-Schnittstellen mit Python und FastAPI für die Sendungsverfolgung entwickelt."
+    last = LETTER_DE[-1]
+    notes = [
+        {"where": "CV", "issue": "x", "suggestion": "x", "rewrite": better, "replaces": bullet},
+        {"where": "Letter", "issue": "x", "suggestion": "x", "replaces": last,
+         "rewrite": "Gern zeige ich Ihnen in einem Gespräch, wie ich Ihr Testkonzept weiterentwickeln kann."},
+    ]  # fmt: skip
+    writer = client.app.state.llm  # type: ignore[attr-defined]
+    calls: list[str] = []
+
+    def handler(req: LlmRequest) -> str:
+        calls.append(req.user)
+        if "Review the application below" in req.user:
+            return json.dumps({"notes": notes})
+        return str(writer._handler(req))
+
+    client.app.state.llm = FakeLlmClient(handler)  # type: ignore[attr-defined]
+    sid = start(client)
+    form = {"language": "de", "date": "2026-11-07", "use_ai": "1", "review": "1"}
+    r = client.post(f"/jobs/{sid}/generate", data=form)
+    assert r.text.count("Use this wording</button>") == 6  # two notes from each of three critics
+    company = tmp_path / "out" / "Isarwerk-Software-GmbH"
+    cv, letter = company / "CV_Lena_Schneider.pdf", company / "CoverLetter_Lena_Schneider.pdf"
+    first_cv, first_letter, asked = cv.read_bytes(), letter.read_bytes(), len(calls)
+
+    r = client.post(f"/jobs/{sid}/report/note", data={"lang": "de", "note": "0"})
+    assert r.status_code == 200 and "Now in your documents" in r.text
+    assert r.text.count("Use this wording</button>") == 3  # the letter notes; the bullet is done
+    from tailrd.render.pdf import analyse_pdf
+
+    def text(pdf: Path) -> str:
+        return " ".join(analyse_pdf(pdf.read_bytes()).text.split())
+
+    assert better in text(cv) and bullet not in text(cv)
+    assert "Sendungsverfolgung" in text(letter) and last in text(letter)
+
+    r = client.post(f"/jobs/{sid}/report/note", data={"lang": "de", "note": "1"})
+    assert r.status_code == 200 and r.text.count("Now in your documents") == 2
+    assert "Gern zeige ich Ihnen" in text(letter) and last not in text(letter)
+    assert better in text(cv)  # the first change is still there
+    assert len(calls) == asked  # no AI call
+
+    now = cv.read_bytes(), letter.read_bytes()
+    assert now[0] != first_cv and now[1] != first_letter
+    for note in ("0", "2", "99"):  # done already, its passage is gone, no such note
+        r = client.post(f"/jobs/{sid}/report/note", data={"lang": "de", "note": note})
+        assert "Use this wording" not in r.text
+    assert (cv.read_bytes(), letter.read_bytes()) == now
+
+
 def test_cv_only_button_writes_no_letter_and_forms_lock_the_page(
     client: TestClient, tmp_path: Path
 ) -> None:

@@ -68,6 +68,8 @@ user's own profile, and never invents experience. Usual flow: check_job (go or n
 AI) -> analyse_job (text or url) ->
 ask the user the returned questions -> answer_gaps -> optionally preview_payload ->
 generate_application -> fit_report. Ask the user before saving any answer to their profile.
+Several jobs: analyse_job for all of them first, then ask their questions in one message, each skill
+once, and only then generate. Suggest an answer only if the profile shows it.
 Contact details, photo and signature are never returned. Documents are saved on the user's computer
 under the returned output folder.
 Filling a form: answer every open question ("Why us?"), optional ones too, with
@@ -179,7 +181,8 @@ def build_server(ctx: McpContext) -> MCPServer:
         consent: Annotated[ElicitationResult[SaveConsent], Resolve(ask_save_consent)],
     ) -> AnswersOut:
         """Record the user's answers to the questions from analyse_job. Only answer truthfully
-        with what the user said; skip a question rather than guess. An answer is kept for
+        with what the user said. skip means the user does not have it: Tailrd never asks again.
+        Leave a key out to keep its question open for the next job. An answer is kept for
         future jobs only if save_to_profile is set and the user confirms when Tailrd asks."""
         confirmed = isinstance(consent, AcceptedElicitation) and consent.data.confirm
         allowed = {a.key for a in _wanted_saves(answers)} if confirmed else set()

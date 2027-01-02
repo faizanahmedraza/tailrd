@@ -30,7 +30,6 @@ EXTRAS: dict[str, Extra] = {
             "crew",
             ("crewai",),
             "optional AI review panel (CrewAI)",
-            "CrewAI cannot be installed together with tailrd[mcp]; use a separate environment",
         ),
     )
 }

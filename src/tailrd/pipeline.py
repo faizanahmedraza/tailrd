@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from contextlib import AbstractContextManager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from pathlib import Path
 from typing import Literal
@@ -57,6 +57,7 @@ from tailrd.render.docx_export import cv_to_docx, letter_to_docx
 from tailrd.render.engine import Layout, TemplateRegistry, render_html
 from tailrd.render.manifest import Manifest
 from tailrd.render.pdf import PdfRenderer, PdfReport, analyse_pdf, check_pdf
+from tailrd.review.apply import apply_wording, swap_wording
 from tailrd.review.panel import PanelResult, ReviewInput, run_panel
 from tailrd.review.panel import render_markdown as review_markdown
 from tailrd.scoring.report import ReportInput, build_analysis, render_markdown
@@ -259,17 +260,25 @@ def write_and_fit_letter(
     setup: RunSetup, renderer: PdfRenderer, lang: Lang
 ) -> tuple[LetterResult, FitResult[LetterContent], Layout]:
     """Write, render and fit the cover letter of one language."""
+    options = setup.options
+    setup.progress(f"Writing cover letter{setup.tag(lang)}")
+    letter = write_letter(
+        setup.profile, setup.jd, setup.guarded, lang, answers=setup.answers,
+        start_date=options.start_date, include_ref=options.include_generated_ref,
+        on_unresolved="trim", evidence=setup.evidence,
+    )  # fmt: skip
+    return letter, *fit_letter(setup, renderer, lang, letter.letter)
+
+
+def fit_letter(
+    setup: RunSetup, renderer: PdfRenderer, lang: Lang, content: LetterContent
+) -> tuple[FitResult[LetterContent], Layout]:
+    """Render and fit a written cover letter."""
     options, assets, profile, jd = setup.options, setup.assets, setup.profile, setup.jd
     warnings = setup.warnings
     tag = setup.tag(lang)
     letter_layout = letter_layout_for(setup.registry, lang, options.letter_layout)
     lang_options = options.model_copy(update={"language": lang})
-    setup.progress(f"Writing cover letter{tag}")
-    letter = write_letter(
-        profile, jd, setup.guarded, lang, answers=setup.answers,
-        start_date=options.start_date, include_ref=options.include_generated_ref,
-        on_unresolved="trim", evidence=setup.evidence,
-    )  # fmt: skip
     lm = letter_layout.manifest
     lt_start, lt_min = font_range(lm, options.font_size_pt)
 
@@ -288,7 +297,7 @@ def write_and_fit_letter(
 
     setup.progress(f"Rendering cover letter{tag}")
     letter_fit = fit_pages(
-        render_letter, letter.letter, target_pages=1, font_pt=lt_start,
+        render_letter, content, target_pages=1, font_pt=lt_start,
         min_pt=lt_min, allow_overflow=True,
         render_spaced=render_letter, spacing=lang_options.line_spacing,
     )  # fmt: skip
@@ -312,20 +321,16 @@ def write_and_fit_letter(
         )
     )
     check_pdf(analyse_pdf(letter_fit.pdf), lm, expected_images=sig_expected)
-    return letter, letter_fit, letter_layout
+    return letter_fit, letter_layout
 
 
-def finish_language(
-    setup: RunSetup, renderer: PdfRenderer, lang: Lang, cv: CvResult
-) -> LanguageRun:
-    """Render and fit the CV, write and render the letter, collect the warnings."""
-    options, registry, assets, profile = (
-        setup.options, setup.registry, setup.assets, setup.profile,
-    )  # fmt: skip
-    warnings = setup.warnings
+def fit_cv(
+    setup: RunSetup, renderer: PdfRenderer, lang: Lang, cv: CvContent
+) -> tuple[FitResult[CvContent], PdfReport, Manifest]:
+    """Render and fit a written CV."""
+    options, assets, profile = setup.options, setup.assets, setup.profile
     tag = setup.tag(lang)
-    cv_layout = cv_layout_for(registry, options.layout, lang)
-    letter_layout = letter_layout_for(registry, lang, options.letter_layout)
+    cv_layout = cv_layout_for(setup.registry, options.layout, lang)
     lang_options = options.model_copy(update={"language": lang})
 
     setup.progress(f"Rendering CV{tag}")
@@ -349,7 +354,7 @@ def finish_language(
 
     if options.cv_one_page:
         cv_fit = fit_pages(
-            render_cv, cv.cv, target_pages=1, font_pt=cv_start_pt,
+            render_cv, cv, target_pages=1, font_pt=cv_start_pt,
             min_pt=cv_min, drop=drop_one,
             render_spaced=render_cv, spacing=lang_options.line_spacing,
             error_hint=(
@@ -359,14 +364,14 @@ def finish_language(
         )  # fmt: skip
     else:
         cv_fit = fit_pages(
-            render_cv, cv.cv, target_pages=MAX_PAGES, font_pt=cv_start_pt,
+            render_cv, cv, target_pages=MAX_PAGES, font_pt=cv_start_pt,
             min_pt=cv_min,
         )  # fmt: skip
         first = analyse_pdf(cv_fit.pdf)
         if first.pages > 1 and first.last_page_lines <= SPILL_LINES:
             # Only the tail (last lines, date, signature) would sit alone on a new page.
             cv_fit = fit_pages(
-                render_cv, cv.cv, target_pages=first.pages - 1, font_pt=cv_start_pt,
+                render_cv, cv, target_pages=first.pages - 1, font_pt=cv_start_pt,
                 min_pt=cv_min, allow_overflow=True, drop=drop_one,
                 render_spaced=render_cv, spacing=lang_options.line_spacing,
             )  # fmt: skip
@@ -392,7 +397,22 @@ def finish_language(
     )
     cv_report = analyse_pdf(cv_fit.pdf)
     check_pdf(cv_report, m, expected_images=expected)
+    return cv_fit, cv_report, m
 
+
+def _dropped_note(lang: Lang, fit: FitResult[CvContent]) -> list[str]:
+    if not fit.dropped:
+        return []
+    return [f"{lang.upper()}: to fit the page, removed: {', '.join(fit.dropped)}."]
+
+
+def finish_language(
+    setup: RunSetup, renderer: PdfRenderer, lang: Lang, cv: CvResult
+) -> LanguageRun:
+    """Render and fit the CV, write and render the letter, collect the warnings."""
+    options, warnings = setup.options, setup.warnings
+    letter_layout = letter_layout_for(setup.registry, lang, options.letter_layout)
+    cv_fit, cv_report, m = fit_cv(setup, renderer, lang, cv.cv)
     letter: LetterResult | None = None
     letter_fit: FitResult[LetterContent] | None = None
     if options.include_letter:
@@ -403,8 +423,7 @@ def finish_language(
     )
     for w in (*cv.warnings, *(letter.warnings if letter else [])):
         warnings.append(f"{lang.upper()}: {w}" if options.language == "both" else w)
-    if cv_fit.dropped:
-        warnings.append(f"{lang.upper()}: to fit the page, removed: {', '.join(cv_fit.dropped)}.")
+    warnings.extend(_dropped_note(lang, cv_fit))
     return run
 
 
@@ -417,7 +436,7 @@ def review_runs(setup: RunSetup, runs: list[LanguageRun]) -> PanelResult | None:
     inputs = [
         ReviewInput(
             r.lang, r.cv_fit.content, r.letter_fit.content if r.letter_fit else None,
-            setup.jd.raw_text,
+            setup.jd,
         )
         for r in runs
     ]  # fmt: skip
@@ -662,6 +681,7 @@ def restore_run_from_folder(
 class LetterRewrite:
     files: WrittenFiles
     letters: dict[Lang, LetterResult]
+    fits: dict[Lang, FitResult[LetterContent]]
     warnings: list[str]
 
 
@@ -703,6 +723,7 @@ def rewrite_letters(
         llm, answers=answers, registry=registry, on_progress=on_progress,
     )  # fmt: skip
     letters: dict[Lang, LetterResult] = {}
+    fits: dict[Lang, FitResult[LetterContent]] = {}
     docs: list[DocFile] = []
     with renderer_factory() as renderer:
         for lang in langs:
@@ -713,7 +734,7 @@ def rewrite_letters(
                     "The AI letter failed again, so your files were not changed. "
                     + " ".join(letter.warnings[-1:])
                 )
-            letters[lang] = letter
+            letters[lang], fits[lang] = letter, fit
             setup.warnings.extend(
                 f"{lang.upper()}: {w}" if len(langs) > 1 else w for w in letter.warnings
             )
@@ -729,7 +750,68 @@ def rewrite_letters(
         tagged=tagged, copies=_is_latest_in_company(folder, list(by_lang.values())),
     )  # fmt: skip
     setup.progress("Saved the cover letter")
-    return LetterRewrite(files, letters, setup.warnings)
+    return LetterRewrite(files, letters, fits, setup.warnings)
+
+
+def apply_review_note(
+    settings: Settings,
+    profile: Profile,
+    jd: JobDescription,
+    options: ApplicationOptions,
+    llm: LlmClient | None,
+    run: RunResult,
+    lang: Lang,
+    index: int,
+    *,
+    answers: list[tuple[str, str]] | None = None,
+    answer_keys: dict[str, str] | None = None,
+    known_gaps: set[str] | None = None,
+    registry: TemplateRegistry | None = None,
+    renderer_factory: RendererFactory = _default_renderer,
+    on_progress: Callable[[str], None] | None = None,
+) -> RunResult:
+    """Put one reviewer's proposed wording into the documents of a finished run and save them
+    again. No AI call. Nothing is written when a check refuses the wording."""
+    notes = run.reviews.get(lang, [])
+    old = next((r for r in run.runs if r.lang == lang), None)
+    if old is None or run.moment is None or not 0 <= index < len(notes):
+        raise ProfileValidationError("That note is no longer there. Open the report again.")
+    note, moment = notes[index], run.moment
+    if note.applied or not note.replaces:
+        raise ProfileValidationError("That wording cannot be applied.")
+    setup = run_setup(
+        settings, profile, jd, options, llm, answers=answers, answer_keys=answer_keys,
+        known_gaps=known_gaps, registry=registry, now=lambda: moment, on_progress=on_progress,
+    )  # fmt: skip
+    setup.warnings = list(run.warnings)
+    ledger = build_ledger(profile, answers)
+    if options.start_date:
+        ledger.add("extra.start_date", f"Available from: {options.start_date}")
+    before = old.letter_fit.content if old.letter_fit else None
+    cv, letter = apply_wording(
+        old.cv_fit.content, before, note.replaces, note.rewrite, ledger, jd
+    )  # fmt: skip
+    with renderer_factory() as renderer:
+        if cv != old.cv_fit.content:
+            fit, report, _manifest = fit_cv(setup, renderer, lang, cv)
+            setup.warnings.extend(_dropped_note(lang, fit))
+            new = replace(old, cv_fit=fit, cv_pdf=report)
+        else:
+            assert letter is not None  # noqa: S101 - one of the two documents has changed
+            new = replace(old, letter_fit=fit_letter(setup, renderer, lang, letter)[0])
+    setup.warnings = list(dict.fromkeys(setup.warnings))
+    done = [
+        n.model_copy(update={"applied": True})
+        if n is note
+        else n  # a passage that has just changed cannot be replaced a second time
+        if n.applied or swap_wording(cv, letter, n.replaces, n.rewrite)
+        else n.model_copy(update={"replaces": ""})
+        for n in notes
+    ]
+    return finalize_run(
+        setup, [new if r is old else r for r in run.runs],
+        PanelResult({**run.reviews, lang: done}, []),
+    )  # fmt: skip
 
 
 def _is_latest_in_company(folder: Path, cvs: list[Path]) -> bool:

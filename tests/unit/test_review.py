@@ -10,14 +10,16 @@ import pytest
 from privacy_guard import LeakRecorder, assert_no_personal_data
 from tailrd.config import Settings
 from tailrd.doctor import _check_review
-from tailrd.errors import ConfigError, LlmUnavailableError
+from tailrd.errors import ConfigError, LlmUnavailableError, VerificationError
 from tailrd.extras import is_installed
+from tailrd.jd.extractor import extract_jd
 from tailrd.llm.base import LlmRequest
 from tailrd.llm.fake import FakeLlmClient
 from tailrd.llm.payload import GuardedLlmClient, build_ledger
 from tailrd.models.documents import CvContent, CvItem, CvSection, LetterContent
 from tailrd.models.profile import Profile
 from tailrd.paths import RAG_EVAL_DIR
+from tailrd.review.apply import apply_wording, swap_wording
 from tailrd.review.panel import (
     CRITICS,
     MAX_NOTES,
@@ -58,7 +60,7 @@ LETTER = LetterContent(
     language="en", subject="Application: Platform Engineer", salutation="Dear hiring team,",
     paragraphs=["I run containerised services on AWS."], closing="Kind regards",
 )  # fmt: skip
-INPUT = ReviewInput("en", CV, LETTER, JOB)
+INPUT = ReviewInput("en", CV, LETTER, extract_jd(JOB, None).jd)
 
 
 def settings(tmp: Path, **env: str) -> Settings:
@@ -79,7 +81,7 @@ def test_the_task_holds_the_documents_but_no_personal_data() -> None:
     text = task_text(INPUT)
     assert "<job_posting>" in text and "Kubernetes, Docker, AWS" in text
     assert "I run containerised services on AWS." in text
-    assert "Platform Engineer, Nordwind Logistik GmbH (2021-04 to present)" in cv_text(CV)
+    assert "Platform Engineer, Nordwind Logistik GmbH (Apr 2021 – Present)" in cv_text(CV)
     assert f"at most {MAX_NOTES} notes" in text
     assert_no_personal_data(text, PROFILE)
 
@@ -97,14 +99,87 @@ def test_wording_with_an_invented_fact_is_withheld_with_the_verifiers_reason() -
     critic = CRITICS[1]
     bad = NoteDraft(where="Experience", issue="Vague.", suggestion="Quantify.",
                     rewrite="Cut cloud costs by 973 euros with Terraform.")  # fmt: skip
-    note = check_note(critic, bad, LEDGER, "en", JOB)
+    note = check_note(critic, bad, LEDGER, INPUT)
     assert note.rewrite == ""
     assert note.withheld.startswith("The proposed wording was not shown:")
     assert "973" in note.withheld and "Terraform" in note.withheld
 
     fine = bad.model_copy(update={"rewrite": "Ran the services with Docker and Kubernetes on AWS."})
-    assert check_note(critic, fine, LEDGER, "en", JOB).rewrite.startswith("Ran the services")
-    assert check_note(critic, fine, LEDGER, "en", JOB).withheld == ""
+    assert check_note(critic, fine, LEDGER, INPUT).rewrite.startswith("Ran the services")
+    assert check_note(critic, fine, LEDGER, INPUT).withheld == ""
+
+
+BULLET = "Ran services with Docker and Kubernetes on AWS."
+
+
+@pytest.mark.parametrize(
+    ("replaces", "rewrite", "kept"),
+    [
+        (BULLET, "Ran Docker and Kubernetes services on AWS.", True),
+        (f"- {BULLET}", "Ran Docker and Kubernetes services on AWS.", True),
+        ("I run containerised services on AWS.", "On AWS, I run containerised services.", True),
+        ("Ran services with Docker", "Ran Docker services", False),  # half a sentence
+        ("Kubernetes, Docker, AWS", "Kubernetes and Docker on AWS", False),  # the skills list
+        ("Something the CV does not say.", "Ran Docker services on AWS.", False),
+        (BULLET, "", False),
+    ],
+)
+def test_only_wording_with_a_place_in_the_documents_can_be_applied(
+    replaces: str, rewrite: str, kept: bool
+) -> None:
+    draft = NoteDraft(where="x", issue="x", suggestion="x", rewrite=rewrite, replaces=replaces)
+    assert bool(check_note(CRITICS[0], draft, LEDGER, INPUT).replaces) == kept
+
+
+def test_reviewers_see_the_headings_dates_and_grade_of_the_german_cv() -> None:
+    school = CvItem(title="B.Sc. Informatik", start="2015-10", end="2018-09", text="1,9")
+    cv = CV.model_copy(
+        update={
+            "language": "de",
+            "sections": [
+                *CV.sections,
+                CvSection(key="education", items=[school]),
+                CvSection(key="languages", items=[CvItem(title="Englisch", text="C1")]),
+            ],
+        }
+    )
+    text = cv_text(cv)
+    for part in ("PROFIL\n", "BERUFSERFAHRUNG\n", "(04/2021 – heute)", "KENNTNISSE\n", "Note: 1,9",
+                 "Englisch: C1"):  # fmt: skip
+        assert part in text
+    assert "SUMMARY" not in text and "present" not in text
+
+
+def test_no_button_for_wording_that_takes_the_company_out_of_the_letter() -> None:
+    jd = INPUT.jd.model_copy(update={"company": "Deichtor Cloud GmbH"})
+    named = "At Deichtor Cloud GmbH, I want to run containerised services on AWS."
+    letter = LETTER.model_copy(update={"paragraphs": [named]})
+    draft = NoteDraft(where="x", issue="x", suggestion="x", replaces=named,
+                      rewrite="I want to run containerised services on AWS.")  # fmt: skip
+    note = check_note(CRITICS[0], draft, LEDGER, ReviewInput("en", CV, letter, jd))
+    assert note.rewrite and not note.replaces
+
+
+def test_a_passage_that_stands_twice_is_left_alone() -> None:
+    twice = LETTER.model_copy(update={"paragraphs": [BULLET]})
+    assert swap_wording(CV, twice, BULLET, "Ran services.") is None
+
+
+def test_applied_wording_passes_the_fact_check_and_the_humanizer() -> None:
+    jd = extract_jd(JOB, None).jd
+    cv, letter = apply_wording(CV, LETTER, BULLET, "Ran Docker and Kubernetes on AWS", LEDGER, jd)
+    assert cv.sections[0].items[0].bullets == ["Ran Docker and Kubernetes on AWS."]
+    assert letter == LETTER
+    assert CV.sections[0].items[0].bullets == [BULLET]  # the original is untouched
+
+    for old, new, reason in (
+        (BULLET, "Ran services with Terraform and saved 973 euros.", "973"),
+        (LETTER.paragraphs[0], "I leverage a proven track record on AWS.", "proven track record"),
+        (BULLET, "Ich habe die Dienste mit Docker und Kubernetes auf AWS betrieben.", "language"),
+        ("No longer there.", "Ran services.", "no longer in your documents"),
+    ):
+        with pytest.raises(VerificationError, match=reason):
+            apply_wording(CV, LETTER, old, new, LEDGER, jd)
 
 
 def test_run_panel_collects_checked_notes_per_language(tmp_path: Path) -> None:
@@ -135,7 +210,8 @@ def test_failures_only_add_a_warning(tmp_path: Path) -> None:
 
 def test_a_request_with_personal_data_is_never_sent(tmp_path: Path) -> None:
     inner = FakeLlmClient(lambda _r: notes_reply(GOOD))
-    leaky = ReviewInput("en", CV, LETTER, f"{JOB}\nContact {PROFILE.contact.email}")
+    jd = INPUT.jd.model_copy(update={"raw_text": f"{JOB}\nContact {PROFILE.contact.email}"})
+    leaky = ReviewInput("en", CV, LETTER, jd)
     result = run_panel(
         settings(tmp_path, TAILRD_REVIEW_ENGINE="direct"),
         GuardedLlmClient(inner, PROFILE), LEDGER, [leaky],
@@ -158,12 +234,8 @@ def test_engine_choice_without_crewai(tmp_path: Path) -> None:
 def test_report_section_says_it_is_not_scored() -> None:
     critic = CRITICS[0]
     notes = [
-        check_note(
-            critic, NoteDraft(**{**GOOD, "rewrite": "Platform engineer."}), LEDGER, "en", JOB
-        ),
-        check_note(
-            critic, NoteDraft(**{**GOOD, "rewrite": "Led 4711 engineers."}), LEDGER, "en", JOB
-        ),
+        check_note(critic, NoteDraft(**{**GOOD, "rewrite": "Platform engineer."}), LEDGER, INPUT),
+        check_note(critic, NoteDraft(**{**GOOD, "rewrite": "Led 4711 engineers."}), LEDGER, INPUT),
     ]
     text = render_markdown(notes)
     assert text.startswith("## Second opinions (AI, not scored)")
@@ -178,6 +250,6 @@ def test_doctor_explains_where_crewai_cannot_be_installed(tmp_path: Path) -> Non
     assert too_new.ok and "CrewAI cannot be installed on Python 3.14" in too_new.message
     assert "3.10 to 3.13" in too_new.message
     fits = _check_review(s, (3, 12))
-    assert "separate environment" in fits.message and "off by default" in fits.message
+    assert '".[crew]"' in fits.message and "off by default" in fits.message
     on = _check_review(settings(tmp_path, TAILRD_REVIEW_PANEL="true"), (3, 12))
     assert on.message.startswith("on by default")

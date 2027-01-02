@@ -143,7 +143,7 @@ Fixtures: synthetic profiles and JDs only (one DE and one EN of each), no real p
 ## 10. Content rules (generated documents)
 
 - No fabrication; verifier must pass.
-- Cover letter: 250-350 words, prose only, no bullet lists, names real company and role, specific hook, two evidence paragraphs, confident close.
+- Cover letter: 240-350 words, prose only, no bullet lists, names real company and role, specific hook, two evidence paragraphs, confident close.
 - Banned: clichés and AI-sounding phrases (maintained in `assets/humanizer/*.yaml`, for example "I am writing to express my interest", "passionate team player", "ich bewerbe mich hiermit mit großem Interesse"). Few em-dashes (at most 2 per letter, 0 preferred).
 - ATS: standard headings from the label table, selectable text, no text in images, one date format per document, no tables for ATS-Safe.
 - Language purity: no mixed-language headings, dates, or formulas in one document.

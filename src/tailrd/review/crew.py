@@ -12,6 +12,8 @@ Containment rules:
 from __future__ import annotations
 
 import os
+from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from typing import TYPE_CHECKING, Any
 
 from pydantic import PrivateAttr
@@ -135,7 +137,10 @@ class CrewPanel:
     def review(self, inp: ReviewInput) -> list[tuple[Critic, NoteList]]:
         crew, critics = build_crew(self.llm, inp)
         try:
-            out = crew.kickoff()
+            # Own thread: CrewAI refuses a thread with a running event loop, and the open PDF
+            # browser (Playwright) keeps one running in ours.
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                out = pool.submit(copy_context().run, crew.kickoff).result()
         finally:
             clear_task_store(crew)
         found: list[tuple[Critic, NoteList]] = []

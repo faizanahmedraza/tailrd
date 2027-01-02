@@ -163,9 +163,6 @@ Design: `Architecture.md` section 15. Decisions: `Memory.md`. Each integration i
 - [x] **P14-09** Full backup and restore in Settings and the CLI (`backup.py`): checked completely before anything changes, previous data saved first, no secrets in the file. *Accept:* `tests/integration/test_backup.py`.
 
 **Follow-ups (backlog)**
-- [ ] **P-F1** Web and CLI question pages on the LangGraph job flow (today only MCP uses its interrupts). *Accept:* a job stopped at the questions resumes in any front-end.
-- [ ] **P-F2** Install `[crew]` and `[mcp]` together once CrewAI supports `mcp` 2 and current pydantic. *Accept:* `pip install -e ".[mcp,crew]"` resolves; the CI job runs the CrewAI tests.
-- [ ] **P-F3** Apply a reviewer's proposed wording with one click (through the verifier and, for letters, the humanizer). *Accept:* an applied line with an unsupported fact is refused.
-- [ ] **P-F4** Index the final CV and letter content of each run (`content.json`) for RAG. *Accept:* similar applications can show what was sent.
-- [ ] **P-F5** MCP over local HTTP (127.0.0.1 with the session token) when a client needs it.
+- [x] **P-F2** `[crew]` and `[mcp]` install together (`crewai` 1.15.56 no longer limits `mcp` and pydantic). *Accept:* `pip install -e ".[dev,mcp,rag,graph,crew]"` resolves and the whole test suite, CrewAI tests included, passes there (checked by hand; the project has no CI test job).
+- [x] **P-F3** Apply a reviewer's proposed wording with one click (through the verifier and, for letters, the humanizer). *Accept:* an applied line with an unsupported fact is refused (`tests/unit/test_review.py`, `tests/integration/test_apply_web.py`).
 

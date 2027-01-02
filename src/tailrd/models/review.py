@@ -16,4 +16,6 @@ class ReviewNote(TailrdModel):
     suggestion: str
     rewrite: str = ""  # proposed wording that passed the fact check
     withheld: str = ""  # why proposed wording was not shown (the verifier's reason)
+    replaces: str = ""  # the passage `rewrite` can replace; empty when it cannot be applied
+    applied: bool = False  # the user put the wording into the documents
     severity: Severity = "medium"

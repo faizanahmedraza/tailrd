@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.0 (2027-01-02)
+
+- **Cover letters of 240 to 350 words:** German letters often came out at about 210 words. The AI now gets a length per paragraph, and a letter that is still short gets up to two more requests for the missing words. The longer text is used only when it passes the fact and style checks at least as well (`letter_writer.py`, prompt `letter_write` v7).
+- **Use a reviewer's wording with one click:** the "Second opinions" on the report page show the passage as it is now next to the proposed wording, with a **Use this wording** button. Tailrd checks facts, language and style again, changes only that document and updates the report, without an AI call. Wording that would fail a check gets no button (for example when it takes the company name out of the letter), and your files stay as they are (`review/apply.py`, `pipeline.py`, prompt `review_task` v2).
+- **CrewAI next to the MCP server:** `pip install -e ".[mcp,rag,graph,crew]"` now works in one environment; CrewAI no longer needs its own (`pyproject.toml`, `doctor.py`). Fixed on the way: with LangGraph and CrewAI both installed, asking for the second opinions stopped the whole run with an error (`review/crew.py`).
+- **Reviewers see your CV as it is printed:** they got English headings and a grade without its label for a German CV, and complained about mistakes that were not there (`review/panel.py`).
+- **One question round for a batch of jobs:** when you ask an agent to apply to several jobs, it reads all of them first and asks about missing skills once, for all jobs together, before any CV or letter is written. It suggests an answer only when your profile shows the skill. "I haven't used it" is remembered; "Skip for now" stays open for the next job (`SKILL.md`, `AGENTS.md`, `docs/Guide.md`, MCP instructions in `mcp_server/server.py`).
+
 ## 1.2.2 (2027-01-02)
 
 - **License updated to GNU AGPL-3.0:** replaced the custom non-commercial license with the official OSI-approved **GNU Affero General Public License v3.0 (AGPL-3.0)** in `LICENSE`, with dual commercial-licensing inquiries noted in `README.md`.

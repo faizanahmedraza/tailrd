@@ -170,6 +170,14 @@ def detect_language(text: str) -> Detection:
     return _fallback(text, de, en)
 
 
+def language_of_words(text: str) -> DetectedLang | None:
+    """The language of one line by its small words, or None when it has too few or both kinds.
+    `detect_language` guesses on a line full of tool names."""
+    tokens = _WORD.findall(text.lower())
+    de, en = sum(t in _DE for t in tokens), sum(t in _EN for t in tokens)
+    return "de" if de >= 2 and not en else "en" if en >= 2 and not de else None
+
+
 def _fallback(text: str, de: int, en: int) -> Detection:
     try:
         ranked = detect_langs(text)

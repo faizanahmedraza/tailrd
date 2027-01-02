@@ -25,7 +25,7 @@ given where one exists; prefer MCP when the `tailrd` server is connected.
    gave you. If something is missing, ask.
 2. **Ask only for what is missing.** Use everything already in the profile and saved answers
    first. Never re-ask something the profile already answers.
-3. **Human tone.** Always let Tailrd's humanizer and verifier run. Cover letters: 250-350 words
+3. **Human tone.** Always let Tailrd's humanizer and verifier run. Cover letters: 240-350 words
    of natural prose, no bullets, no generic AI openers, 0 em-dashes preferred (max 2), purely
    German or purely English.
 4. **Credits.** Never spend the user's `.env` API credits on job search unless they allowed it.
@@ -242,11 +242,50 @@ Nothing stored → don't ask about it. Pass the answers on:
   whatever the answer; say so. If a one-page resume cannot fit, tell the user and offer the
   full CV for that job.
 
+### One question round (before the first document)
+For one job or twenty, ask about gaps **once, for all jobs together**, in the same message as the
+document choices above. Write no CV or letter before the user has replied.
+1. **Read every job first:** `analyse_job` for each job the user wants (CLI `tailrd job analyse
+   --url <url> --no-ask`). Each is saved as a draft, so nothing is lost if the session ends. Jobs
+   from Step 1b that still have open questions get their own round before you start on them.
+2. **Collect and merge.** Drop what the profile or a saved answer already covers. The same skill in
+   several jobs is one question, also when the keys differ (`tool:terraform`,
+   `tool:terraform-ansible`); remember which drafts and keys it belongs to.
+3. **Ask at most 10,** required ones first, then those most jobs ask for. Leave the rest open and
+   say how many you left out. Nothing open → ask the document choices only.
+4. **One numbered list.** Say how many jobs ask for it and whether it is required, then offer:
+   - **a) Suggested from your profile:** only when the profile really shows the skill, for example
+     under another name ("Amazon EKS" for Kubernetes). Name the job or project. Otherwise write
+     "Nothing in your profile" and leave a) out. Related work is not the skill: you may mention it
+     as a reminder, never as the suggestion. Never pick a job or project on the user's behalf.
+   - **b) Yes:** where (job or project), what they did, and roughly how long.
+   - **c) I haven't used it.**
+   - **d) Skip for now.**
+
+   Languages, permits, certificates and numbers ("how many users?") get the plain question instead
+   of b) and c).
+5. **Read the reply.** `1b at Acme for server setup, 6 months, 2c, 3a` is three answers: everything
+   up to the next number and letter belongs to b), commas included. `1a but only 3 months` changes
+   the suggestion. `all suggested` accepts every a). A b) without a place: ask where, never guess.
+6. **Show in one short list how you understood the answers** and ask which ones to keep in the
+   profile for future jobs. Go on when the user agrees, in `autopilot` too.
+7. **Record per draft** with one `answer_gaps` call, for every draft the question belongs to (an
+   answer that is not kept counts for that one job only):
+   - a) and b): `answer` in the user's own words.
+   - c): `skip: true`. Tailrd then never asks about it again, so send it **only** when the user
+     said so.
+   - d) and everything you left out: do not send the key. It stays open for the next job.
+
+   On the command line, save the confirmed facts the user wants to keep with `tailrd profile add` /
+   `tailrd profile set ... --yes`, then run `tailrd apply ... --no-ask`.
+
+Open questions on the application form ("Why us?") come later (Step 5), because you only see them
+there.
+
 ### MCP
 1. `analyse_job(url=... | text=...)`. If company or title is missing, ask and call `complete_job`.
-2. Gap questions: answer from the profile and saved answers yourself; ask the user only what is
-   left. A skill the user doesn't have is `skip: true`, never a guess. Call
-   `answer_gaps(draft_id, answers=[{key, answer, skip, save_to_profile}])` and set
+2. Gap questions: the question round above, then
+   `answer_gaps(draft_id, answers=[{key, answer, skip, save_to_profile}])`. Set
    `save_to_profile: true` only on answers the user wants kept. Tailrd then asks the user to
    confirm; if your client cannot show that question, nothing is saved and the answers count
    for this job only. Save them afterwards with `tailrd profile set ... --yes` once the user
@@ -468,6 +507,8 @@ Right after a confirmed submission:
 - [ ] Quick check run on every job before AI credits were spent; no email was sent for the user.
 - [ ] CV and letter read from start to end before sending; no `needs_edit` letter was sent.
 - [ ] Review panel used only after the user said yes.
+- [ ] Gaps of all jobs asked in one round before the first document; `skip: true` only where the
+      user said they don't have it.
 - [ ] Nothing invented; new answers saved only with consent.
 - [ ] Every open question on the form, optional ones too, answered with Tailrd's application
       answers or asked in chat; the user reviewed the answers before Submit.

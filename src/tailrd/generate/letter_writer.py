@@ -48,6 +48,8 @@ from tailrd.textutil import norm, sentences
 
 log = get_logger("generate.letter")
 MAX_JD_CHARS = 8000
+TARGET_WORDS = 300  # models write less than they are asked for, so ask for the middle
+MAX_LENGTHENINGS = 2
 # "& Co." is a legal form only before KG ("GmbH & Co. KG"); in "DO & CO" it is the name itself.
 _LEGAL = re.compile(
     r"&\s*co\b\.?(?=\s*(?:kg|ohg)\b)|\b(?:gmbh|ag|se|kg|ohg|ug|ltd|limited|inc|llc|corp|plc)\b\.?"
@@ -138,6 +140,17 @@ def letter_request(
         user="\n\n".join(parts),
         task="write",
         temperature=0.3 if problems else 0.5,
+    )
+
+
+def _length_note(paragraphs: list[str]) -> str:
+    """What to add to a short letter. Models cannot count a whole letter, so give them numbers."""
+    have = words(paragraphs)
+    each = ", ".join(str(words([p])) for p in paragraphs)
+    return (
+        f"the letter has only {have} words (per paragraph: {each}). Keep what is there and add "
+        f"about {TARGET_WORDS - have} words, mostly to the evidence paragraphs: the situation, what "
+        "the candidate did and what came of it, only from the candidate facts and the posting"
     )
 
 
@@ -327,6 +340,8 @@ def write_letter(
     while (issues or constraints or flags) and repaired < max_repairs:
         repaired += 1
         notes = [i.describe() for i in issues] + constraints + [f.describe() for f in flags]
+        if words(paragraphs) < MIN_WORDS:
+            notes.append(_length_note(paragraphs))
         retry = _draft(llm, letter_request(jd, sent, lang, notes, paragraphs), warnings)
         if retry is None or not retry.paragraphs:
             break
@@ -341,6 +356,7 @@ def write_letter(
             changes.extend(result.changes)
             issues, constraints, flags = problems_for(draft, paragraphs)
 
+    unbacked = issues  # told to the model again when the letter has to get longer
     if issues and on_unresolved == "trim":
         # Keep what the facts back: leave out only the sentences that hold something they do not.
         left_out = ", ".join(dict.fromkeys(i.text for i in issues[:6]))
@@ -367,6 +383,27 @@ def write_letter(
         paragraphs = template_letter(profile, jd, lang, ledger)
         flags = [f for f in scan(paragraphs, lang) if f.rule != "length"]
         return wrap(paragraphs, "template", flags, repaired)
+    # Last, because the steps above can shorten the letter. A longer draft is taken only when it is
+    # no worse in any other check, so length never costs truth or style.
+    for _ in range(MAX_LENGTHENINGS if max_repairs else 0):
+        if words(paragraphs) >= MIN_WORDS:
+            break
+        repaired += 1
+        notes = [*constraints, *(f.describe() for f in flags), _length_note(paragraphs)]
+        notes += [f"leave this out, the facts do not back it: {i.text}" for i in unbacked]
+        longer = _draft(llm, letter_request(jd, sent, lang, notes, paragraphs), [])
+        if longer is None:
+            break
+        paras = fix_dashes([p.text.strip() for p in longer.paragraphs if p.text.strip()])
+        found = problems_for(longer, paras)
+        if (
+            words(paragraphs) < words(paras) <= MAX_WORDS
+            and not found[0]
+            and len(found[1]) <= len(constraints)
+            and len(found[2]) <= len(flags)
+        ):
+            draft, paragraphs, (issues, constraints, flags) = longer, paras, found
+        unbacked = [*unbacked, *found[0]]
     for c in constraints:
         warnings.append(f"The letter should still: {c}.")
     # One note per style point the model kept, so the person can find the sentence and change it.
