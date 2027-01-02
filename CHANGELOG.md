@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.2 (2027-01-02)
+
+- **License updated to GNU AGPL-3.0:** replaced the custom non-commercial license with the official OSI-approved **GNU Affero General Public License v3.0 (AGPL-3.0)** in `LICENSE`, with dual commercial-licensing inquiries noted in `README.md`.
+
 ## 1.2.1 (2027-01-02)
 
 - **License updated (non-commercial, local-use only):** replaced the MIT license with the Tailrd Non-Commercial Local-Use License in `LICENSE` (personal local use only; no commercial use, hosted/multi-user deployment, or redistribution without written permission) and documented it in `README.md`.

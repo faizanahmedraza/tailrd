@@ -1,7 +1,7 @@
 # Tailrd
 
 [![Sponsor](https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/faizanahmedraza)
-[![License](https://img.shields.io/badge/License-Non--Commercial%20Local%20Use%20Only-blue)](LICENSE)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
 
 **Your application, fitted to every job.**
 
@@ -105,4 +105,10 @@ If Tailrd helps you land interviews or saves you hours on applications, consider
 
 ## License
 
-Tailrd is licensed for **personal, non-commercial, local use only** — see [LICENSE](LICENSE) for full terms. Commercial use, hosted/SaaS deployments, and redistribution are not permitted without prior written permission from the author.
+Copyright (c) 2026–2027 Faizan Ahmed Raza.
+
+Tailrd is open source under the **GNU Affero General Public License v3.0 only (`AGPL-3.0-only`)** — see [LICENSE](LICENSE) for full terms.
+
+- **Personal & local use:** free to download, run, and modify locally for your own job applications.
+- **Hosted / network use & derivatives:** anyone hosting Tailrd (or a modified version) over a network as a web service/SaaS, or distributing modified copies, must release the complete source code under AGPL-3.0 and retain copyright notices.
+- **Commercial licensing:** need to host or integrate Tailrd in a proprietary/closed-source product without AGPL-3.0 obligations? Contact the author via [GitHub](https://github.com/faizanahmedraza).
